@@ -21,6 +21,12 @@ export type ActivityFormat = "live" | "quiz" | "poll";
 export type QuestionType = "choice" | "truefalse" | "number" | "text" | "poll" | "whowrote" | "facemash";
 /** Face mash: the most guests a mash can blend. */
 export const MAX_MASH_GUESTS = 4;
+
+/** Face mash: one person's original photo, by their name in the mash. */
+export interface MashOriginal {
+  name: string;
+  imageId: string;
+}
 /** The names teams pick from in a face mash. The host can change the list. */
 export const DEFAULT_MASH_NAMES = ["Jack", "Fleur", "Arabella", "Tallulah", "Finn", "Harry", "Pat", "Amy", "Carissa", "Amber", "Callan", "Izzy", "Ned"];
 export const MASH_NAME_MAX = 30;
@@ -142,8 +148,10 @@ export interface QuestionView {
   pickNames: string[];
   /** Face mash: extra points for getting every face right. */
   bonus: number | null;
-  /** Face mash: a photo shown at the reveal (say, the originals side by side). */
+  /** Face mash, older questions: one photo shown at the reveal. New questions use `originals`. */
   answerImageId: string | null;
+  /** Face mash: each person's original photo, shown above their name at the reveal. */
+  originals: MashOriginal[];
   /** Overrides the quiz's points per correct answer. */
   points: number | null;
   /** Overrides the quiz's seconds per question; 0 = no timer. */
@@ -200,8 +208,9 @@ export interface QuizView {
     winners: string[];
     /** "Who wrote this?": the writer. */
     writerId: string | null;
-    /** Face mash: the guests in it, and the answer photo. */
+    /** Face mash: the guests in it, their original photos, and any older single answer photo. */
     pickNames: string[];
+    originals: MashOriginal[];
     answerImageId: string | null;
   } | null;
 }

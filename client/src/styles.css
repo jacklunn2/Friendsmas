@@ -5746,3 +5746,52 @@ img.member__emoji {
   border-top: 1px solid var(--spruce-line);
   padding-top: 0.6rem;
 }
+
+/* Face mash: each person's original photo, in the question form */
+.mash-originals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.mash-originals__item {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  width: 7.5rem;
+}
+.mash-originals__item img,
+.mash-originals__empty {
+  width: 7.5rem;
+  height: 7.5rem;
+  object-fit: cover;
+  border-radius: 0.6rem;
+  border: 1px solid var(--spruce-line);
+}
+.mash-originals__empty {
+  display: block;
+  border-style: dashed;
+}
+.mash-originals__name {
+  font-weight: 700;
+}
+
+/* Face mash reveal on the TV: the originals above each name */
+.quiz-face__original {
+  height: min(26vh, 15vw);
+  width: auto;
+  max-width: 15vw;
+  object-fit: cover;
+  border-radius: 1vw;
+  border: 0.3vw solid var(--brass);
+  animation: pop-in 700ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.mash-reveal__who .quiz-face:nth-child(2) .quiz-face__original { animation-delay: 250ms; }
+.mash-reveal__who .quiz-face:nth-child(3) .quiz-face__original { animation-delay: 500ms; }
+.mash-reveal__who .quiz-face:nth-child(4) .quiz-face__original { animation-delay: 750ms; }
+.mash-reveal__who .quiz-face:nth-child(5) .quiz-face__original { animation-delay: 1000ms; }
+.mash-reveal__who .quiz-face--original .quiz-face__name {
+  font-size: 1.5vw;
+}

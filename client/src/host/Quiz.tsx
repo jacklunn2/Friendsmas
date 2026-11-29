@@ -5,6 +5,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from
 import {
   ANSWER_MAX,
   MAX_MASH_GUESTS,
+  type MashOriginal,
   MAX_OPTIONS,
   OPTION_LETTERS,
   OPTION_MAX,
@@ -490,6 +491,8 @@ function QuestionForm({
   const [bonus, setBonus] = useState(question?.bonus != null ? String(question.bonus) : "2");
   const [answerImageId, setAnswerImageId] = useState<string | null>(question?.answerImageId ?? null);
   const answerFile = useRef<HTMLInputElement>(null);
+  const [originals, setOriginals] = useState<MashOriginal[]>(question?.originals ?? []);
+  const [originalFor, setOriginalFor] = useState<string | null>(null);
   const [correct, setCorrect] = useState(question?.correctIndex ?? 0);
   const [numberAnswer, setNumberAnswer] = useState(question?.numberAnswer !== null && question?.numberAnswer !== undefined ? String(question.numberAnswer) : "");
   const [accepted, setAccepted] = useState((question?.accepted ?? []).join("\n"));
@@ -517,6 +520,10 @@ function QuestionForm({
     }
   };
 
+  // Everyone in the mash, in order, then any celebrity (the first spelling given).
+  const celebrity = type === "facemash" ? accepted.split("\n").map((x) => x.trim()).find(Boolean) : undefined;
+  const mashPeople = type === "facemash" ? [...pickNames, ...(celebrity ? [celebrity] : [])] : [];
+
   const submit = async (e: FormEvent, another: boolean) => {
     e.preventDefault();
     setBusy(true);
@@ -542,6 +549,7 @@ function QuestionForm({
           pickNames,
           bonus: bonus === "" ? null : Number(bonus),
           answerImageId,
+          originals,
           points: points === "" ? null : Number(points),
           seconds: seconds === "" ? null : Number(seconds),
           notes,
@@ -563,6 +571,7 @@ function QuestionForm({
       setFactId("");
       setPickNames([]);
       setAnswerImageId(null);
+      setOriginals([]);
       setNotes("");
       setFact("");
     } else onDone();
@@ -727,21 +736,57 @@ function QuestionForm({
             <span className="field__label">Bonus for getting everyone right</span>
             <input className="input input--small input--num" type="number" min={0} value={bonus} onChange={(e) => setBonus(e.target.value)} />
           </label>
-          <div className="qform__picture">
-            {answerImageId ? (
-              <>
-                <img src={imageUrl(answerImageId, code)} alt="" />
-                <button type="button" className="btn btn--small btn--ghost" onClick={() => setAnswerImageId(null)}>
-                  Remove the answer photo
-                </button>
-              </>
-            ) : (
-              <button type="button" className="btn btn--small btn--ghost" disabled={busy} onClick={() => answerFile.current?.click()}>
-                {busy ? "Uploading…" : "Add an answer photo (shown at the reveal, e.g. the originals)"}
+          {mashPeople.length > 0 && (
+            <div className="field">
+              <span className="field__label">Original photos, shown above each name after everyone guesses</span>
+              <ul className="mash-originals">
+                {mashPeople.map((n) => {
+                  const o = originals.find((x) => x.name === n);
+                  return (
+                    <li key={n} className="mash-originals__item">
+                      {o ? <img src={imageUrl(o.imageId, code)} alt="" /> : <span className="mash-originals__empty" />}
+                      <span className="mash-originals__name">{n}</span>
+                      {o ? (
+                        <button type="button" className="btn btn--small btn--ghost" onClick={() => setOriginals(originals.filter((x) => x.name !== n))}>
+                          Remove
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn--small btn--ghost"
+                          disabled={busy}
+                          onClick={() => {
+                            setOriginalFor(n);
+                            answerFile.current?.click();
+                          }}
+                        >
+                          {busy && originalFor === n ? "Uploading…" : "Add photo"}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          {answerImageId && (
+            <div className="qform__picture">
+              <img src={imageUrl(answerImageId, code)} alt="" />
+              <button type="button" className="btn btn--small btn--ghost" onClick={() => setAnswerImageId(null)}>
+                Remove the answer photo
               </button>
-            )}
-            <input ref={answerFile} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files?.[0], setAnswerImageId)} />
-          </div>
+            </div>
+          )}
+          <input
+            ref={answerFile}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              const n = originalFor;
+              if (n) upload(e.target.files?.[0], (id) => setOriginals((prev) => [...prev.filter((x) => x.name !== n), { name: n, imageId: id }]));
+            }}
+          />
         </fieldset>
       )}
 

@@ -18,6 +18,7 @@ import {
   DEFAULT_MASH_NAMES,
   MASH_NAME_MAX,
   MAX_MASH_GUESTS,
+  type MashOriginal,
   MAX_MASH_NAMES,
   type HostQuizAnswer,
   type MashAnswer,
@@ -364,6 +365,7 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
   let pickNames: string[] = [];
   let bonus: number | null = null;
   let answerImageId: string | null = null;
+  let originals: MashOriginal[] = [];
   if (type === "facemash") {
     pickNames = [...new Set((Array.isArray(p.pickNames) ? p.pickNames : []).filter((x): x is string => typeof x === "string").map((x) => x.trim()))].filter(Boolean);
     if (!pickNames.length) throw new UserError("Choose who's in the face mash.");
@@ -378,6 +380,17 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
     if (p.answerImageId !== null && p.answerImageId !== undefined && p.answerImageId !== "") {
       if (typeof p.answerImageId !== "string") throw new UserError("That answer photo didn't upload properly. Try again.");
       answerImageId = p.answerImageId;
+    }
+    // One original photo per person in the mash (or the celebrity), matched by name.
+    const inMash = new Map([...pickNames, ...(accepted[0] ? [accepted[0]] : [])].map((n) => [nameKey(n), n]));
+    const seen = new Set<string>();
+    for (const o of Array.isArray(p.originals) ? p.originals : []) {
+      const { name, imageId } = (o ?? {}) as Payload;
+      if (typeof name !== "string" || typeof imageId !== "string" || !imageId) throw new UserError("An original photo didn't upload properly. Try again.");
+      const key = nameKey(name);
+      if (!inMash.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      originals.push({ name: inMash.get(key)!, imageId });
     }
   } else if (type === "poll") {
     optionsKind = p.optionsKind as PollOptionsKind;
@@ -414,7 +427,7 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
     if (typeof p.videoId !== "string" || (s && !s.videos.some((v) => v.id === p.videoId))) throw new UserError("That video no longer exists.");
     videoId = p.videoId;
   }
-  return { type, prompt, options, correctIndex, numberAnswer, accepted, points, seconds, notes, fact, videoId, optionsKind, factId, pickNames, bonus, answerImageId };
+  return { type, prompt, options, correctIndex, numberAnswer, accepted, points, seconds, notes, fact, videoId, optionsKind, factId, pickNames, bonus, answerImageId, originals };
 }
 
 /**
@@ -583,10 +596,11 @@ export const quizHost: Record<string, Handler> = {
     if (p.questionId) {
       const q = quiz.questions.find((x) => x.id === p.questionId);
       if (!q) throw new UserError("That question no longer exists.");
-      const oldImages = [q.imageId, q.answerImageId ?? null];
+      const oldImages = questionImages(q);
       Object.assign(q, fields, { imageId });
       if (s.quiz.revealed.includes(q.id)) grade(s, quiz, q, now);
-      const gone = oldImages.filter((x): x is string => !!x && x !== q.imageId && x !== q.answerImageId);
+      const kept = new Set(questionImages(q));
+      const gone = oldImages.filter((x) => !kept.has(x));
       return {
         data: { questionId: q.id },
         audit: ["quiz.question.edit", `${quiz.name}: edited Q${quiz.questions.indexOf(q) + 1}`],
@@ -612,7 +626,7 @@ export const quizHost: Record<string, Handler> = {
     const i = quiz.questions.indexOf(q);
     quiz.questions.splice(i, 1);
     if (s.quiz.activityId === quiz.id && s.quiz.index >= i && s.quiz.index > -1) s.quiz.index--;
-    const images = [q.imageId, q.answerImageId ?? null].filter((x): x is string => !!x);
+    const images = questionImages(q);
     return { audit: ["quiz.question.delete", `${quiz.name}: removed Q${i + 1}`], deleteImages: images.length ? images : undefined };
   },
 
@@ -815,6 +829,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
       winners: ctx.winners,
       writerId: q.type === "whowrote" ? ctx.writerId : null,
       pickNames: q.type === "facemash" ? [...(q.pickNames ?? [])] : [],
+      originals: q.type === "facemash" ? (q.originals ?? []).map((o) => ({ ...o })) : [],
       answerImageId: q.type === "facemash" ? (q.answerImageId ?? null) : null,
     };
   }
@@ -855,6 +870,7 @@ export function questionView(q: Question): QuestionView {
     pickNames: [...(q.pickNames ?? [])],
     bonus: q.bonus ?? null,
     answerImageId: q.answerImageId ?? null,
+    originals: (q.originals ?? []).map((o) => ({ ...o })),
   };
 }
 
@@ -887,5 +903,10 @@ export function hostQuizAnswers(s: ServerState): HostQuizAnswer[] {
 
 /** Images used by a quiz, so they can be deleted with it. */
 export function quizImages(a: Activity): string[] {
-  return (a.questions ?? []).flatMap((q) => [q.imageId, q.answerImageId ?? null]).filter((x): x is string => !!x);
+  return (a.questions ?? []).flatMap(questionImages);
+}
+
+/** Every uploaded photo a question uses. */
+function questionImages(q: Question): string[] {
+  return [q.imageId, q.answerImageId ?? null, ...(q.originals ?? []).map((o) => o.imageId)].filter((x): x is string => !!x);
 }

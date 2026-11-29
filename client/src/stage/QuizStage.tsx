@@ -107,11 +107,16 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
               <div className="mash-reveal">
                 {qz.reveal!.answerImageId && <img className="mash-reveal__photo" src={imageUrl(qz.reveal!.answerImageId, view.eventCode)} alt="The originals" />}
                 <ul className="mash-reveal__who">
-                  {qz.reveal!.pickNames.map((n) => {
+                  {[...qz.reveal!.pickNames, ...qz.reveal!.originals.filter((o) => !qz.reveal!.pickNames.includes(o.name)).map((o) => o.name)].map((n) => {
+                    const original = qz.reveal!.originals.find((o) => o.name === n);
                     const p = view.players.find((x) => x.name.toLocaleLowerCase() === n.toLocaleLowerCase());
                     return (
-                      <li key={n} className="quiz-face">
-                        {p && <Avatar player={p} className="quiz-face__photo" />}
+                      <li key={n} className={`quiz-face${original ? " quiz-face--original" : ""}`}>
+                        {original ? (
+                          <img className="quiz-face__original" src={imageUrl(original.imageId, view.eventCode)} alt={n} />
+                        ) : (
+                          p && <Avatar player={p} className="quiz-face__photo" />
+                        )}
                         <span className="quiz-face__name">{n}</span>
                       </li>
                     );

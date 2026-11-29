@@ -188,6 +188,36 @@ describe("face mash", () => {
     expect(() => addQ(s, round(s, 2), { type: "facemash", pickNames: ["Amy"] })).toThrow(/names list/);
   });
 
+  it("keeps an original photo for each person in the mash and shows them at the reveal", () => {
+    const s = ready();
+    const originals = [
+      { name: "ned", imageId: "img-ned" },
+      { name: "Jack", imageId: "img-jack" },
+      { name: "Amy", imageId: "img-amy" }, // not in the mash: dropped
+      { name: "Jack", imageId: "img-jack-2" }, // second photo for Jack: dropped
+    ];
+    const { r1, qid } = mash(s, { originals });
+    const q = s.activities.find((a) => a.id === r1)!.questions![0];
+    expect(q.originals).toEqual([
+      { name: "Ned", imageId: "img-ned" },
+      { name: "Jack", imageId: "img-jack" },
+    ]);
+    expect(stageView(s, T0).quiz!.reveal).toBeNull();
+    runAction(s, player(s.teams[0].memberIds[0]), "quiz.answer", { questionId: qid, value: { guests: ["Amy"], celebrity: "" } }, T0);
+    runAction(s, HOST, "quiz.reveal", {}, T0);
+    expect(stageView(s, T0).quiz!.reveal!.originals).toEqual(q.originals);
+
+    // Swapping Ned's photo deletes the old one; deleting the question deletes the rest.
+    const save = runAction(s, HOST, "quiz.question.save", {
+      activityId: r1,
+      questionId: q.id,
+      question: { type: "facemash", pickNames: ["Jack", "Fleur", "Ned"], accepted: [], originals: [{ name: "Jack", imageId: "img-jack" }, { name: "Ned", imageId: "img-ned-2" }] },
+    }, T0);
+    expect(save.deleteImages).toEqual(["img-ned"]);
+    const del = runAction(s, HOST, "quiz.question.delete", { activityId: r1, questionId: q.id }, T0);
+    expect(del.deleteImages?.sort()).toEqual(["img-jack", "img-ned-2"]);
+  });
+
   it("turns face mashes saved the old way (guest ids) into names", () => {
     const s = ready();
     const r1 = s.activities.find((a) => a.id === round(s, 1))!;

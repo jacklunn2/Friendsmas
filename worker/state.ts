@@ -1,4 +1,4 @@
-import { DEFAULT_MASH_NAMES } from "../shared/types";
+import { DEFAULT_MASH_NAMES, type MashOriginal } from "../shared/types";
 import type {
   AgendaItem,
   Memory,
@@ -119,6 +119,8 @@ export interface Question {
   pickNames?: string[];
   bonus?: number | null;
   answerImageId?: string | null;
+  /** Face mash: each person's original photo, by name. */
+  originals?: MashOriginal[];
   points: number | null;
   seconds: number | null;
   notes: string;
