@@ -89,6 +89,10 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
   const myFact = view.myFactOnTv;
   const myId = team ? me.teamId : me.id;
   const result = qz.reveal?.results.find((r) => r.answererId === myId);
+  const teammateClosest =
+    q?.solo && q.type === "number" && !result?.correct
+      ? qz.reveal?.results.find((r) => r.correct && r.points > 0 && r.answererId !== me.id && view.players.find((p) => p.id === r.answererId)?.teamId === me.teamId)
+      : undefined;
 
   const submitTyped = (e: FormEvent) => {
     e.preventDefault();
@@ -105,16 +109,25 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
       </div>
       <p className="quiz-phone__prompt">{q.type === "whowrote" ? `Who wrote this? “${q.prompt}”` : q.prompt}</p>
       {q.imageId && <img className="quiz-phone__image" src={imageUrl(q.imageId, view.eventCode)} alt="" />}
+      {q.solo && qz.phase !== "revealed" && (
+        <p className="phone__muted">
+          {q.type === "poll"
+            ? "Everyone votes on their own for this one. Everyone in the majority scores for their team."
+            : "Everyone guesses on their own for this one. If you or your teammate is closest, your team scores."}
+        </p>
+      )}
 
       {myFact && qz.phase !== "revealed" && (
         <p className="poll-phone__mine">🤫 This one's yours! Keep a straight face. Your team can't score on it, so answer anything to keep the secret.</p>
       )}
       {qz.phase === "revealed" ? (
-        <div className={`quiz-phone__result ${result?.correct ? "is-right" : "is-wrong"}`} role="status">
+        <div className={`quiz-phone__result ${result?.correct || teammateClosest ? "is-right" : "is-wrong"}`} role="status">
           <p className="quiz-phone__verdict">
             {result?.correct
-              ? `${q.type === "poll" ? "With the majority!" : "Right!"} ${signed(result.points)}${result.fastest ? " ⚡ fastest" : ""}`
-              : mine
+              ? `${q.type === "poll" ? "With the majority!" : q.type === "number" ? "Closest!" : "Right!"} ${signed(result.points)}${result.fastest ? " ⚡ fastest" : ""}`
+              : teammateClosest
+                ? `Your teammate was closest! ${signed(teammateClosest.points)} for your team`
+                : mine
                 ? "Not this time"
                 : "No answer"}
           </p>

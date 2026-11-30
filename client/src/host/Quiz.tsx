@@ -5,6 +5,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from
 import {
   ANSWER_MAX,
   MAX_MASH_GUESTS,
+  SOLO_TYPES,
   type MashOriginal,
   MAX_OPTIONS,
   OPTION_LETTERS,
@@ -108,7 +109,8 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
     );
   }
 
-  const total = view.draw.phase === "complete" ? (a.kind === "team" ? view.teams.length : view.teams.reduce((n, t) => n + t.memberIds.length, 0)) : 0;
+  const kind = view.quiz?.question?.id === q?.id ? (view.quiz?.kind ?? a.kind) : a.kind;
+  const total = view.draw.phase === "complete" ? (kind === "team" ? view.teams.length : view.teams.reduce((n, t) => n + t.memberIds.length, 0)) : 0;
   const left = live.endsAt ? live.endsAt - serverNow() : null;
 
   return (
@@ -123,6 +125,7 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
           <div className="presenter__meta">
             <span>
               Question {live.index + 1} of {questions.length} · {QUESTION_TYPE_LABEL[q.type]}
+              {q.solo ? " · everyone answers on their own" : ""}
             </span>
             <span className={`phase phase--${live.phase}`}>
               {live.phase === "open" ? (left !== null ? `Open · ${formatClock(left)}` : "Open · no timer") : live.phase === "closed" ? "Answers closed" : "Answer revealed"}
@@ -303,8 +306,9 @@ function Answers({
 }) {
   const teams = new Map(view.teams.map((t) => [t.id, t]));
   const answers = view.quizAnswers;
+  const kind = view.quiz?.kind ?? a.kind;
   const name = (ans: HostQuizAnswer) => {
-    if (a.kind === "team") {
+    if (kind === "team") {
       const t = teams.get(ans.answererId);
       return t ? teamDisplayName(t) : "A team";
     }
@@ -335,13 +339,13 @@ function Answers({
   return (
     <div className="answers">
       <p className="answers__count">
-        {answers.length} of {total} {a.kind === "team" ? "teams" : "players"} answered
+        {answers.length} of {total} {kind === "team" ? "teams" : "players"} answered
         {toReview > 0 && <span className="tag tag--warn">{toReview} to check</span>}
       </p>
       {answers.length > 0 && (
         <ul className="answers__list">
           {answers.map((ans) => {
-            const team = a.kind === "team" ? teams.get(ans.answererId) : teams.get(players.get(ans.answererId)?.teamId ?? "");
+            const team = kind === "team" ? teams.get(ans.answererId) : teams.get(players.get(ans.answererId)?.teamId ?? "");
             return (
               <li key={ans.answererId} className={`answers__row answers__row--${ans.correct ? "right" : ans.auto === "close" && ans.override === null ? "close" : "wrong"}`} style={team ? teamStyle(team) : undefined}>
                 <span className="answers__who">{name(ans)}</span>
@@ -434,6 +438,7 @@ function QuestionBank({ activity: a, view, run }: { activity: ActivityView; view
                     : q.type === "facemash"
                       ? [...q.pickNames, ...(q.accepted[0] ? [q.accepted[0]] : [])].join(" + ")
                       : answerText(q)}
+                  {q.solo ? " · everyone answers" : ""}
                   {q.imageId ? " · photo" : ""}
                   {q.videoId ? " · video" : ""}
                 </span>
@@ -498,6 +503,8 @@ function QuestionForm({
   const [accepted, setAccepted] = useState((question?.accepted ?? []).join("\n"));
   const [imageId, setImageId] = useState<string | null>(question?.imageId ?? null);
   const [points, setPoints] = useState(question?.points != null ? String(question.points) : "");
+  const [solo, setSolo] = useState(question?.solo ?? false);
+  const canSolo = a.kind === "team" && SOLO_TYPES.includes(type);
   const [seconds, setSeconds] = useState(question?.seconds != null ? String(question.seconds) : "");
   const [notes, setNotes] = useState(question?.notes ?? "");
   const [fact, setFact] = useState(question?.fact ?? "");
@@ -550,6 +557,7 @@ function QuestionForm({
           bonus: bonus === "" ? null : Number(bonus),
           answerImageId,
           originals,
+          solo: canSolo && solo,
           points: points === "" ? null : Number(points),
           seconds: seconds === "" ? null : Number(seconds),
           notes,
@@ -819,9 +827,29 @@ function QuestionForm({
         {!view.videos.length && <span className="host__muted">Upload clips in the Videos panel at the bottom of the page.</span>}
       </label>
 
+      {canSolo && (
+        <label className="check qform__solo">
+          <input
+            type="checkbox"
+            checked={solo}
+            onChange={(e) => {
+              setSolo(e.target.checked);
+              if (e.target.checked && type === "number" && points === "") setPoints("3");
+            }}
+          />
+          <span>
+            <strong>Everyone answers on their own</strong>
+            <span className="host__muted">
+              {type === "poll"
+                ? " Each person votes on their own phone, and everyone in the majority scores the points for their team."
+                : " Each person guesses on their own phone. If either teammate is closest, the team scores the points once."}
+            </span>
+          </span>
+        </label>
+      )}
       <div className="qform__row">
         <label className="field field--inline">
-          <span className="field__label">Points</span>
+          <span className="field__label">{canSolo && solo && type === "poll" ? "Points per person" : canSolo && solo ? "Points for the team" : "Points"}</span>
           <input className="input input--small input--num" type="number" min={0} value={points} placeholder={String(a.perCorrect)} onChange={(e) => setPoints(e.target.value)} />
         </label>
         <label className="field field--inline">

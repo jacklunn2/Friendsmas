@@ -117,6 +117,8 @@ export interface Question {
   factId?: string | null;
   /** Face mash: the guests in the photo, the bonus for all of them, and the answer photo. */
   pickNames?: string[];
+  /** Polls and "Closest to": everyone answers on their own, even in a team round. */
+  solo?: boolean;
   bonus?: number | null;
   answerImageId?: string | null;
   /** Face mash: each person's original photo, by name. */

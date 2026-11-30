@@ -22,6 +22,9 @@ export type QuestionType = "choice" | "truefalse" | "number" | "text" | "poll" |
 /** Face mash: the most guests a mash can blend. */
 export const MAX_MASH_GUESTS = 4;
 
+/** Question types that can be answered by everyone on their own in a team round. */
+export const SOLO_TYPES: QuestionType[] = ["poll", "number"];
+
 /** Face mash: one person's original photo, by their name in the mash. */
 export interface MashOriginal {
   name: string;
@@ -148,6 +151,8 @@ export interface QuestionView {
   pickNames: string[];
   /** Face mash: extra points for getting every face right. */
   bonus: number | null;
+  /** Polls and "Closest to" in a team round: everyone answers on their own phone. */
+  solo: boolean;
   /** Face mash, older questions: one photo shown at the reveal. New questions use `originals`. */
   answerImageId: string | null;
   /** Face mash: each person's original photo, shown above their name at the reveal. */
@@ -174,6 +179,8 @@ export interface LiveQuestion {
   mash: { guests: number; names: string[]; celebrity: boolean } | null;
   imageId: string | null;
   points: number;
+  /** Everyone answers on their own for this question, even in a team round. */
+  solo: boolean;
 }
 
 export interface QuizResult {

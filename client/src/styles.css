@@ -5795,3 +5795,7 @@ img.member__emoji {
 .mash-reveal__who .quiz-face--original .quiz-face__name {
   font-size: 1.5vw;
 }
+
+.qform__solo {
+  margin: 0.2rem 0 0.6rem;
+}

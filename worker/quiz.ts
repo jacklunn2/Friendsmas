@@ -18,6 +18,7 @@ import {
   DEFAULT_MASH_NAMES,
   MASH_NAME_MAX,
   MAX_MASH_GUESTS,
+  SOLO_TYPES,
   type MashOriginal,
   MAX_MASH_NAMES,
   type HostQuizAnswer,
@@ -61,6 +62,11 @@ function currentQuestion(s: ServerState): { quiz: Activity & { questions: Questi
   const q = quiz.questions[s.quiz.index];
   if (!q) throw new UserError("There's no question open.");
   return { quiz, q };
+}
+
+/** Who answers this question: one answer per team, or everyone on their own. */
+export function answerKind(quiz: Activity, q: Question): "team" | "individual" {
+  return q.solo && SOLO_TYPES.includes(q.type) ? "individual" : quiz.kind === "team" ? "team" : "individual";
 }
 
 function answersFor(s: ServerState, activityId: string, questionId: string): Record<string, QuizAnswer> {
@@ -228,7 +234,10 @@ export function markAnswers(s: ServerState, quiz: Activity, q: Question): HostQu
   const answers = answersFor(s, quiz.id, q.id);
   const ctx = markContext(s, q, answers);
   const overrides = s.quiz.overrides[q.id] ?? {};
-  const teamOf = (answererId: string) => (quiz.kind === "team" ? answererId : (s.players.find((p) => p.id === answererId)?.teamId ?? null));
+  const kind = answerKind(quiz, q);
+  const teamOf = (answererId: string) => (kind === "team" ? answererId : (s.players.find((p) => p.id === answererId)?.teamId ?? null));
+  // "Closest to" answered on their own: the team scores once, however many of them tie for closest.
+  const teamScored = new Set<string>();
   const base = pointsFor(quiz, q);
   return Object.entries(answers)
     .map(([answererId, a]) => {
@@ -256,10 +265,19 @@ export function markAnswers(s: ServerState, quiz: Activity, q: Question): HostQu
         override,
         correct: override ?? auto === "correct",
         points: (override ?? auto === "correct") ? base : 0,
-        detail: null,
+        detail: null as string | null,
       };
     })
-    .sort((a, b) => a.at - b.at);
+    .sort((a, b) => a.at - b.at)
+    .map((m) => {
+      if (kind !== "individual" || quiz.kind !== "team" || q.type !== "number" || !m.correct) return m;
+      const team = teamOf(m.answererId) ?? "";
+      if (!teamScored.has(team)) {
+        teamScored.add(team);
+        return m;
+      }
+      return { ...m, points: 0, detail: "A teammate already scored" };
+    });
 }
 
 /** Replaces this question's points in the ledger with fresh ones from the current marking. */
@@ -272,10 +290,9 @@ function grade(s: ServerState, quiz: Activity, q: Question, now: number): void {
   }
   const marked = markAnswers(s, quiz, q).filter((m) => m.correct);
   const number = quiz.questions!.indexOf(q) + 1;
-  const pts = pointsFor(quiz, q);
   if (q.type === "facemash") {
     for (const m of marked) {
-      const target = recipient(s, quiz, m.answererId);
+      const target = recipient(s, answerKind(quiz, q), m.answererId);
       if (!target || m.points <= 0) continue;
       s.ledger.push({
         id: newId(s, "e"),
@@ -296,9 +313,10 @@ function grade(s: ServerState, quiz: Activity, q: Question, now: number): void {
     return;
   }
   const fastest = quiz.speedBonus && !["number", "poll", "whowrote", "facemash"].includes(q.type) ? marked[0] : undefined;
+  const kind = answerKind(quiz, q);
   for (const m of marked) {
-    const target = recipient(s, quiz, m.answererId);
-    if (!target) continue;
+    const target = recipient(s, kind, m.answererId);
+    if (!target || m.points <= 0) continue;
     const push = (points: number, reason: string) =>
       s.ledger.push({
         id: newId(s, "e"),
@@ -316,14 +334,15 @@ function grade(s: ServerState, quiz: Activity, q: Question, now: number): void {
         revealed: false,
       });
     const why = q.type === "number" ? "closest" : q.type === "poll" ? "voted with the majority" : q.type === "whowrote" ? "guessed the writer" : "correct";
-    push(pts, `Q${number}: ${why}`);
+    const who = kind === "individual" && quiz.kind === "team" ? ` (${s.players.find((x) => x.id === m.answererId)?.name ?? "a guest"})` : "";
+    push(m.points, `Q${number}: ${why}${who}`);
     if (fastest === m) push(quiz.speedBonus!, `Q${number}: fastest correct answer`);
   }
 }
 
 /** Where an answerer's points go: the team, and the guest in individual quizzes. */
-function recipient(s: ServerState, quiz: Activity, answererId: string): { teamId: string; playerId: string | null } | null {
-  if (quiz.kind === "team") return s.teams.some((t) => t.id === answererId) ? { teamId: answererId, playerId: null } : null;
+function recipient(s: ServerState, kind: "team" | "individual", answererId: string): { teamId: string; playerId: string | null } | null {
+  if (kind === "team") return s.teams.some((t) => t.id === answererId) ? { teamId: answererId, playerId: null } : null;
   const p = s.players.find((x) => x.id === answererId);
   return p?.teamId ? { teamId: p.teamId, playerId: p.id } : null;
 }
@@ -427,7 +446,8 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
     if (typeof p.videoId !== "string" || (s && !s.videos.some((v) => v.id === p.videoId))) throw new UserError("That video no longer exists.");
     videoId = p.videoId;
   }
-  return { type, prompt, options, correctIndex, numberAnswer, accepted, points, seconds, notes, fact, videoId, optionsKind, factId, pickNames, bonus, answerImageId, originals };
+  const solo = p.solo === true && SOLO_TYPES.includes(type);
+  return { type, prompt, options, correctIndex, numberAnswer, accepted, points, seconds, notes, fact, videoId, optionsKind, factId, pickNames, bonus, answerImageId, originals, solo };
 }
 
 /**
@@ -596,6 +616,8 @@ export const quizHost: Record<string, Handler> = {
     if (p.questionId) {
       const q = quiz.questions.find((x) => x.id === p.questionId);
       if (!q) throw new UserError("That question no longer exists.");
+      if (!!q.solo !== fields.solo && Object.keys(answersFor(s, quiz.id, q.id)).length)
+        throw new UserError("Answers are already in for this question, so it can't switch between team and individual answers.");
       const oldImages = questionImages(q);
       Object.assign(q, fields, { imageId });
       if (s.quiz.revealed.includes(q.id)) grade(s, quiz, q, now);
@@ -766,7 +788,7 @@ export const quizPlayer: Record<string, Handler> = {
     } else {
       value = cleanLine(p.value, ANSWER_MAX, "Your answer", true);
     }
-    const answererId = quiz.kind === "team" ? me.teamId : me.id;
+    const answererId = answerKind(quiz, q) === "team" ? me.teamId : me.id;
     const byQuestion = ((s.quiz.answers[quiz.id] ??= {})[q.id] ??= {});
     const prev = byQuestion[answererId];
     // The time of the first answer counts for the speed bonus, unless it changes.
@@ -808,7 +830,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
               : voting
                 ? label(m.value)
                 : null,
-      points: q.type === "facemash" ? m.points : m.correct ? pointsFor(quiz, q) + (fastest === m ? quiz.speedBonus! : 0) : 0,
+      points: q.type === "facemash" || q.type === "number" ? m.points : m.correct ? pointsFor(quiz, q) + (fastest === m ? quiz.speedBonus! : 0) : 0,
       fastest: fastest === m,
     }));
     const answer =
@@ -835,7 +857,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
   }
   return {
     activityId: quiz.id,
-    kind: quiz.kind,
+    kind: live ? answerKind(quiz, q) : quiz.kind,
     phase: s.quiz.phase,
     index: s.quiz.index,
     total: questions.length,
@@ -852,6 +874,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
           mash: q.type === "facemash" ? { guests: q.pickNames?.length ?? 0, names: [...mashNames(s)], celebrity: q.accepted.length > 0 } : null,
           imageId: q.imageId,
           points: pointsFor(quiz, q),
+          solo: answerKind(quiz, q) === "individual" && quiz.kind === "team",
         }
       : null,
     answeredIds: Object.keys(answers),
@@ -871,6 +894,7 @@ export function questionView(q: Question): QuestionView {
     bonus: q.bonus ?? null,
     answerImageId: q.answerImageId ?? null,
     originals: (q.originals ?? []).map((o) => ({ ...o })),
+    solo: !!q.solo && SOLO_TYPES.includes(q.type),
   };
 }
 
@@ -889,7 +913,7 @@ export function myQuizAnswer(s: ServerState, playerId: string | null) {
   const q = quiz?.questions?.[s.quiz.index];
   const me = s.players.find((p) => p.id === playerId);
   if (!quiz || !q || !me) return null;
-  const answererId = quiz.kind === "team" ? me.teamId : me.id;
+  const answererId = answerKind(quiz, q) === "team" ? me.teamId : me.id;
   const a = answererId ? answersFor(s, quiz.id, q.id)[answererId] : undefined;
   return a ? { value: a.value, byPlayerId: a.by } : null;
 }

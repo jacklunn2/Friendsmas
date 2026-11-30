@@ -86,6 +86,14 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
         {q.imageId && <img className="quiz-q__image" src={imageUrl(q.imageId, view.eventCode)} alt="" />}
         <div className="quiz-q__main">
           {q.type === "whowrote" && <p className="quiz-q__kicker">Who wrote this?</p>}
+          {q.solo && (
+            <p className="quiz-q__kicker">
+              📱 Everyone answers on their own!{" "}
+              {q.type === "poll"
+                ? `${q.points} ${q.points === 1 ? "point" : "points"} each for being in the majority`
+                : `${q.points} ${q.points === 1 ? "point" : "points"} to the team if either of you is closest`}
+            </p>
+          )}
           <h1 className={`quiz-q__prompt${q.type === "whowrote" ? " quiz-q__prompt--fact" : ""}`}>{q.type === "whowrote" ? `“${q.prompt}”` : q.prompt}</h1>
           {voting ? (
             revealed ? (
