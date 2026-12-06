@@ -32,7 +32,7 @@ export function NotifyCard({ view, send, getToken }: { view: PlayerView; send: S
     }
   }, [state, view.myPushCount, send]);
 
-  if (!view.pushReady || !state || state === "unsupported" || !view.me) return null;
+  if (!view.pushReady || !state || state === "unsupported" || state === "in-app" || !view.me) return null;
 
   const turnOn = async () => {
     setBusy(true);

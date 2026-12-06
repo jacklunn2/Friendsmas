@@ -6407,3 +6407,25 @@ img.member__emoji {
   align-items: center;
   gap: 0.35rem;
 }
+
+.name-list__heading {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--mist);
+  margin: 0.4rem 0 0;
+}
+.name-list__item--back {
+  background: transparent;
+  font-weight: 600;
+}
+
+/* Opened inside Messenger, Instagram and the like */
+.inapp {
+  border-color: var(--brass);
+}
+.inapp ol {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.3rem;
+}

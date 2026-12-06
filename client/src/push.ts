@@ -15,12 +15,18 @@ export type PushState =
   | "ios-update"
   /** The phone has blocked notifications for this site. */
   | "blocked"
+  /** Inside Messenger or a similar app's browser: open in the real browser first. */
+  | "in-app"
   /** This browser can't do notifications. */
   | "unsupported";
 
 export const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes("Mac") && navigator.maxTouchPoints > 1);
 export const isStandalone = () =>
   (navigator as Navigator & { standalone?: boolean }).standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+
+const IN_APP = /FBAN|FBAV|FB_IAB|FBIOS|FB4A|Messenger|Instagram|MicroMessenger|Line\/|Snapchat|musical_ly|TikTok|LinkedInApp/i;
+
+export const inAppBrowser = () => IN_APP.test(navigator.userAgent);
 
 const supported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
@@ -31,6 +37,7 @@ export function registerWorker(): Promise<ServiceWorkerRegistration | null> {
 }
 
 export async function pushState(): Promise<PushState> {
+  if (inAppBrowser()) return "in-app";
   if (isIos() && !isStandalone()) return "ios-home-screen";
   if (!supported()) return isIos() ? "ios-update" : "unsupported";
   if (Notification.permission === "denied") return "blocked";

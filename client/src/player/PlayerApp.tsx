@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { InAppNotice } from "./InApp";
 import {
   EVENT_DATE,
   EVENT_DATE_LABEL,
@@ -69,6 +70,7 @@ export function PlayerApp({ code }: { code: string }) {
       <Shell withFooter={!!view.me}>
         <ConnectionBanner status={status} />
         <UpdateBanner ready={updateReady} />
+        <InAppNotice getToken={tokenStore.get} />
         {!view.me ? (
           <Join view={view} send={send} />
         ) : view.me.status === "pending" ? (
@@ -107,7 +109,9 @@ function Waiting({ title, body }: { title: string; body: string }) {
 
 function Join({ view, send }: { view: PlayerView; send: Send }) {
   const [mode, setMode] = useState<"list" | "new" | "code">(view.claimable.length ? "list" : "new");
-  const [chosen, setChosen] = useState<{ id: string; name: string } | null>(null);
+  const [chosen, setChosen] = useState<PlayerView["claimable"][number] | null>(null);
+  const fresh = view.claimable.filter((c) => !c.joined);
+  const joined = view.claimable.filter((c) => c.joined);
   const [emoji, setEmoji] = useState("🎅");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
@@ -125,6 +129,31 @@ function Join({ view, send }: { view: PlayerView; send: Send }) {
     }
   };
 
+  if (chosen?.joined) {
+    return (
+      <section className="phone__card">
+        <h1 className="phone__title">
+          Welcome back{chosen.emoji ? ` ${chosen.emoji}` : ""}
+        </h1>
+        <p>Is this you, {chosen.name}? You'll pick up exactly where you left off.</p>
+        <ErrorText error={error} />
+        <button className="btn btn--primary btn--block" disabled={busy} onClick={() => run("player.claim", { playerId: chosen.id })}>
+          {busy ? "Getting you back in…" : `Yes, I'm ${chosen.name}`}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost btn--block"
+          onClick={() => {
+            setChosen(null);
+            setError(null);
+          }}
+        >
+          Back
+        </button>
+      </section>
+    );
+  }
+
   if (chosen || mode === "new") {
     const submit = (e: FormEvent) => {
       e.preventDefault();
@@ -137,7 +166,7 @@ function Join({ view, send }: { view: PlayerView; send: Send }) {
           <h1 className="phone__title">Hi {chosen.name}! Pick your avatar</h1>
         ) : (
           <>
-            <h1 className="phone__title">{view.claimable.length ? "Join with your own nickname" : "What should we call you?"}</h1>
+            <h1 className="phone__title">{fresh.length ? "Join with your own nickname" : "What should we call you?"}</h1>
             <label className="field">
               <span className="field__label">Your nickname</span>
               <input
@@ -212,9 +241,9 @@ function Join({ view, send }: { view: PlayerView; send: Send }) {
   return (
     <section className="phone__card">
       <h1 className="phone__title">Who are you?</h1>
-      {view.claimable.length ? (
+      {fresh.length ? (
         <ul className="name-list">
-          {view.claimable.map((c) => (
+          {fresh.map((c) => (
             <li key={c.id}>
               <button className="name-list__item" onClick={() => setChosen(c)}>
                 {c.name}
@@ -222,8 +251,22 @@ function Join({ view, send }: { view: PlayerView; send: Send }) {
             </li>
           ))}
         </ul>
-      ) : (
+      ) : !joined.length ? (
         <p>No names to pick from yet. Join with your own nickname.</p>
+      ) : null}
+      {joined.length > 0 && (
+        <>
+          <h2 className="name-list__heading">Already joined? Tap your name to get back in</h2>
+          <ul className="name-list">
+            {joined.map((c) => (
+              <li key={c.id}>
+                <button className="name-list__item name-list__item--back" onClick={() => setChosen(c)}>
+                  <span aria-hidden>{c.emoji}</span> {c.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <div className="phone__alt">
         <button className="btn btn--ghost" onClick={() => setMode("new")}>

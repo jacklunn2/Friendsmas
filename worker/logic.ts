@@ -58,6 +58,12 @@ function avatar(raw: unknown): string {
 // ---------------------------------------------------------------------------
 // Lookups
 
+/** A guest who has already joined opens the link somewhere new: same key, so their other phone keeps working too. */
+function backIn(pl: ServerPlayer): ActionResult {
+  if (!pl.token) pl.token = randomToken();
+  return { welcome: { token: pl.token, playerId: pl.id }, audit: ["player.claim", `${pl.name} got back in on another phone or browser`] };
+}
+
 function nameTaken(s: ServerState, name: string, exceptId?: string): boolean {
   const n = name.toLocaleLowerCase();
   return s.players.some((p) => p.id !== exceptId && p.name.toLocaleLowerCase() === n);
@@ -642,9 +648,8 @@ const player: Record<string, Handler> = {
   "player.claim": (s, actor, p, now) => {
     if (actor.playerId) throw new UserError("This phone has already joined.");
     const pl = findPlayer(s, p.playerId);
-    if (pl.status !== "expected" || pl.token || pl.isTest) {
-      throw new UserError(`${pl.name} has already joined on another phone. Ask the host for a rejoin code.`);
-    }
+    if (pl.isTest) throw new UserError("That's a test guest. Pick your own name.");
+    if (pl.token || pl.status !== "expected") return backIn(pl);
     pl.emoji = avatar(p.emoji);
     pl.token = randomToken();
     pl.status = "joined";
@@ -656,7 +661,10 @@ const player: Record<string, Handler> = {
   "player.joinNew": (s, actor, p, now) => {
     if (actor.playerId) throw new UserError("This phone has already joined.");
     const name = cleanName(p.name);
-    if (nameTaken(s, name)) throw new UserError(`Someone is already called ${name}. If that's you, go back and tap your name; otherwise try another nickname.`);
+    // Typing a name that's already here means "that's me": straight back in.
+    const same = s.players.find((x) => !x.isTest && x.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    if (same) return player["player.claim"](s, actor, { playerId: same.id, emoji: p.emoji }, now);
+    if (nameTaken(s, name)) throw new UserError(`Someone is already called ${name}. Try another nickname.`);
     // With open joining, a typed nickname is in straight away; otherwise it waits for the host.
     const open = s.openJoin;
     const pl: ServerPlayer = {

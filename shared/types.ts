@@ -452,8 +452,8 @@ export interface PlayerView extends PublicView {
   myFactOnTv: boolean;
   /** Their (or their team's) answer to the open quiz question. */
   myQuizAnswer: MyQuizAnswer | null;
-  /** Names on the guest list that can still be claimed. */
-  claimable: { id: string; name: string }[];
+  /** Names to pick on the join screen. joined: already in, so tapping it gets them back in. */
+  claimable: { id: string; name: string; joined?: boolean; emoji?: string }[];
   /** Dishes already on the menu, so a guest can say they're bringing one with someone. */
   menu: MenuItem[];
 }

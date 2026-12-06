@@ -137,10 +137,31 @@ describe("joining", () => {
     const s = freshState(T0);
     runAction(s, HOST, "guest.add", { names: "Sam, Alex" }, T0);
     const sam = s.players[0];
-    runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: sam.id, emoji: "🦘" }, T0);
-    expect(() =>
-      runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: sam.id, emoji: "🦘" }, T0),
-    ).toThrow(/already joined/);
+    const first = runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: sam.id, emoji: "🦘" }, T0);
+    // Tapping their name again on another phone or browser gets them straight back in, with the same key.
+    const again = runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: sam.id, emoji: "🐧" }, T0 + 1);
+    expect(again.welcome).toEqual(first.welcome);
+    expect(sam.emoji).toBe("🦘");
+    expect(s.players).toHaveLength(2);
+    // The join screen lists them as already joined.
+    const join = playerView(s, null, T0);
+    expect(join.claimable.find((c) => c.id === sam.id)).toMatchObject({ joined: true, emoji: "🦘" });
+    expect(join.claimable.find((c) => c.name === "Alex")?.joined).toBeUndefined();
+  });
+
+  it("lets a guest back in by typing the nickname they already have", () => {
+    const s = freshState(T0);
+    const first = runAction(s, { role: "player", playerId: null }, "player.joinNew", { name: "Jacka", emoji: "🐨" }, T0);
+    s.players[0].answers = { dish: "Pav", category: "dessert", dietary: "", facts: [], completedAt: T0, updatedAt: T0 };
+    const again = runAction(s, { role: "player", playerId: null }, "player.joinNew", { name: "  jacka ", emoji: "🦘" }, T0 + 1);
+    expect(again.welcome).toEqual(first.welcome);
+    expect(s.players).toHaveLength(1);
+    expect(s.players[0].answers?.dish).toBe("Pav");
+    // A name on the list that hasn't joined yet is claimed the normal way.
+    runAction(s, HOST, "guest.add", { names: "Bec" }, T0);
+    runAction(s, { role: "player", playerId: null }, "player.joinNew", { name: "Bec", emoji: "🐧" }, T0 + 2);
+    expect(s.players.find((p) => p.name === "Bec")).toMatchObject({ status: "joined", emoji: "🐧" });
+    expect(s.players).toHaveLength(2);
   });
 
   it("moves a guest to a new phone with a rejoin code", () => {

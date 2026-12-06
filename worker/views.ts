@@ -209,8 +209,8 @@ export function playerView(s: ServerState, playerId: string | null, now: number)
     claimable: me
       ? []
       : s.players
-          .filter((p) => p.status === "expected" && !p.token && !p.isTest)
-          .map((p) => ({ id: p.id, name: p.name }))
+          .filter((p) => !p.isTest)
+          .map((p) => (p.status === "expected" && !p.token ? { id: p.id, name: p.name } : { id: p.id, name: p.name, joined: true, emoji: p.emoji }))
           .sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
