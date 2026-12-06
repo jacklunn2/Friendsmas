@@ -122,7 +122,7 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
       )}
       {q.match ? (
         <PhoneMatch
-          key={q.id}
+          key={`${q.id}-${q.match.teamId}`}
           view={view}
           match={q.match}
           revealed={qz.phase === "revealed" ? qz.reveal : null}
@@ -284,6 +284,10 @@ function PhoneMatch({
     if (mine?.value !== lastSaved.current && saved) setPicks(saved);
     lastSaved.current = mine?.value;
   }, [mine?.value]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Buzz when it's this team's turn.
+  useEffect(() => {
+    if (ours && open) navigator.vibrate?.(120);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const name = (id: string) => view.players.find((p) => p.id === id)?.name ?? "?";
   const changed = !saved || saved.some((x, i) => x !== picks[i]);
 
@@ -294,7 +298,7 @@ function PhoneMatch({
         {ours ? (
           <p className="quiz-phone__verdict">{result ? `${result.value}! ${result.points ? signed(result.points) : ""}` : "No answer"}</p>
         ) : (
-          <p className="quiz-phone__verdict">That was {teamName}'s one</p>
+          <p className="quiz-phone__verdict">That was {teamName}'s turn</p>
         )}
         <ol className="match-phone__answers">
           {(revealed.match ?? []).map((id, i) => {
@@ -314,8 +318,12 @@ function PhoneMatch({
   if (!ours) {
     return (
       <div className="match-phone__watch">
-        <p className="quiz-phone__verdict">🎯 This one's just for {teamName}</p>
-        <p className="phone__muted">Watch the TV and see how they do.</p>
+        <p className="quiz-phone__verdict">🎯 {teamName}'s turn</p>
+        <p className="phone__muted">
+          {me.teamId && match.playedTeamIds.includes(me.teamId)
+            ? "Your team has had its turn. Watch the TV and see how they do."
+            : "Your team gets its own set soon. Watch the TV for now."}
+        </p>
       </div>
     );
   }

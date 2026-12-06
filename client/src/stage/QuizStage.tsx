@@ -76,7 +76,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
   return (
     <section className={`scene quiz-q${q.imageId ? " quiz-q--image" : ""}`}>
       <header className="quiz-q__head">
-        <span className="quiz-q__num">
+        <span className="quiz-q__num" key={q.match ? `${q.id}-${q.match.teamId}` : q.id}>
           Question {q.number} <span className="quiz-q__of">of {qz.total}</span>
         </span>
         <span className={`quiz-q__clock${open && left !== null && left <= 5000 ? " is-low" : ""}`}>
@@ -89,7 +89,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
           {q.type === "whowrote" && <p className="quiz-q__kicker">Who wrote this?</p>}
           {matchTeam && (
             <p className="quiz-q__kicker match-board__for" style={teamStyle(matchTeam)}>
-              🎯 Just for {teamDisplayName(matchTeam)}!
+              🎯 {teamDisplayName(matchTeam)}'s turn{q.match!.turns > 1 ? ` (${q.match!.turn} of ${q.match!.turns})` : ""}
             </p>
           )}
           {q.solo && (
@@ -102,7 +102,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
           )}
           <h1 className={`quiz-q__prompt${q.type === "whowrote" ? " quiz-q__prompt--fact" : ""}`}>{q.type === "whowrote" ? `“${q.prompt}”` : q.prompt}</h1>
           {q.match ? (
-            <MatchBoard q={q} view={view} players={players} reveal={revealed ? qz.reveal! : null} />
+            <MatchBoard key={q.match.teamId} q={q} view={view} players={players} reveal={revealed ? qz.reveal! : null} />
           ) : voting ? (
             revealed ? (
               q.type === "whowrote" ? (

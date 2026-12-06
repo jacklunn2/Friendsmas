@@ -189,7 +189,11 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
 
       {live.phase === "revealed" && q && (
         <div className="presenter__actions">
-          {next ? (
+          {view.quiz?.question?.match?.nextTeamId ? (
+            <button className="btn btn--primary" onClick={() => run("quiz.open", { at: live.index })}>
+              Next: {teamName(view, view.quiz.question.match.nextTeamId)}'s turn
+            </button>
+          ) : next ? (
             <button className="btn btn--primary" onClick={() => run("quiz.open", { at: live.index })}>
               Open question {live.index + 2}
             </button>
@@ -200,7 +204,7 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
           )}
         </div>
       )}
-      {live.phase === "revealed" && next && <NextUp q={next} number={live.index + 2} />}
+      {live.phase === "revealed" && next && !view.quiz?.question?.match?.nextTeamId && <NextUp q={next} number={live.index + 2} />}
 
       <details className="presenter__list">
         <summary>All questions</summary>
@@ -239,6 +243,11 @@ function NextUp({ q, number }: { q: QuestionView; number: number }) {
 }
 
 /** "Who's who?" while it's on: the team answering (changeable until they answer) and who's behind each item. */
+function teamName(view: HostView, id: string): string {
+  const t = view.teams.find((x) => x.id === id);
+  return t ? teamDisplayName(t) : "The next team";
+}
+
 function MatchPanel({ view, run }: { view: HostView; run: Run }) {
   const code = useContext(EventCodeContext);
   const qz = view.quiz;
@@ -246,11 +255,13 @@ function MatchPanel({ view, run }: { view: HostView; run: Run }) {
   const key = view.quizMatchKey;
   if (!qz || !m || !key) return null;
   const name = (id: string) => view.roster.find((p) => p.id === id)?.name ?? "?";
-  const canChange = qz.phase === "open" && !view.quizAnswers.length;
+  const canChange = qz.phase === "open" && !view.quizAnswers.some((x) => x.answererId === m.teamId);
   return (
     <div className="match-key">
       <label className="field field--inline">
-        <span className="field__label">For</span>
+        <span className="field__label">
+          Turn {m.turn} of {m.turns}:
+        </span>
         <select
           className="input"
           value={m.teamId}
@@ -258,8 +269,9 @@ function MatchPanel({ view, run }: { view: HostView; run: Run }) {
           onChange={(e) => run("quiz.matchTeam", { teamId: e.target.value, at: qz.index })}
         >
           {view.teams.map((t) => (
-            <option key={t.id} value={t.id}>
+            <option key={t.id} value={t.id} disabled={t.id !== m.teamId && m.playedTeamIds.includes(t.id)}>
               {teamDisplayName(t)}
+              {t.id !== m.teamId && m.playedTeamIds.includes(t.id) ? " (had a turn)" : ""}
             </option>
           ))}
         </select>
@@ -318,9 +330,9 @@ function MatchFields(props: {
         <input className="input input--small input--num" type="number" min={0} value={props.bonus} onChange={(e) => props.setBonus(e.target.value)} />
       </label>
       <p className="host__muted">
-        Only one team answers each of these: the next team in turn, or the one you pick when it's open. The {MATCH_SOURCE_LABEL[source].toLowerCase()} are picked
-        when it opens, only from guests on the other teams, so nothing gives the answer away. The team matches each one to a name, scoring the
-        question's points for each right match. Add one per team so every team gets a go.
+        Every team takes a turn on this one question, one after another, each with its own set: {MATCH_SOURCE_LABEL[source].toLowerCase()} from guests
+        on the other teams only, picked at the start of the turn, so nothing gives the answer away. The team matches each one to a name, scoring the
+        question's points for each right match. After each reveal, the next team goes; then the quiz moves on.
       </p>
     </fieldset>
   );
@@ -354,7 +366,7 @@ function QuestionBody({ q, view, showAnswer }: { q: QuestionView; view: HostView
         )}
         {q.type === "match" && (
           <p className="host__muted">
-            {MATCH_SOURCE_LABEL[q.matchSource]}: {q.matchCount} from other teams, for one team to match
+            {MATCH_SOURCE_LABEL[q.matchSource]}: every team takes a turn matching {q.matchCount} from the other teams
             {q.bonus ? ` · +${q.bonus} for all of them` : ""}
           </p>
         )}
@@ -457,7 +469,7 @@ function Answers({
   return (
     <div className="answers">
       <p className="answers__count">
-        {total === 1 ? (answers.length ? "The team has answered" : "Waiting for the team") : `${answers.length} of ${total} ${kind === "team" ? "teams" : "players"} answered`}
+        {total === 1 && view.quiz?.question?.match ? (answers.some((x) => x.answererId === view.quiz!.question!.match!.teamId) ? "The team has answered" : "Waiting for the team") : `${answers.length} of ${total} ${kind === "team" ? "teams" : "players"} answered`}
         {toReview > 0 && <span className="tag tag--warn">{toReview} to check</span>}
       </p>
       {answers.length > 0 && (

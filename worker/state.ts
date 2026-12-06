@@ -160,9 +160,15 @@ export interface QuizState {
   matches?: Record<string, MatchRun>;
 }
 
+export type MatchItem = { playerId: string; factId?: string };
+
+/** A "Who's who?" question: every team takes a turn with its own set. */
 export interface MatchRun {
+  /** The team whose turn it is, and its set. */
   teamId: string;
-  items: { playerId: string; factId?: string }[];
+  items: MatchItem[];
+  /** Every team's set so far, this turn included. */
+  turns?: Record<string, MatchItem[]>;
 }
 
 export function freshQuiz(): QuizState {

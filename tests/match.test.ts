@@ -76,25 +76,40 @@ describe("Who's who?", () => {
     expect(reveal.results).toEqual([expect.objectContaining({ answererId: team.id, value: "3 of 4 right", points: 6 })]);
   });
 
-  it("gives every team a turn, and shows fresh guests and facts each time", () => {
+  it("gives every team a turn on one question, each with its own set, before the quiz moves on", () => {
     const s = ready();
-    for (let i = 0; i < 4; i++) addQ(s, { type: "match", matchSource: "fact", matchCount: 2 });
+    const qid = addQ(s, { type: "match", matchSource: "fact", matchCount: 2, points: 1 });
+    addQ(s, { type: "truefalse", prompt: "Next?", correctIndex: 0 });
     runAction(s, HOST, "quiz.start", { activityId: r1(s) }, T0);
+    runAction(s, HOST, "quiz.open", { at: -1 }, T0);
     const teams: string[] = [];
     const shown: string[] = [];
     const facts: string[] = [];
-    for (let i = 0; i < 4; i++) {
-      runAction(s, HOST, "quiz.open", { index: i }, T0);
+    for (let turn = 1; turn <= 4; turn++) {
       const live = stageView(s, T0).quiz!.question!.match!;
+      expect(live.turn).toBe(turn);
+      expect(live.turns).toBe(4);
       teams.push(live.teamId);
-      shown.push(...hostView(s, [], T0).quizMatchKey!);
+      const key = hostView(s, [], T0).quizMatchKey!;
+      expect(key.some((id) => s.teams.find((t) => t.id === live.teamId)!.memberIds.includes(id))).toBe(false);
+      shown.push(...key);
       facts.push(...live.items.map((x) => x.text!));
-      runAction(s, HOST, "quiz.reveal", {}, T0);
+      // Each team gets the first one right.
+      const member = s.teams.find((t) => t.id === live.teamId)!.memberIds[0];
+      runAction(s, player(member), "quiz.answer", { questionId: qid, value: [key[0], ""] }, T0);
+      // Teams that have had their turn (or are waiting) can't answer now.
+      const other = s.teams.find((t) => t.id !== live.teamId)!.memberIds[0];
+      expect(() => runAction(s, player(other), "quiz.answer", { questionId: qid, value: [key[0], ""] }, T0)).toThrow(/This one's for/);
+      runAction(s, HOST, "quiz.reveal", { at: 0 }, T0);
+      expect(live.nextTeamId === null).toBe(turn === 4);
+      runAction(s, HOST, "quiz.open", { at: 0 }, T0);
     }
-    expect(new Set(teams).size).toBe(4);
-    // Fresh guests first: at most one repeat across four questions of two.
-    expect(new Set(shown).size).toBeGreaterThanOrEqual(7);
+    expect(teams).toEqual(s.teams.map((t) => t.id));
+    expect(new Set(shown).size).toBe(8);
     expect(new Set(facts).size).toBe(8);
+    // Every team scored for its own turn, and the quiz moved on to question 2.
+    for (const t of s.teams) expect(pts(s, qid, t.id)).toBe(1);
+    expect(stageView(s, T0).quiz!.question!.type).toBe("truefalse");
   });
 
   it("lets the host give it to another team before anyone answers, and copes with too few answers", () => {
@@ -104,6 +119,7 @@ describe("Who's who?", () => {
     runAction(s, HOST, "quiz.open", { index: 0 }, T0);
     const other = s.teams[2];
     runAction(s, HOST, "quiz.matchTeam", { teamId: other.id, at: 0 }, T0);
+    expect(stageView(s, T0).quiz!.question!.match!.nextTeamId).toBe(s.teams[0].id);
     const live = stageView(s, T0).quiz!.question!.match!;
     expect(live.teamId).toBe(other.id);
     expect(live.items.every((i) => /a day$/.test(i.text!))).toBe(true);
@@ -118,8 +134,9 @@ describe("Who's who?", () => {
     runAction(s2, HOST, "quiz.open", { index: 0 }, T0);
     expect(stageView(s2, T0).quiz!.question!.match!.items).toHaveLength(2);
     runAction(s2, HOST, "quiz.reveal", {}, T0);
-    for (const p of s2.players) if (p.teamId === s2.teams[1].id) delete p.snaps;
-    // Nobody left outside the team with one: the host is told, and nothing opens.
-    expect(() => runAction(s2, HOST, "quiz.open", { index: 0 }, T0)).toThrow(/Nobody outside .* has a baby photo yet/);
+    for (const p of s2.players) if (p.teamId === s2.teams[0].id) delete p.snaps;
+    // Next turn: nobody outside that team has one left, so the host is told and nothing opens.
+    expect(() => runAction(s2, HOST, "quiz.open", { at: 0 }, T0)).toThrow(/Nobody outside .* has a baby photo yet/);
+    expect(s2.quiz.phase).toBe("revealed");
   });
 });

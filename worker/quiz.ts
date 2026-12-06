@@ -40,7 +40,7 @@ import { findPlayer, findTeam, int, requireComplete, UserError, type Actor, type
 import { allFacts } from "./guests";
 import { pick, shuffle } from "./random";
 import { playClip, startActivityVideo } from "./show";
-import { newId, type Activity, type MatchRun, type Question, type QuizAnswer, type ServerPlayer, type ServerState } from "./state";
+import { newId, type Activity, type MatchItem, type MatchRun, type Question, type QuizAnswer, type ServerPlayer, type ServerState } from "./state";
 
 const MAX_QUESTIONS = 100;
 const NOTES_MAX = 500;
@@ -194,44 +194,60 @@ function matchNames(s: ServerState, run: MatchRun): PollOptionView[] {
     .map((p) => ({ key: p.id, label: p.name }));
 }
 
-/** Other "Who's who?" questions in this quiz that have been played. */
-function otherRuns(s: ServerState, quiz: Activity, q: Question): { q: Question; run: MatchRun }[] {
-  return (quiz.questions ?? [])
-    .filter((x) => x.id !== q.id && x.type === "match" && s.quiz.matches?.[x.id])
-    .map((x) => ({ q: x, run: s.quiz.matches![x.id] }));
+/** Every team's set so far, in every "Who's who?" of this quiz (this turn's set left out). */
+function shownSets(s: ServerState, quiz: Activity, q: Question, skipTeamId: string | null): { source: MatchSource; items: MatchItem[] }[] {
+  const out: { source: MatchSource; items: MatchItem[] }[] = [];
+  for (const x of quiz.questions ?? []) {
+    const run = x.type === "match" ? s.quiz.matches?.[x.id] : undefined;
+    if (!run) continue;
+    for (const [teamId, items] of Object.entries(run.turns ?? { [run.teamId]: run.items })) {
+      if (x.id === q.id && teamId === skipTeamId) continue;
+      out.push({ source: x.matchSource ?? "baby", items });
+    }
+  }
+  return out;
 }
 
-/** The team whose turn it is: the one with the fewest "Who's who?" questions so far, in team order. */
-function nextMatchTeam(s: ServerState, quiz: Activity, q: Question): string {
-  const counts = new Map(s.teams.map((t) => [t.id, 0]));
-  for (const { run } of otherRuns(s, quiz, q)) if (counts.has(run.teamId)) counts.set(run.teamId, counts.get(run.teamId)! + 1);
-  const least = Math.min(...counts.values());
-  return s.teams.find((t) => counts.get(t.id) === least)!.id;
+/** The next team without a turn on this question, in team order, or null when everyone's had one. */
+function nextMatchTeam(s: ServerState, q: Question): string | null {
+  const played = s.quiz.matches?.[q.id]?.turns ?? {};
+  return s.teams.find((t) => !(t.id in played))?.id ?? null;
 }
 
-/** Picks the guests for a "Who's who?" question, favouring anyone not shown yet. */
-function setupMatch(s: ServerState, quiz: Activity, q: Question, teamId: string): void {
+/** Picks a team's set for its turn: guests from other teams, the least-shown first. */
+function setupMatch(s: ServerState, quiz: Activity, q: Question, teamId: string, replaceTurn = false): void {
   const team = findTeam(s, teamId);
   const source = q.matchSource ?? "baby";
   const pool = shuffle(matchPool(s, source, teamId));
   if (!pool.length) {
     throw new UserError(`Nobody outside ${teamDisplayName(team)} has ${MATCH_WHAT[source]} yet.`);
   }
-  const others = otherRuns(s, quiz, q);
-  const shown = new Set(others.filter((o) => (o.q.matchSource ?? "baby") === source).flatMap((o) => o.run.items.map((i) => i.playerId)));
-  const picked = [...pool.filter((p) => !shown.has(p.id)), ...pool.filter((p) => shown.has(p.id))].slice(0, q.matchCount ?? 4);
+  const prev = s.quiz.matches?.[q.id];
+  // Leave out the set being replaced (a team swap), or this team's own old set.
+  const sets = shownSets(s, quiz, q, replaceTurn ? (prev?.teamId ?? null) : teamId);
+  const shown = new Map<string, number>();
+  for (const set of sets) if (set.source === source) for (const i of set.items) shown.set(i.playerId, (shown.get(i.playerId) ?? 0) + 1);
+  // Least shown first; then guests on teams whose turn is furthest off, who have the fewest chances left to appear.
+  const played = s.quiz.matches?.[q.id]?.turns ?? {};
+  const later = (p: ServerPlayer) => (!p.teamId || p.teamId in played ? -1 : s.teams.findIndex((t) => t.id === p.teamId));
+  const picked = [...pool]
+    .sort((x, y) => (shown.get(x.id) ?? 0) - (shown.get(y.id) ?? 0) || later(y) - later(x))
+    .slice(0, q.matchCount ?? 4);
   // Facts: avoid ones already used, here or in "Who wrote this?".
   const usedFacts = new Set([
-    ...others.flatMap((o) => o.run.items.map((i) => i.factId).filter(Boolean)),
+    ...sets.flatMap((set) => set.items.map((i) => i.factId).filter(Boolean)),
     ...s.activities.flatMap((a) => (a.questions ?? []).map((x) => x.factId).filter(Boolean)),
   ]);
-  const items = shuffle(picked).map((p) => {
+  const items: MatchItem[] = shuffle(picked).map((p) => {
     if (source !== "fact") return { playerId: p.id };
     const facts = p.answers!.facts;
     const fresh = facts.filter((f) => !usedFacts.has(f.id));
     return { playerId: p.id, factId: pick(fresh.length ? fresh : facts).id };
   });
-  (s.quiz.matches ??= {})[q.id] = { teamId, items };
+  const turns = { ...(prev?.turns ?? {}) };
+  if (prev && replaceTurn) delete turns[prev.teamId];
+  turns[teamId] = items;
+  (s.quiz.matches ??= {})[q.id] = { teamId, items, turns };
 }
 
 const MATCH_WHAT: Record<MatchSource, string> = {
@@ -241,7 +257,7 @@ const MATCH_WHAT: Record<MatchSource, string> = {
   screen: "a screen time",
 };
 
-function matchItemView(s: ServerState, source: MatchSource, item: MatchRun["items"][number]): MatchItemView {
+function matchItemView(s: ServerState, source: MatchSource, item: MatchItem): MatchItemView {
   const p = s.players.find((x) => x.id === item.playerId);
   if (source === "baby" || source === "oldest") return { imageId: p?.snaps?.[source] ?? null, text: null };
   if (source === "fact") return { imageId: null, text: p?.answers?.facts.find((f) => f.id === item.factId)?.text ?? "(fact removed)" };
@@ -348,9 +364,10 @@ export function markAnswers(s: ServerState, quiz: Activity, q: Question): HostQu
     .map(([answererId, a]) => {
       if (q.type === "match") {
         const run = s.quiz.matches?.[q.id];
+        const set = run?.turns?.[answererId] ?? (run?.teamId === answererId ? run.items : []);
         const picks = parseMatch(a.value);
-        const total = run?.items.length ?? 0;
-        const right = run ? run.items.filter((it, i) => picks[i] === it.playerId).length : 0;
+        const total = set.length;
+        const right = set.filter((it, i) => picks[i] === it.playerId).length;
         const points = right * base + (total > 0 && right === total ? (q.bonus ?? 0) : 0);
         const auto: "correct" | "wrong" = total > 0 && right === total ? "correct" : "wrong";
         return { answererId, value: a.value, byPlayerId: a.by, at: a.at, auto, override: null, correct: points > 0, points, detail: `${right} of ${total} right` };
@@ -685,7 +702,17 @@ function openQuestion(s: ServerState, quiz: Activity & { questions: Question[] }
   const q = quiz.questions[index];
   if (!q) throw new UserError("That question doesn't exist.");
   // "Who's who?": the next team's turn (or the one the host picked), with guests from the other teams.
-  if (q.type === "match") setupMatch(s, quiz, q, typeof matchTeamId === "string" && matchTeamId ? matchTeamId : nextMatchTeam(s, quiz, q));
+  if (q.type === "match") {
+    if (!s.teams.length) throw new UserError("Draw the teams first.");
+    const before = s.quiz.matches?.[q.id];
+    if (s.quiz.matches) delete s.quiz.matches[q.id];
+    try {
+      setupMatch(s, quiz, q, typeof matchTeamId === "string" && matchTeamId ? matchTeamId : s.teams[0].id);
+    } catch (e) {
+      if (before) s.quiz.matches![q.id] = before;
+      throw e;
+    }
+  }
   if (q.type === "whowrote" && !factFor(s, q)) throw new UserError("That secret fact has been removed. Choose another for this question.");
   if (q.type === "poll" && choicesFor(s, q).length < 2) throw new UserError("There aren't enough choices for this poll yet.");
   // Replaying a question starts it from scratch.
@@ -849,6 +876,20 @@ export const quizHost: Record<string, Handler> = {
     if (p.index === undefined && s.quiz.phase !== "revealed" && s.quiz.phase !== "intro") {
       throw new UserError("Reveal the answer before moving on.");
     }
+    // "Who's who?": every team takes a turn before the quiz moves on.
+    const cur = quiz.questions[s.quiz.index];
+    if (p.index === undefined && cur?.type === "match" && s.quiz.phase === "revealed") {
+      const next = nextMatchTeam(s, cur);
+      if (next) {
+        setupMatch(s, quiz, cur, typeof p.matchTeamId === "string" && p.matchTeamId ? p.matchTeamId : next);
+        s.quiz.phase = "open";
+        s.quiz.openedAt = now;
+        const secs = secondsFor(quiz, cur);
+        s.quiz.endsAt = secs > 0 ? now + secs * 1000 : null;
+        const team = findTeam(s, s.quiz.matches![cur.id].teamId);
+        return { audit: ["quiz.open", `${quiz.name}: Q${s.quiz.index + 1}, ${teamDisplayName(team)}'s turn`] };
+      }
+    }
     if (index >= quiz.questions.length) throw new UserError("That was the last question. Show the round results.");
     openQuestion(s, quiz, index, now, p.matchTeamId);
     return { audit: ["quiz.open", `${quiz.name}: Q${index + 1} open`] };
@@ -860,9 +901,11 @@ export const quizHost: Record<string, Handler> = {
     sameStep(s, p);
     if (q.type !== "match") throw new UserError("This question isn't a Who's who?.");
     if (s.quiz.phase !== "open") throw new UserError("Change the team while the question is open.");
-    if (Object.keys(answersFor(s, quiz.id, q.id)).length) throw new UserError("That team has already answered, so it can't change now.");
+    const run = s.quiz.matches?.[q.id];
+    if (run && answersFor(s, quiz.id, q.id)[run.teamId]) throw new UserError("That team has already answered, so it can't change now.");
     const team = findTeam(s, p.teamId);
-    setupMatch(s, quiz, q, team.id);
+    if (team.id !== run?.teamId && run?.turns?.[team.id]) throw new UserError(`${teamDisplayName(team)} has already had a turn on this one.`);
+    setupMatch(s, quiz, q, team.id, true);
     return { audit: ["quiz.matchTeam", `${quiz.name}: Q${s.quiz.index + 1} is now for ${teamDisplayName(team)}`] };
   },
 
@@ -1062,7 +1105,17 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
             const run = q.type === "match" ? s.quiz.matches?.[q.id] : undefined;
             if (!run) return null;
             const source = q.matchSource ?? "baby";
-            return { teamId: run.teamId, source, items: run.items.map((i) => matchItemView(s, source, i)), names: matchNames(s, run) };
+            const played = Object.keys(run.turns ?? { [run.teamId]: run.items });
+            return {
+              teamId: run.teamId,
+              source,
+              items: run.items.map((i) => matchItemView(s, source, i)),
+              names: matchNames(s, run),
+              turn: played.length,
+              turns: Math.max(played.length, s.teams.length),
+              nextTeamId: nextMatchTeam(s, q),
+              playedTeamIds: played,
+            };
           })(),
         }
       : null,

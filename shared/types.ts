@@ -231,7 +231,18 @@ export interface LiveQuestion {
   /** Everyone answers on their own for this question, even in a team round. */
   solo: boolean;
   /** "Who's who?": the one team answering, the items (other teams' guests, in a random order) and the names to pick from. */
-  match: { teamId: string; source: MatchSource; items: MatchItemView[]; names: PollOptionView[] } | null;
+  match: {
+    teamId: string;
+    source: MatchSource;
+    items: MatchItemView[];
+    names: PollOptionView[];
+    /** Every team takes a turn: which turn this is (from 1), how many in all, and who's next (null after the last). */
+    turn: number;
+    turns: number;
+    nextTeamId: string | null;
+    /** Teams that have had their turn, this one included. */
+    playedTeamIds: string[];
+  } | null;
 }
 
 export interface QuizResult {
@@ -950,7 +961,7 @@ export function answerText(q: Pick<QuestionView, "type" | "options" | "correctIn
   if (q.type === "poll") return "The most popular answer scores";
   if (q.type === "whowrote") return "Whoever wrote it";
   if (q.type === "facemash") return q.accepted[0] ? `The guests in it + ${q.accepted[0]}` : "The guests in it";
-  if (q.type === "match") return "Picked from the other teams when it opens";
+  if (q.type === "match") return "Every team takes a turn, with a set from the other teams";
   return q.accepted[0] ?? "";
 }
 
@@ -966,5 +977,5 @@ export const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
   poll: "Poll",
   whowrote: "Who wrote this?",
   facemash: "Face mash",
-  match: "Who's who? (one team)",
+  match: "Who's who? (team by team)",
 };

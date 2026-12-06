@@ -6638,3 +6638,71 @@ img.member__emoji {
   display: grid;
   gap: 0.3rem;
 }
+
+/* ---------------------------------------------------------------------------
+   Control room on a phone: nothing wider than the screen, so it only ever
+   scrolls up and down. Buttons wrap their words, rows of buttons wrap onto
+   new lines, and tables become a stack of cards. */
+@media (max-width: 700px) {
+  .host .btn,
+  .remote .btn {
+    white-space: normal;
+    text-align: center;
+    max-width: 100%;
+  }
+  .host input,
+  .host select,
+  .host textarea,
+  .remote input,
+  .remote select {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .now {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.9rem;
+    padding: 1rem;
+  }
+  .now__text,
+  .now__actions {
+    min-width: 0;
+  }
+  .now__actions {
+    flex-wrap: wrap;
+  }
+  .now__actions > * {
+    flex: 1 1 10rem;
+  }
+
+  .data-table,
+  .data-table thead,
+  .data-table tbody,
+  .data-table tr,
+  .data-table td {
+    display: block;
+    width: 100%;
+  }
+  .data-table thead {
+    display: none;
+  }
+  .data-table tr {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--spruce-line);
+  }
+  .data-table td {
+    border: 0;
+    padding: 0.2rem 0;
+  }
+  .data-table td:empty {
+    display: none;
+  }
+  .data-table__who {
+    white-space: normal;
+  }
+  .row__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+}

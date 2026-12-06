@@ -357,7 +357,11 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
     } else if (qz.phase === "open") {
       const left = qz.endsAt ? ` · ${formatClock(qz.endsAt - serverNow())} left` : "";
       label = "Close answers";
-      hint = `Question ${qz.index + 1} of ${qz.total}: ${view.quizAnswers.length} of ${total} answered${left}`;
+      const m = qz.question?.match;
+      const teamOf = (id: string) => view.teams.find((t) => t.id === id);
+      hint = m
+        ? `Question ${qz.index + 1} of ${qz.total}: ${teamOf(m.teamId) ? teamDisplayName(teamOf(m.teamId)!) : "A team"}'s turn (${m.turn} of ${m.turns})${view.quizAnswers.some((x) => x.answererId === m.teamId) ? ", answered" : ""}${left}`
+        : `Question ${qz.index + 1} of ${qz.total}: ${view.quizAnswers.length} of ${total} answered${left}`;
       onClick = () => act("quiz.close", { at: qz.index });
     } else if (qz.phase === "closed") {
       const toCheck = view.quizAnswers.filter((x) => x.auto === "close" && x.override === null).length;
@@ -366,6 +370,11 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
         ? `${toCheck} typed ${toCheck === 1 ? "answer is" : "answers are"} close. Check ${toCheck === 1 ? "it" : "them"} under Scoring first, or after the reveal.`
         : `Question ${qz.index + 1} of ${qz.total}: answers are in.`;
       onClick = () => act("quiz.reveal", { at: qz.index });
+    } else if (qz.question?.match?.nextTeamId) {
+      const t = view.teams.find((x) => x.id === qz.question!.match!.nextTeamId);
+      label = `Next: ${t ? teamDisplayName(t) : "the next team"}'s turn`;
+      hint = `Who's who? ${qz.question.match.turns - qz.question.match.turn} more ${qz.question.match.turns - qz.question.match.turn === 1 ? "team" : "teams"} to go, each with their own set.`;
+      onClick = () => act("quiz.open", { at: qz.index });
     } else if (qz.index + 1 < qz.total) {
       label = `Open question ${qz.index + 2}`;
       hint = `${qz.total - qz.index - 1} ${qz.total - qz.index - 1 === 1 ? "question" : "questions"} to go in ${quizName}.`;
