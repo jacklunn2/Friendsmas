@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FINAL_REVEAL_MS, SPIN_MS, imageUrl, photoUrl, teamDisplayName, type RevealEventView, type StageView } from "../../../shared/types";
 import { audioOn, enableAudio, sfx } from "../audio";
 import { storage, useRoom, useTicker } from "../net";
+import { useUpdateReady } from "../update";
 import { Avatar, ConnectionBanner, EventCodeContext, formatClock, playerMap, TeamCard, teamStyle, Wordmark } from "../ui";
 import { HouseFaceOff } from "./HouseFaceOff";
 import { MissionsReveal } from "./MissionsReveal";
@@ -29,6 +30,12 @@ export function StageApp({ code }: { code: string }) {
   const getToken = useCallback(() => storage("fm.hostToken").get(), []);
   const { view, status, unauthorized, serverNow, send } = useRoom<StageView>({ role: "stage", code, getToken });
   const [started, setStarted] = useState(false);
+  // A newer Friendsmas is live: reload by itself until the stage is started
+  // (a reload turns off sound and full screen), then just offer it.
+  const updateReady = useUpdateReady(60_000);
+  useEffect(() => {
+    if (updateReady && !started) location.reload();
+  }, [updateReady, started]);
 
   // The stage plays each reveal before showing the new state, so the TV
   // always shows the wheel landing before the team card fills in.
@@ -153,6 +160,11 @@ export function StageApp({ code }: { code: string }) {
     <EventCodeContext.Provider value={shown.eventCode}>
     <main className="stage">
       <ConnectionBanner status={status} />
+      {updateReady && started && (
+        <button className="stage-update" onClick={() => location.reload()}>
+          Friendsmas was updated: click to refresh, then Start the stage again
+        </button>
+      )}
       {!started && (
         <button className="stage-start" onClick={start}>
           <span className="stage-start__title">Start the stage</span>

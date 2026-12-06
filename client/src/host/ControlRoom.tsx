@@ -16,6 +16,7 @@ import { MemoriesPanel, PrizePanel, VideoBar, VideosPanel } from "./Show";
 import { ScoringPanel, type Notify, type Run } from "./Scoring";
 import { ReadinessChecklist } from "./Prepare";
 import { Remote } from "./Remote";
+import { UpdateBanner, useUpdateReady } from "../update";
 
 /** The control room's views: getting ready before the day, running the night, and the night on a phone. */
 type Mode = "prepare" | "run" | "phone";
@@ -71,6 +72,7 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
   }, [toast]);
 
   const drafting = view.draw.phase === "draft";
+  const updateReady = useUpdateReady();
   // Until the draw starts, the control room opens on Prepare; after that, on Run the night. A choice is remembered.
   const [mode, setModeState] = useState<Mode>(() => {
     const saved = modeStore.get();
@@ -111,6 +113,7 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
     return (
       <EventCodeContext.Provider value={view.eventCode}>
         <ConnectionBanner status={status} />
+        <UpdateBanner ready={updateReady} />
         <Remote
           view={view}
           run={run}
@@ -128,6 +131,7 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
     <EventCodeContext.Provider value={view.eventCode}>
     <main className="host">
       <ConnectionBanner status={status} />
+      <UpdateBanner ready={updateReady} />
       <TopBar view={view} run={run} status={status} mode={mode} setMode={setMode} />
       <OtherHost view={view} hostName={hostName} setHostName={setHostName} />
       {banner}
@@ -289,9 +293,14 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
     hint = `Next: "${view.rules[view.rulesShown]}"`;
     onClick = () => act("rules.next", { at: view.rulesShown });
     secondary = (
-      <button className="btn btn--ghost" onClick={() => act("rules.next", { all: true, at: view.rulesShown })}>
-        Show them all
-      </button>
+      <>
+        <button className="btn btn--ghost" onClick={() => act("rules.next", { all: true, at: view.rulesShown })}>
+          Show them all
+        </button>
+        <button className="btn btn--ghost" onClick={() => act("stage.show", { screen: draw.phase === "complete" ? "teams" : "welcome" })}>
+          Leave the rules
+        </button>
+      </>
     );
   } else if (draw.phase === "draft") {
     const shape = drawShape(eligible.length, draw.oddFallback);
@@ -1099,19 +1108,40 @@ function RulesPanel({ view, run }: { view: HostView; run: Run }) {
         <span className="panel__meta">{view.rules.length} rules</span>
       </header>
       <p className="host__muted">
-        Shown on the TV before the draw, one at a time: press "Show rule 1" under Next up and talk through each one. One rule per line, up to{" "}
-        {RULES_MAX}.
+        Shown on the TV one at a time, so you can talk through each: press "Show the rules on the TV", then "Show rule 2" and so on, here or
+        under Next up. One rule per line, up to {RULES_MAX}.
       </p>
       <textarea className="input input--area" rows={Math.min(12, Math.max(4, text.split("\n").length + 1))} value={text} onChange={(e) => setText(e.target.value)} />
+      {onTv && (
+        <div className="rules-steps" role="group" aria-label="The rules on the TV">
+          <span>
+            On the TV: <strong>{Math.min(view.rulesShown, view.rules.length)} of {view.rules.length}</strong> rules showing
+          </span>
+          {view.rulesShown < view.rules.length && (
+            <>
+              <button className="btn btn--primary btn--small" onClick={() => run("rules.next", { at: view.rulesShown })}>
+                Show rule {view.rulesShown + 1}
+              </button>
+              <button className="btn btn--ghost btn--small" onClick={() => run("rules.next", { all: true, at: view.rulesShown })}>
+                Show them all
+              </button>
+            </>
+          )}
+          <button className="btn btn--ghost btn--small" onClick={() => run("stage.show", { screen: view.draw.phase === "complete" ? "teams" : "welcome" })}>
+            {view.draw.phase === "complete" ? "Back to the teams" : "Back to the welcome screen"}
+          </button>
+        </div>
+      )}
       <div className="row">
-        <button
-          className="btn btn--ghost btn--small"
-          disabled={onTv}
-          onClick={() => run("stage.show", { screen: "rules" }, "The rules are on the TV")}
-          title={dirty ? "Save your changes first" : undefined}
-        >
-          {onTv ? "On the TV now" : "Show the rules on the TV"}
-        </button>
+        {!onTv && (
+          <button
+            className="btn btn--secondary btn--small"
+            onClick={() => run("stage.show", { screen: "rules" }, "The rules are on the TV")}
+            title={dirty ? "Save your changes first" : undefined}
+          >
+            Show the rules on the TV
+          </button>
+        )}
         <button className="btn btn--primary btn--small" disabled={!dirty} onClick={() => run("rules.save", { items: text.split("\n") }, "Rules saved")}>
           Save the rules
         </button>

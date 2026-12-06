@@ -22,6 +22,7 @@ import { QuestionnaireForm, missingExtras } from "./Questionnaire";
 import { storage, useRoom, useTicker } from "../net";
 import { adoptLinkKey, registerWorker } from "../push";
 import { NotifyCard } from "./Notify";
+import { UpdateBanner, useUpdateReady } from "../update";
 import { Avatar, AvatarPicker, ConnectionBanner, EventCodeContext, formatClock, playerMap, TeamCard, teamStyle, Wordmark } from "../ui";
 
 export function PlayerApp({ code }: { code: string }) {
@@ -30,6 +31,7 @@ export function PlayerApp({ code }: { code: string }) {
     adoptLinkKey(store);
     return store;
   }, [code]);
+  const updateReady = useUpdateReady();
   // The background worker that shows notifications, once they're turned on.
   useEffect(() => {
     void registerWorker();
@@ -66,6 +68,7 @@ export function PlayerApp({ code }: { code: string }) {
     <EventCodeContext.Provider value={code}>
       <Shell withFooter={!!view.me}>
         <ConnectionBanner status={status} />
+        <UpdateBanner ready={updateReady} />
         {!view.me ? (
           <Join view={view} send={send} />
         ) : view.me.status === "pending" ? (

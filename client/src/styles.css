@@ -6343,3 +6343,42 @@ img.member__emoji {
 .notify-status {
   margin: 0.2rem 0 0.6rem;
 }
+.rules-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--brass);
+  background: rgba(242, 181, 68, 0.06);
+}
+.rules-steps > span {
+  margin-right: auto;
+}
+
+/* A newer version of Friendsmas is live */
+.update-banner {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--brass);
+  background: #2b2412;
+}
+.stage-update {
+  position: fixed;
+  right: 1.2vw;
+  bottom: 1.2vw;
+  z-index: 50;
+  padding: 0.5vw 1vw;
+  border-radius: 0.6vw;
+  border: 1px solid var(--brass);
+  background: rgba(20, 30, 25, 0.85);
+  color: var(--mist);
+  font: inherit;
+  font-size: 0.9vw;
+  cursor: pointer;
+}
