@@ -6093,3 +6093,154 @@ img.member__emoji {
   border: 1px dashed var(--brass);
   background: #2b2412;
 }
+
+/* The control room on a phone */
+.remote {
+  display: grid;
+  gap: 0.9rem;
+  padding: 0.8rem;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.remote__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+.remote__title {
+  margin: 0;
+  font-family: var(--display);
+  color: var(--brass);
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.remote__tv {
+  margin: 0.2rem 0 0;
+  color: var(--mist);
+  font-size: 0.9rem;
+}
+.remote__card {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.9rem;
+  border-radius: 14px;
+  border: 1px solid var(--spruce-line);
+  background: rgba(255, 255, 255, 0.03);
+}
+.remote__h {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.remote__desc {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.remote__slots,
+.remote__missions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.remote__slot {
+  display: grid;
+  grid-template-columns: 1.8rem 1fr auto;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.5rem 0.6rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.remote__slot.is-live {
+  outline: 2px solid var(--brass);
+}
+.remote__step {
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  background: var(--spruce-line);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.remote__slot-name {
+  display: grid;
+  font-weight: 700;
+}
+.remote__meta {
+  font-weight: 400;
+  font-size: 0.85rem;
+  color: var(--mist);
+}
+.remote__toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.remote__mission {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--spruce-line);
+}
+.remote__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.remote__who .avatar {
+  width: 1.8rem;
+  height: 1.8rem;
+}
+.remote .btn--block {
+  width: 100%;
+}
+/* Big, thumb-sized buttons for the next step */
+.remote .now {
+  flex-direction: column;
+  align-items: stretch;
+}
+.remote .tv-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.remote .now button.btn {
+  width: 100%;
+}
+.remote .house-pad__teams {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.remote .house-pad__team {
+  min-width: 0;
+}
+.remote .house-pad__team .team-tag {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.remote .house-pad__team input {
+  width: 100%;
+}
+.remote__head > div {
+  min-width: 0;
+}
+.remote {
+  grid-template-columns: minmax(0, 1fr);
+}

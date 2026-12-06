@@ -293,7 +293,7 @@ function SlotForm({ run, activity: a, onDone }: { run: Run; activity: ActivityVi
 
 // ---------------------------------------------------------------------------
 
-function tvStatus(view: HostView): string {
+export function tvStatus(view: HostView): string {
   if (view.intermission) return "Intermission";
   if (view.draw.phase === "draft") return "Welcome screen";
   if (view.draw.phase !== "complete") return "The team draw";
@@ -330,7 +330,7 @@ function schemeSummary(a: Pick<ActivityView, "scoring" | "placements" | "perCorr
   return "Host judges";
 }
 
-function TvControls({ view, run }: { view: HostView; run: Run }) {
+export function TvControls({ view, run }: { view: HostView; run: Run }) {
   const screen = view.stage.screen;
   return (
     <div className="tv-controls" role="group" aria-label="What's on the TV">

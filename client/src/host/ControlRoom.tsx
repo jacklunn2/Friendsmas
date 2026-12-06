@@ -14,9 +14,10 @@ import { MissionsPanel } from "./Missions";
 import { MemoriesPanel, PrizePanel, VideoBar, VideosPanel } from "./Show";
 import { ScoringPanel, type Notify, type Run } from "./Scoring";
 import { ReadinessChecklist } from "./Prepare";
+import { Remote } from "./Remote";
 
-/** The control room has two views: getting ready before the day, and running the night. */
-type Mode = "prepare" | "run";
+/** The control room's views: getting ready before the day, running the night, and the night on a phone. */
+type Mode = "prepare" | "run" | "phone";
 const modeStore = storage("fm.hostMode");
 /** Who's using this control room ("Jack", "Finn"), so the other one can see who did what. */
 const nameStore = storage("fm.hostName");
@@ -72,7 +73,9 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
   // Until the draw starts, the control room opens on Prepare; after that, on Run the night. A choice is remembered.
   const [mode, setModeState] = useState<Mode>(() => {
     const saved = modeStore.get();
-    return saved === "prepare" || saved === "run" ? saved : drafting ? "prepare" : "run";
+    if (saved === "prepare" || saved === "run" || saved === "phone") return saved;
+    if (window.innerWidth < 760) return "phone";
+    return drafting ? "prepare" : "run";
   });
   const setMode = (m: Mode) => {
     modeStore.set(m);
@@ -86,13 +89,47 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
     </div>
   );
 
+  const banner = view.rehearsal ? <RehearsalBanner view={view} run={run} /> : null;
+  const toastEl = toast && (
+    <div key={toast.id} className={`toast toast--${toast.kind}`} role={toast.kind === "error" ? "alert" : "status"}>
+      <span>{toast.text}</span>
+      {toast.action && (
+        <button
+          className="toast__action"
+          onClick={() => {
+            toast.action!.onClick();
+            setToast(null);
+          }}
+        >
+          {toast.action.label}
+        </button>
+      )}
+    </div>
+  );
+  if (mode === "phone") {
+    return (
+      <EventCodeContext.Provider value={view.eventCode}>
+        <ConnectionBanner status={status} />
+        <Remote
+          view={view}
+          run={run}
+          serverNow={serverNow}
+          banner={banner}
+          now={<NowPanel view={view} run={run} serverNow={serverNow} />}
+          onFull={() => setMode(view.draw.phase === "draft" ? "prepare" : "run")}
+        />
+        {toastEl}
+      </EventCodeContext.Provider>
+    );
+  }
+
   return (
     <EventCodeContext.Provider value={view.eventCode}>
     <main className="host">
       <ConnectionBanner status={status} />
       <TopBar view={view} run={run} status={status} mode={mode} setMode={setMode} />
       <OtherHost view={view} hostName={hostName} setHostName={setHostName} />
-      {view.rehearsal && <RehearsalBanner view={view} run={run} />}
+      {banner}
       <VideoBar view={view} run={run} serverNow={serverNow} />
       {mode === "run" ? (
         <>
@@ -130,22 +167,7 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
           </footer>
         </>
       )}
-      {toast && (
-        <div key={toast.id} className={`toast toast--${toast.kind}`} role={toast.kind === "error" ? "alert" : "status"}>
-          <span>{toast.text}</span>
-          {toast.action && (
-            <button
-              className="toast__action"
-              onClick={() => {
-                toast.action!.onClick();
-                setToast(null);
-              }}
-            >
-              {toast.action.label}
-            </button>
-          )}
-        </div>
-      )}
+      {toastEl}
     </main>
     </EventCodeContext.Provider>
   );
@@ -189,6 +211,7 @@ function TopBar({
           [
             ["prepare", "Prepare"],
             ["run", "Run the night"],
+            ["phone", "Phone view"],
           ] as const
         ).map(([m, label]) => (
           <button key={m} type="button" role="tab" aria-selected={mode === m} className={mode === m ? "is-selected" : ""} onClick={() => setMode(m)}>
