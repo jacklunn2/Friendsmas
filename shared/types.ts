@@ -121,6 +121,8 @@ export interface ActivityView {
   videoId: string | null;
   /** Clips linked to the activity, played by the host when they reach that point. */
   clips: string[];
+  /** A photo shown on the TV while the activity is up. */
+  imageId: string | null;
   /** A quiz round in the running order: the House scores the same as the lowest team. */
   houseMatchesLowest: boolean;
   /** A Beat the House round in the running order: the House plays the game too, scored like a team. */

@@ -2,9 +2,10 @@
 // the House's score (it stays hidden until the face-off). Record each team's
 // score (quizzes and polls use the points earned), then settle it on the TV.
 
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { HOUSE_ID, teamDisplayName, type ActivityView, type HostView, type HouseDirection } from "../../../shared/types";
-import { teamStyle } from "../ui";
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { HOUSE_ID, imageUrl, teamDisplayName, type ActivityView, type HostView, type HouseDirection } from "../../../shared/types";
+import { uploadQuizImage } from "../image";
+import { EventCodeContext, teamStyle } from "../ui";
 import type { Run } from "./Scoring";
 
 /** `fixed`: a Beat the House round in the running order, which can't be turned off. */
@@ -208,6 +209,55 @@ export function HouseGamePoints({ activity: a, view, run }: { activity: Activity
           {busy ? "Saving…" : "Save the points"}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** The photo the TV shows while a Beat the House round is up. */
+export function ActivityPhoto({ activity: a, run }: { activity: ActivityView; run: Run }) {
+  const code = useContext(EventCodeContext);
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const upload = async (f: File | undefined) => {
+    if (!f) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await run("activity.image", { activityId: a.id, imageId: await uploadQuizImage(f) }, "Photo added");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      if (file.current) file.current.value = "";
+    }
+  };
+  return (
+    <div className="activity-photo">
+      {a.imageId ? (
+        <>
+          <img className="activity-photo__img" src={imageUrl(a.imageId, code)} alt="" />
+          <div className="activity-photo__actions">
+            <span className="host__muted">Shown on the TV with the game's name.</span>
+            <button type="button" className="btn btn--small btn--ghost" disabled={busy} onClick={() => file.current?.click()}>
+              {busy ? "Uploading…" : "Change the photo"}
+            </button>
+            <button type="button" className="btn btn--small btn--ghost" disabled={busy} onClick={() => run("activity.image", { activityId: a.id, imageId: null }, "Photo removed")}>
+              Remove
+            </button>
+          </div>
+        </>
+      ) : (
+        <button type="button" className="btn btn--small btn--ghost" disabled={busy} onClick={() => file.current?.click()}>
+          {busy ? "Uploading…" : "📷 Add a photo for the TV"}
+        </button>
+      )}
+      <input ref={file} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files?.[0])} />
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

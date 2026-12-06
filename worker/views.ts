@@ -130,6 +130,7 @@ function activityView(a: Activity, s: ServerState): ActivityView {
     foolBonus: a.foolBonus ?? 0,
     videoId: a.videoId ?? null,
     clips: [...(a.clips ?? [])],
+    imageId: a.imageId ?? null,
     house: a.house
       ? { direction: a.house.direction, teamPoints: a.house.teamPoints, housePoints: a.house.housePoints, locked: a.house.houseScore !== null, settled: a.house.settled }
       : null,

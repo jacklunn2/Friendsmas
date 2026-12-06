@@ -22,7 +22,7 @@ import {
 import { useTicker } from "../net";
 import { Avatar, formatClock, teamStyle } from "../ui";
 import { PollPad, pollSummary } from "./Polls";
-import { HouseGamePoints, HousePad } from "./House";
+import { ActivityPhoto, HouseGamePoints, HousePad } from "./House";
 import { ActivityVideoPicker } from "./Show";
 import { QuizPad, quizSummary } from "./Quiz";
 
@@ -480,6 +480,7 @@ function LiveActivityPad({ activity: a, view, run, scored, players, serverNow, o
             Describe the game with <strong>Edit</strong>. The description shows on everyone's phones.
           </p>
         ))}
+      {houseSlot && <ActivityPhoto activity={a} run={run} />}
       <ActivityVideoPicker activity={a} view={view} run={run} />
       {!houseSlot && <HousePad activity={a} view={view} run={run} />}
 

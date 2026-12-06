@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
+  imageUrl,
   ordinal,
   placeLabel,
   signed,
@@ -49,17 +50,20 @@ export function ActivityIntro({ view, serverNow }: { view: StageView; serverNow:
 
   if (!a) return null;
   return (
-    <section className="scene activity-intro">
-      <p className="activity-intro__kind">{a.kind === "team" ? "Team challenge" : "Every player for their team"}</p>
-      <h1 className="activity-intro__name">{a.name}</h1>
-      {!running && <HouseCall view={view} activityId={a.id} />}
-      {!timer && <p className="activity-intro__hint">📱 Instructions are on your phones</p>}
-      {timer && (
-        <p className={`activity-intro__timer${done ? " is-done" : left <= 10_000 && running ? " is-low" : ""}`} aria-live="off">
-          {done ? "Time's up!" : formatClock(left)}
-        </p>
-      )}
-      {timer && <p className="activity-intro__hint">📱 Instructions are on your phones</p>}
+    <section className={`scene activity-intro${a.imageId ? " activity-intro--photo" : ""}`}>
+      {a.imageId && <img className="activity-intro__photo" src={imageUrl(a.imageId, view.eventCode)} alt="" />}
+      <div className="activity-intro__text">
+        <p className="activity-intro__kind">{a.kind === "team" ? "Team challenge" : "Every player for their team"}</p>
+        <h1 className="activity-intro__name">{a.name}</h1>
+        {!running && <HouseCall view={view} activityId={a.id} />}
+        {!timer && <p className="activity-intro__hint">📱 Instructions are on your phones</p>}
+        {timer && (
+          <p className={`activity-intro__timer${done ? " is-done" : left <= 10_000 && running ? " is-low" : ""}`} aria-live="off">
+            {done ? "Time's up!" : formatClock(left)}
+          </p>
+        )}
+        {timer && <p className="activity-intro__hint">📱 Instructions are on your phones</p>}
+      </div>
     </section>
   );
 }

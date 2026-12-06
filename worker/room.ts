@@ -184,7 +184,10 @@ export class EventRoom extends DurableObject<Env> {
   private imagesInUse(): Set<string> {
     const ids = new Set<string>();
     for (const p of this.state.players) for (const id of Object.values(p.snaps ?? {})) if (id) ids.add(id);
-    for (const a of this.state.activities) for (const id of quizImages(a)) ids.add(id);
+    for (const a of this.state.activities) {
+      for (const id of quizImages(a)) ids.add(id);
+      if (a.imageId) ids.add(a.imageId);
+    }
     return ids;
   }
 

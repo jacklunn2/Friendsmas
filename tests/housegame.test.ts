@@ -72,6 +72,20 @@ describe("Beat the House rounds", () => {
     expect(stageView(s, T0).standings!.house!.rank).toBe(1);
   });
 
+  it("can have a photo for the TV, replaced or removed", () => {
+    const s = ready();
+    const bth = s.runSheet![1];
+    runAction(s, HOST, "activity.image", { activityId: bth, imageId: "image-one" }, T0);
+    // The TV only learns about a game once it's on screen.
+    expect(stageView(s, T0).activities.some((a) => a.id === bth)).toBe(false);
+    runAction(s, HOST, "stage.show", { screen: "activity", activityId: bth }, T0);
+    expect(stageView(s, T0).activities.find((a) => a.id === bth)!.imageId).toBe("image-one");
+    expect(runAction(s, HOST, "activity.image", { activityId: bth, imageId: "image-two" }, T0).deleteImages).toEqual(["image-one"]);
+    expect(runAction(s, HOST, "activity.image", { activityId: bth, imageId: "image-two" }, T0).noChange).toBe(true);
+    expect(runAction(s, HOST, "activity.image", { activityId: bth, imageId: null }, T0).deleteImages).toEqual(["image-two"]);
+    expect(hostView(s, [], T0).activities.find((a) => a.id === bth)!.imageId).toBeNull();
+  });
+
   it("refuse bad points, quiz rounds and activities outside the running order", () => {
     const s = ready();
     const bth = s.runSheet![1];

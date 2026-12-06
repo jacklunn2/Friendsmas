@@ -179,6 +179,19 @@ export const showHost: Record<string, Handler> = {
     return { audit: ["activity.video", a.videoId ? `${a.name} opens with ${findVideo(s, a.videoId).name}` : `${a.name}: no video`] };
   },
 
+  /** Sets the photo the TV shows while the activity is up (null removes it). */
+  "activity.image": (s, _a, p) => {
+    const a = findActivity(s, p.activityId);
+    const old = a.imageId ?? null;
+    const next = p.imageId === null ? null : imageId(p);
+    if (old === next) return { noChange: true };
+    a.imageId = next;
+    return {
+      audit: ["activity.image", next ? `${a.name}: photo added` : `${a.name}: photo removed`],
+      deleteImages: old ? [old] : undefined,
+    };
+  },
+
   /** Links a clip to an activity, to play when the host reaches that point. */
   "activity.clip.add": (s, _a, p) => {
     const a = findActivity(s, p.activityId);

@@ -233,7 +233,7 @@ export const scoringHost: Record<string, Handler> = {
     }
     if (s.quiz.activityId === a.id) s.quiz = { ...freshQuiz(), answers: s.quiz.answers, overrides: s.quiz.overrides, revealed: s.quiz.revealed };
     delete s.quiz.answers[a.id];
-    return { audit: ["activity.delete", a.name], deleteImages: quizImages(a) };
+    return { audit: ["activity.delete", a.name], deleteImages: [...quizImages(a), ...(a.imageId ? [a.imageId] : [])] };
   },
 
   /** Awards points in an activity. */

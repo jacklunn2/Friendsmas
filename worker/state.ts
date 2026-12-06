@@ -178,6 +178,8 @@ export interface Activity {
   videoId?: string | null;
   /** Clips the host plays during the activity, in order. */
   clips?: string[];
+  /** A photo shown on the TV while the activity is up (an image id). */
+  imageId?: string | null;
   house?: HouseConfig | null;
 }
 
