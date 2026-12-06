@@ -18,7 +18,7 @@ import { PhonePoll } from "./PhonePoll";
 import { PhoneQuiz } from "./PhoneQuiz";
 import { PhoneFooter } from "./Footer";
 import { ErrorText, NameForm, PhotoStep } from "./Profile";
-import { QuestionnaireForm } from "./Questionnaire";
+import { QuestionnaireForm, missingExtras } from "./Questionnaire";
 import { storage, useRoom, useTicker } from "../net";
 import { Avatar, AvatarPicker, ConnectionBanner, EventCodeContext, formatClock, playerMap, TeamCard, teamStyle, Wordmark } from "../ui";
 
@@ -254,8 +254,9 @@ function Prep({ view, send, getToken, code, pending }: { view: PlayerView; send:
   const [photoOpen, setPhotoOpen] = useState(false);
   const [nameOpen, setNameOpen] = useState(false);
   if (nameOpen) return <NameForm me={me} send={send} onDone={() => setNameOpen(false)} />;
-  if (questOpen || !view.myQuestionnaire) {
-    return <QuestionnaireForm view={view} send={send} onDone={() => setQuestOpen(false)} />;
+  // Guests who answered before the photo and screen time questions were added land back on the survey.
+  if (questOpen || !view.myQuestionnaire || missingExtras(view).length > 0) {
+    return <QuestionnaireForm view={view} send={send} getToken={getToken} onDone={() => setQuestOpen(false)} />;
   }
   if (photoOpen || (!me.photo && !skipped)) {
     return (
@@ -392,11 +393,13 @@ function InGame({ view, send, serverNow, getToken, code }: InGameProps) {
   // unless the draw or a quiz is happening right now.
   const busyMoment = phase === "locked" || phase === "revealing" || holding || (phase === "complete" && (view.stage.screen === "quiz" || view.stage.screen === "poll"));
   if (nameOpen) return <NameForm me={me} send={send} onDone={() => setNameOpen(false)} />;
-  if (questOpen || (!view.myQuestionnaire && !busyMoment)) {
+  // Same for guests who answered before the photo and screen time questions were added.
+  if (questOpen || ((!view.myQuestionnaire || missingExtras(view).length > 0) && !busyMoment)) {
     return (
       <QuestionnaireForm
         view={view}
         send={send}
+        getToken={getToken}
         onDone={() => setQuestOpen(false)}
       />
     );

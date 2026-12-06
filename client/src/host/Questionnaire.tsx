@@ -1,7 +1,7 @@
 // The control room's view of the guest questionnaire: who's done it, the
 // food list with its warnings, and everyone's secret facts (host-only).
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useContext, useMemo, useState, type FormEvent } from "react";
 import {
   DIETARY_MAX,
   DISH_CATEGORIES,
@@ -9,11 +9,15 @@ import {
   DISH_MAX,
   FACT_MAX,
   MAX_FACTS,
+  SNAP_KINDS,
+  SNAP_LABEL,
+  formatMinutes,
+  imageUrl,
   type DishCategory,
   type HostPlayer,
   type HostView,
 } from "../../../shared/types";
-import { Avatar } from "../ui";
+import { Avatar, EventCodeContext } from "../ui";
 import type { Run } from "./Scoring";
 
 export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) {
@@ -22,6 +26,9 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
   const done = guests.filter((p) => answers[p.id]);
   const notDone = guests.filter((p) => !answers[p.id] && p.status !== "excluded");
   const noPhoto = guests.filter((p) => !p.photo && p.status !== "excluded");
+  // Answered, but not the questions added later (players only: they're optional for the House).
+  const missingExtras = done.filter((p) => !p.house && p.status !== "excluded" && (!p.snaps.baby || !p.snaps.oldest || answers[p.id]?.screenMinutes == null));
+  const code = useContext(EventCodeContext);
   const [editing, setEditing] = useState<string | null>(null);
   const [showFacts, setShowFacts] = useState(false);
   const dupIds = useMemo(() => new Set(view.foodWarnings.flatMap((w) => w.playerIds)), [view.foodWarnings]);
@@ -40,7 +47,7 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
         Guests answer through the guest link, any time before the day. Anyone who hasn't is asked to finish it when they join.
       </p>
 
-      {(notDone.length > 0 || noPhoto.length > 0) && (
+      {(notDone.length > 0 || noPhoto.length > 0 || missingExtras.length > 0) && (
         <div className="callout callout--warn">
           {notDone.length > 0 && (
             <p>
@@ -50,6 +57,12 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
           {noPhoto.length > 0 && (
             <p>
               <strong>No photo yet:</strong> {noPhoto.map((p) => p.name).join(", ")}
+            </p>
+          )}
+          {missingExtras.length > 0 && (
+            <p>
+              <strong>Still to add their baby photo, oldest photo or screen time:</strong> {missingExtras.map((p) => p.name).join(", ")}. They're
+              taken back to the survey next time they open the link.
             </p>
           )}
         </div>
@@ -78,6 +91,7 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
             <th>Guest</th>
             <th>Bringing</th>
             <th>Secret facts</th>
+            <th>Photos and screen time</th>
             <th aria-label="Actions" />
           </tr>
         </thead>
@@ -149,6 +163,19 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
                       </span>
                     )
                   ) : null}
+                </td>
+                <td>
+                  <div className="host-snaps">
+                    {SNAP_KINDS.map((k) =>
+                      p.snaps[k] ? (
+                        <a key={k} href={imageUrl(p.snaps[k]!, code)} target="_blank" rel="noreferrer" title={`${p.name}: ${SNAP_LABEL[k].toLowerCase()}`}>
+                          <img className="host-snaps__photo" src={imageUrl(p.snaps[k]!, code)} alt={`${p.name}: ${SNAP_LABEL[k].toLowerCase()}`} />
+                        </a>
+                      ) : null,
+                    )}
+                    {a?.screenMinutes != null && <span>📱 {formatMinutes(a.screenMinutes)} a day</span>}
+                    {!p.snaps.baby && !p.snaps.oldest && a?.screenMinutes == null && <span className="host__muted">None yet</span>}
+                  </div>
                 </td>
                 <td>
                   <button className="btn btn--small btn--ghost" onClick={() => setEditing(editing === p.id ? null : p.id)}>

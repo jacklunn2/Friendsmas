@@ -12,7 +12,10 @@ import {
   FACT_MAX,
   MAX_DISHES,
   MAX_FACTS,
+  SCREEN_MAX_MINUTES,
+  SNAP_KINDS,
   type DishView,
+  type SnapKind,
   type DishCategory,
   type FoodWarning,
   type MenuItem,
@@ -90,7 +93,30 @@ export function parseAnswers(s: ServerState, pl: ServerPlayer, p: Payload, now: 
   if (texts.length > MAX_FACTS) throw new UserError(`Add up to ${MAX_FACTS} facts.`);
   const old = pl.answers?.facts ?? [];
   const facts = texts.map((text, i) => ({ id: old[i]?.id ?? newId(s, "f"), text }));
-  return { dish, category, dietary, dishes, facts, completedAt: pl.answers?.completedAt ?? now, updatedAt: now, sharedWith: owner?.id ?? null };
+  // Left out (say, by the control room's editor): keep what they said before.
+  const screenMinutes = p.screenMinutes === undefined ? (pl.answers?.screenMinutes ?? null) : parseScreenMinutes(p.screenMinutes);
+  return { dish, category, dietary, dishes, facts, completedAt: pl.answers?.completedAt ?? now, updatedAt: now, sharedWith: owner?.id ?? null, screenMinutes };
+}
+
+function parseScreenMinutes(v: unknown): number | null {
+  if (v === null || v === "") return null;
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > SCREEN_MAX_MINUTES) throw new UserError("Screen time must be between 0 and 24 hours a day.");
+  return Math.round(n);
+}
+
+/** Survey questions a player (not the House) still has to answer. Empty once they're done. */
+export function missingAnswers(pl: ServerPlayer): string[] {
+  if (pl.house) return [];
+  const missing: string[] = [];
+  if (!pl.snaps?.baby) missing.push("a baby photo");
+  if (!pl.snaps?.oldest) missing.push("the oldest photo in your camera roll");
+  if (pl.answers?.screenMinutes == null) missing.push("your screen time");
+  return missing;
+}
+
+export function isSnapKind(v: unknown): v is SnapKind {
+  return typeof v === "string" && (SNAP_KINDS as readonly string[]).includes(v);
 }
 
 /** A guest's answers, with a shared dish shown as it is now. */
@@ -108,6 +134,7 @@ export function questionnaireView(q: Questionnaire | null | undefined, s?: Serve
     facts: q.facts.map((f) => ({ ...f })),
     completedAt: q.completedAt,
     sharedWith: shared?.id ?? null,
+    screenMinutes: q.screenMinutes ?? null,
   };
 }
 
@@ -245,12 +272,29 @@ export const guestsHost: Record<string, Handler> = {
 };
 
 export const guestsPlayer: Record<string, Handler> = {
+  "player.snap.remove": (s, actor, p) => {
+    if (!actor.playerId) throw new UserError("Join the event first.");
+    const pl = findPlayer(s, actor.playerId);
+    if (!isSnapKind(p.kind)) throw new UserError("That isn't one of the photo questions.");
+    const id = pl.snaps?.[p.kind];
+    if (!id) return { noChange: true };
+    delete pl.snaps![p.kind];
+    return { audit: ["player.snap.remove", `${pl.name} removed a survey photo`], deleteImages: [id] };
+  },
+
   "player.answers": (s, actor, p, now) => {
     if (!actor.playerId) throw new UserError("Join the event first.");
     const pl = findPlayer(s, actor.playerId);
     const first = !pl.answers;
     if (p.house !== undefined && (p.house === true) !== !!pl.house) setHouse(s, pl, p.house === true);
-    pl.answers = parseAnswers(s, pl, p, now);
+    const answers = parseAnswers(s, pl, p, now);
+    if (!(p.house === undefined ? pl.house : p.house === true)) {
+      // Photos upload on their own as they're picked, so by now they're in.
+      if (!pl.snaps?.baby) throw new UserError("Add a baby photo.");
+      if (!pl.snaps?.oldest) throw new UserError("Add the oldest photo in your camera roll.");
+      if (answers.screenMinutes == null) throw new UserError("Add your screen time.");
+    }
+    pl.answers = answers;
     return { audit: ["player.answers", first ? `${pl.name} finished the questionnaire` : `${pl.name} updated their questionnaire`] };
   },
 };

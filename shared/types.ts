@@ -405,6 +405,8 @@ export interface PlayerView extends PublicView {
   me: PublicPlayer | null;
   /** This guest's own questionnaire answers, or null if they haven't done it. */
   myQuestionnaire: QuestionnaireView | null;
+  /** This guest's survey photos (image ids). */
+  mySnaps: Partial<Record<SnapKind, string>>;
   /** This guest's secret mission. Never sent to anyone else. */
   myMission: MyMissionView | null;
   myTeam: MyTeamView | null;
@@ -451,6 +453,23 @@ export interface DishView {
 }
 export const DIETARY_MAX = 120;
 export const FACT_MAX = 200;
+
+/** Photo questions in the survey. Each is uploaded on its own, straight away. */
+export const SNAP_KINDS = ["baby", "oldest"] as const;
+export type SnapKind = (typeof SNAP_KINDS)[number];
+export const SNAP_LABEL: Record<SnapKind, string> = {
+  baby: "Baby photo",
+  oldest: "Oldest photo in their camera roll",
+};
+/** Daily average screen time, in minutes: at most 24 hours. */
+export const SCREEN_MAX_MINUTES = 24 * 60;
+
+/** "4h 30m" */
+export function formatMinutes(m: number): string {
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`;
+}
 export const MAX_FACTS = 3;
 
 export interface SecretFact {
@@ -469,6 +488,8 @@ export interface QuestionnaireView {
   completedAt: number;
   /** Bringing someone else's dish with them: that guest's id. The dish fields then show their dish. */
   sharedWith: string | null;
+  /** Daily average screen time this week, in minutes. Null on answers from before it was asked. */
+  screenMinutes: number | null;
 }
 
 /** One dish on the TV's welcome menu. */
@@ -669,6 +690,8 @@ export interface StageView extends PublicView {
 export interface HostPlayer extends PublicPlayer {
   /** The host always sees team membership once teams exist. */
   hasDevice: boolean;
+  /** Survey photos (image ids, usable in quiz questions). */
+  snaps: Partial<Record<SnapKind, string>>;
   joinedAt: number | null;
   rejoinCode: string | null;
   rejoinExpires: number | null;

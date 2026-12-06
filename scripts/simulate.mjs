@@ -171,11 +171,28 @@ async function main() {
     ["Eggnog", "drinks"], ["Cheese board", "other"], ["Sprouts", "side"],
   ];
   const facts = {};
+  const SURVEY_JPEG = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDMooorkPtj/9k=", "base64");
+  const snap = (token, kind) =>
+    fetch(`${BASE}/api/snap?kind=${kind}`, { method: "POST", headers: { "content-type": "image/jpeg", authorization: `Bearer ${token}` }, body: SURVEY_JPEG });
+  const noPhotos = await phones.Ava.req("player.answers", { dish: "Trifle", category: "dessert", facts: ["x"], screenMinutes: 60 }).catch((e) => e.message);
+  check(/baby photo/.test(noPhotos), "the survey needs a baby photo before it saves");
+  check((await snap("nope", "baby")).status === 401, "a survey photo without a guest's link is refused");
+  check((await snap(phones.Ava.welcome.token, "selfie")).status === 400, "a made-up photo question is refused");
   for (const [i, [name, c]] of Object.entries(phones).entries()) {
     const [dish, category] = dishes[i];
     facts[name] = [`${name}'s secret: once rehearsed a fact ${i}`];
-    await c.req("player.answers", { dish, category, dietary: i === 1 ? "Vegan" : "", facts: facts[name] });
+    for (const kind of ["baby", "oldest"]) {
+      const res = await snap(c.welcome.token, kind);
+      if (res.status !== 200) check(false, `${name} uploads their ${kind} photo (got ${res.status})`);
+    }
+    await c.req("player.answers", { dish, category, dietary: i === 1 ? "Vegan" : "", facts: facts[name], screenMinutes: 60 + i * 17 });
   }
+  const avaSnaps = (await phones.Ava.until((v) => v.mySnaps?.baby && v.mySnaps?.oldest)).mySnaps;
+  check(true, "every guest uploads their survey photos, and sees their own");
+  check((await fetch(`${BASE}/api/image/${avaSnaps.baby}?c=${code}`)).status === 200, "a survey photo can be shown");
+  check(!JSON.stringify(stage.view).includes(avaSnaps.baby), "survey photos aren't sent to the TV");
+  check(host.view.roster.find((p) => p.name === "Ava").snaps.oldest === avaSnaps.oldest, "the control room sees everyone's survey photos");
+  check(host.view.questionnaires[host.view.roster.find((p) => p.name === "Ben").id].screenMinutes === 77, "the control room sees screen time");
   await host.until((v) => Object.keys(v.questionnaires).length === 11);
   check(true, "every phone filled in the questionnaire");
   await stage.until((v) => v.menu.length === 11);

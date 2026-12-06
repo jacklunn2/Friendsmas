@@ -16,6 +16,8 @@ function setup(n: number) {
   const s = freshState(T0);
   runAction(s, HOST, "guest.add", { names: Array.from({ length: n }, (_, i) => `Guest ${i + 1}`).join("\n") }, T0);
   for (const p of s.players) runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
+  // The survey's photo questions upload on their own, before the answers are saved.
+  for (const p of s.players) p.snaps = { baby: `snap-baby-${p.id}`, oldest: `snap-old-${p.id}` };
   return s;
 }
 
@@ -27,14 +29,14 @@ function publicJson(s: ServerState) {
 }
 
 function answers(dish: string, category: string, facts = ["I once met a famous goat"]) {
-  return { dish, category, dietary: "", facts };
+  return { dish, category, dietary: "", facts, screenMinutes: 150 };
 }
 
 describe("the questionnaire", () => {
   it("saves a guest's food and facts, and keeps fact ids when they're edited", () => {
     const s = setup(3);
     expect(playerView(s, s.players[0].id, T0).myQuestionnaire).toBeNull();
-    runAction(s, as(s, 0), "player.answers", { dish: "  Pigs in   blankets ", category: "side", dietary: "Contains pork", facts: ["Fact one", "", "Fact two"] }, T0);
+    runAction(s, as(s, 0), "player.answers", { screenMinutes: 150, dish: "  Pigs in   blankets ", category: "side", dietary: "Contains pork", facts: ["Fact one", "", "Fact two"] }, T0);
     const mine = playerView(s, s.players[0].id, T0).myQuestionnaire!;
     expect(mine.dish).toBe("Pigs in blankets");
     expect(mine.facts.map((f) => f.text)).toEqual(["Fact one", "Fact two"]);
@@ -101,7 +103,7 @@ describe("several dishes, and leaving one off the menu", () => {
       { dish: "Roast lamb", category: "main", dietary: "" },
       { dish: "Garlic greens", category: "side", dietary: "Vegan" },
     ];
-    runAction(s, as(s, 0), "player.answers", { dishes, facts: ["x"] }, T0);
+    runAction(s, as(s, 0), "player.answers", { screenMinutes: 150, dishes, facts: ["x"] }, T0);
     expect(stageView(s, T0).menu.map((m) => [m.dish, m.category])).toEqual([
       ["Roast lamb", "main"],
       ["Garlic greens", "side"],
@@ -110,13 +112,13 @@ describe("several dishes, and leaving one off the menu", () => {
     expect(mine.dishes.map((d) => d.dish)).toEqual(["Roast lamb", "Garlic greens"]);
     expect(mine.dish).toBe("Roast lamb");
     const four = Array.from({ length: 4 }, (_, i) => ({ dish: `Dish ${i}`, category: "other", dietary: "" }));
-    expect(() => runAction(s, as(s, 0), "player.answers", { dishes: four, facts: ["x"] }, T0)).toThrow(/up to 3/);
-    expect(() => runAction(s, as(s, 0), "player.answers", { dishes: [{ dish: "Pie", category: "cake", dietary: "" }], facts: ["x"] }, T0)).toThrow(/kind of dish/);
+    expect(() => runAction(s, as(s, 0), "player.answers", { screenMinutes: 150, dishes: four, facts: ["x"] }, T0)).toThrow(/up to 3/);
+    expect(() => runAction(s, as(s, 0), "player.answers", { screenMinutes: 150, dishes: [{ dish: "Pie", category: "cake", dietary: "" }], facts: ["x"] }, T0)).toThrow(/kind of dish/);
   });
 
   it("lets the host leave a dish off the welcome page, and put it back", () => {
     const s = setup(2);
-    runAction(s, as(s, 0), "player.answers", { dishes: [{ dish: "Trifle", category: "dessert", dietary: "" }, { dish: "Ham", category: "main", dietary: "" }], facts: ["x"] }, T0);
+    runAction(s, as(s, 0), "player.answers", { screenMinutes: 150, dishes: [{ dish: "Trifle", category: "dessert", dietary: "" }, { dish: "Ham", category: "main", dietary: "" }], facts: ["x"] }, T0);
     runAction(s, as(s, 1), "player.answers", answers("Trifle!", "dessert"), T0);
     expect(hostView(s, [], T0).foodWarnings.some((w) => w.kind === "duplicate")).toBe(true);
     const trifle = hostView(s, [], T0).questionnaires[s.players[1].id].dishes[0];
@@ -137,7 +139,7 @@ describe("dishes brought together", () => {
     const s = setup(3);
     runAction(s, as(s, 0), "player.answers", answers("Pavlova", "dessert"), T0);
     // Ben picks Ava's dish instead of typing his own.
-    runAction(s, as(s, 1), "player.answers", { facts: ["I can juggle"], sharedWith: s.players[0].id }, T0);
+    runAction(s, as(s, 1), "player.answers", { screenMinutes: 150, facts: ["I can juggle"], sharedWith: s.players[0].id }, T0);
     runAction(s, as(s, 2), "player.answers", answers("pavlova", "dessert"), T0);
     const menu = stageView(s, T0).menu;
     const pav = menu.filter((m) => m.dish.toLowerCase() === "pavlova");
@@ -147,7 +149,7 @@ describe("dishes brought together", () => {
     // Ava and Cleo typed the same thing separately: that's still a duplicate, but Ben isn't.
     const dup = hostView(s, [], T0).foodWarnings.find((w) => w.kind === "duplicate")!;
     expect(dup.playerIds).toEqual([s.players[0].id, s.players[2].id]);
-    expect(() => runAction(s, as(s, 0), "player.answers", { facts: ["x"], sharedWith: s.players[1].id }, T0)).toThrow(/your own dish/);
+    expect(() => runAction(s, as(s, 0), "player.answers", { screenMinutes: 150, facts: ["x"], sharedWith: s.players[1].id }, T0)).toThrow(/your own dish/);
   });
 
   it("lets the host list two guests' dish once, and separate them again", () => {
@@ -171,13 +173,13 @@ describe("the hosts are the House", () => {
   it("fill in the survey without secret facts, and stay out of the draw and missions", () => {
     const s = setup(6);
     const [finn, jack] = s.players;
-    runAction(s, as(s, 0), "player.answers", { dish: "Ham", category: "main", dietary: "", facts: [], house: true }, T0);
+    runAction(s, as(s, 0), "player.answers", { screenMinutes: 150, dish: "Ham", category: "main", dietary: "", facts: [], house: true }, T0);
     runAction(s, HOST, "guest.house", { id: jack.id, on: true }, T0);
     expect(finn.house).toBe(true);
     expect(playerView(s, finn.id, T0).me!.house).toBe(true);
     expect(stageView(s, T0).menu.some((m) => m.dish === "Ham")).toBe(true);
     // Players still need a fact.
-    expect(() => runAction(s, as(s, 2), "player.answers", { dish: "Pie", category: "dessert", dietary: "", facts: [] }, T0)).toThrow(/secret fact/);
+    expect(() => runAction(s, as(s, 2), "player.answers", { screenMinutes: 150, dish: "Pie", category: "dessert", dietary: "", facts: [] }, T0)).toThrow(/secret fact/);
     runAction(s, HOST, "missions.handOut", {}, T0);
     expect(Object.keys(s.missions.assigned).sort()).toEqual(s.players.slice(2).map((p) => p.id).sort());
     drawTeams(s);

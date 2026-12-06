@@ -1,7 +1,7 @@
 // The guest questionnaire on phones: what you're bringing, and your secret
 // facts for "Who wrote this?". The photo comes straight after, on its own step.
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   DIETARY_MAX,
   DISH_CATEGORIES,
@@ -10,16 +10,40 @@ import {
   FACT_MAX,
   MAX_DISHES,
   MAX_FACTS,
+  SCREEN_MAX_MINUTES,
+  imageUrl,
   type DishCategory,
   type PlayerView,
+  type SnapKind,
 } from "../../../shared/types";
+import { prepareSnap, uploadSnap } from "../photo";
 import { Avatar, playerMap } from "../ui";
 
 type Send = <T = unknown>(action: string, payload?: Record<string, unknown>) => Promise<T>;
 
 const CATEGORY_LABEL: Record<DishCategory, string> = { ...DISH_CATEGORY_LABEL, main: "Main", side: "Side", dessert: "Dessert" };
 
-export function QuestionnaireForm({ view, send, onDone }: { view: PlayerView; send: Send; onDone?: () => void }) {
+/** Players (not the House) still to add these. Empty once they're done. */
+export function missingExtras(view: PlayerView): string[] {
+  if (view.me?.house) return [];
+  const missing: string[] = [];
+  if (!view.mySnaps.baby) missing.push("a baby photo");
+  if (!view.mySnaps.oldest) missing.push("the oldest photo in your camera roll");
+  if (view.myQuestionnaire?.screenMinutes == null) missing.push("your screen time");
+  return missing;
+}
+
+export function QuestionnaireForm({
+  view,
+  send,
+  getToken,
+  onDone,
+}: {
+  view: PlayerView;
+  send: Send;
+  getToken: () => string | null;
+  onDone?: () => void;
+}) {
   const existing = view.myQuestionnaire;
   const meId = view.me?.id;
   const players = playerMap(view.players);
@@ -45,6 +69,13 @@ export function QuestionnaireForm({ view, send, onDone }: { view: PlayerView; se
   const setDish = (i: number, patch: Partial<DraftDish>) => setDishes(dishes.map((d, j) => (j === i ? { ...d, ...patch } : d)));
   const dishesReady = dishes.every((d) => d.dish.trim() && d.category);
   const [facts, setFacts] = useState<string[]>(existing?.facts.length ? existing.facts.map((f) => f.text) : [""]);
+  const oldScreen = existing?.screenMinutes;
+  const [screenH, setScreenH] = useState(oldScreen != null ? String(Math.floor(oldScreen / 60)) : "");
+  const [screenM, setScreenM] = useState(oldScreen != null ? String(oldScreen % 60) : "");
+  const screenMinutes = screenH === "" && screenM === "" ? null : Number(screenH || 0) * 60 + Number(screenM || 0);
+  const screenOk = screenMinutes == null ? house : Number.isFinite(screenMinutes) && screenMinutes >= 0 && screenMinutes <= SCREEN_MAX_MINUTES;
+  const snapsOk = house || (!!view.mySnaps.baby && !!view.mySnaps.oldest);
+  const newQuestions = !!existing && missingExtras(view).length > 0;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +85,8 @@ export function QuestionnaireForm({ view, send, onDone }: { view: PlayerView; se
     setError(null);
     try {
       const who = drawn ? {} : { house };
-      await send("player.answers", sharedWith ? { sharedWith, facts, ...who } : { dishes, facts, ...who });
+      const body = { facts, screenMinutes, ...who };
+      await send("player.answers", sharedWith ? { sharedWith, ...body } : { dishes, ...body });
       onDone?.();
     } catch (err) {
       setError((err as Error).message);
@@ -63,10 +95,77 @@ export function QuestionnaireForm({ view, send, onDone }: { view: PlayerView; se
     }
   };
 
+  // The photo and screen time questions. Guests who answered before they were added see them first.
+  const extras = (
+    <>
+      <fieldset className="quest__group">
+        <legend className="quest__legend">📸 Photos{house ? " (optional for the House)" : ""}</legend>
+        <p className="quest__help">These save as soon as you pick them. Only the hosts see them, until one turns up in the quiz.</p>
+        <SnapSlot
+          kind="baby"
+          label="A photo of you as a baby"
+          view={view}
+          send={send}
+          getToken={getToken}
+        />
+        <SnapSlot
+          kind="oldest"
+          label="The oldest photo in your camera roll"
+          help="Scroll right to the top of your camera roll. If that one's too private, use the oldest one you're happy for everyone to see."
+          view={view}
+          send={send}
+          getToken={getToken}
+        />
+      </fieldset>
+
+      <fieldset className="quest__group">
+        <legend className="quest__legend">📱 Screen time{house ? " (optional for the House)" : ""}</legend>
+        <p className="quest__help">
+          Your daily average for this week. On iPhone: Settings → Screen Time. On Android: Settings → Digital Wellbeing. No fibbing!
+        </p>
+        <div className="quest__screen">
+          <label className="field">
+            <span className="field__label">Hours</span>
+            <input
+              className="input"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={24}
+              value={screenH}
+              onChange={(e) => setScreenH(e.target.value.replace(/\D/g, "").slice(0, 2))}
+              placeholder="4"
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">Minutes</span>
+            <input
+              className="input"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={59}
+              value={screenM}
+              onChange={(e) => setScreenM(e.target.value.replace(/\D/g, "").slice(0, 2))}
+              placeholder="30"
+            />
+          </label>
+        </div>
+      </fieldset>
+
+    </>
+  );
+
   return (
     <form className="phone__card quest" onSubmit={submit}>
       <h1 className="phone__title">{existing ? "Your answers" : "A few questions"}</h1>
-      {!existing && <p>Two minutes, then you're done. You can change your answers any time before the day.</p>}
+      {!existing && <p>A few minutes, then you're done. You can change your answers any time before the day.</p>}
+      {newQuestions && (
+        <p className="quest__new">
+          <strong>New questions!</strong> We've added a baby photo, the oldest photo in your camera roll and your screen time. Fill them in
+          below, then tap Save.
+        </p>
+      )}
 
       {!drawn && (
         <div className="quest__role segmented" role="radiogroup" aria-label="Are you playing or hosting?">
@@ -79,6 +178,8 @@ export function QuestionnaireForm({ view, send, onDone }: { view: PlayerView; se
         </div>
       )}
       {house && <p className="quest__help">The hosts are the House: you won't be on a team, and your photo appears with the House on the leaderboard.</p>}
+
+      {newQuestions && extras}
 
       <fieldset className="quest__group">
         <legend className="quest__legend">🍽️ What are you bringing?</legend>
@@ -185,6 +286,8 @@ export function QuestionnaireForm({ view, send, onDone }: { view: PlayerView; se
         )}
       </fieldset>
 
+      {!newQuestions && extras}
+
       <fieldset className="quest__group">
         <legend className="quest__legend">🤫 Secret facts{house ? " (optional for the House)" : ""}</legend>
         <p className="quest__help">
@@ -223,14 +326,90 @@ export function QuestionnaireForm({ view, send, onDone }: { view: PlayerView; se
           {error}
         </p>
       )}
-      <button className="btn btn--primary btn--block" disabled={busy || (!sharedWith && !dishesReady) || (!house && !facts[0]?.trim())}>
+      {(!snapsOk || !screenOk) && (
+        <p className="quest__help">
+          To finish, add{" "}
+          {[!view.mySnaps.baby && "a baby photo", !view.mySnaps.oldest && "the oldest photo in your camera roll", !screenOk && "your screen time"]
+            .filter(Boolean)
+            .join(", ")
+            .replace(/, ([^,]*)$/, " and $1")}
+          .
+        </p>
+      )}
+      <button
+        className="btn btn--primary btn--block"
+        disabled={busy || (!sharedWith && !dishesReady) || (!house && !facts[0]?.trim()) || !snapsOk || !screenOk}
+      >
         {busy ? "Saving…" : existing ? "Save my answers" : "Done"}
       </button>
-      {existing && onDone && (
+      {existing && onDone && !newQuestions && (
         <button type="button" className="btn btn--ghost btn--block" onClick={onDone}>
           Cancel
         </button>
       )}
     </form>
+  );
+}
+
+/** One photo question: pick a photo and it uploads straight away. */
+function SnapSlot({
+  kind,
+  label,
+  help,
+  view,
+  send,
+  getToken,
+}: {
+  kind: SnapKind;
+  label: string;
+  help?: string;
+  view: PlayerView;
+  send: Send;
+  getToken: () => string | null;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const id = view.mySnaps[kind];
+
+  const choose = async (file: File | undefined) => {
+    const token = getToken();
+    if (!file || !token) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await uploadSnap(await prepareSnap(file), kind, token);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  };
+
+  return (
+    <div className="snap">
+      {id ? <img className="snap__photo" src={imageUrl(id, view.eventCode)} alt="" /> : <span className="snap__photo snap__photo--empty" aria-hidden>?</span>}
+      <div className="snap__body">
+        <span className="field__label">{label}</span>
+        {help && <span className="quest__help">{help}</span>}
+        <div className="snap__actions">
+          <button type="button" className={`btn btn--small ${id ? "btn--ghost" : "btn--primary"}`} disabled={busy} onClick={() => input.current?.click()}>
+            {busy ? "Uploading…" : id ? "Change" : "Add photo"}
+          </button>
+          {id && !busy && (
+            <button type="button" className="btn btn--small btn--ghost" onClick={() => send("player.snap.remove", { kind }).catch((e) => setError((e as Error).message))}>
+              Remove
+            </button>
+          )}
+        </div>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <input ref={input} type="file" accept="image/*" hidden onChange={(e) => choose(e.target.files?.[0])} />
+    </div>
   );
 }

@@ -108,7 +108,8 @@ describe("question types in a round", () => {
   it("asks who wrote a secret fact: right guesses score, and the writer's team can't", () => {
     const s = ready();
     const writer = s.players[0];
-    runAction(s, player(writer.id), "player.answers", { dish: "Trifle", category: "dessert", dietary: "", facts: ["I once met a famous goat"] }, T0);
+    writer.snaps = { baby: "snap-1", oldest: "snap-2" };
+    runAction(s, player(writer.id), "player.answers", { screenMinutes: 90, dish: "Trifle", category: "dessert", dietary: "", facts: ["I once met a famous goat"] }, T0);
     const factId = writer.answers!.facts[0].id;
     const r1 = round(s, 1);
     addQ(s, r1, { type: "whowrote", factId, points: 3 });

@@ -180,6 +180,7 @@ export function playerView(s: ServerState, playerId: string | null, now: number)
     role: "player",
     me,
     myQuestionnaire: questionnaireView(raw?.answers, s, raw ?? undefined),
+    mySnaps: { ...(raw?.snaps ?? {}) },
     menu: menuView(s),
     myMission: myMissionView(s, raw?.id ?? null),
     myPollVote: myPollVote(s, raw?.id ?? null),
@@ -211,6 +212,7 @@ export function hostView(s: ServerState, audit: AuditEntry[], now: number): Host
     roster: s.players.map((p) => ({
       ...publicPlayer(p, revealed),
       hasDevice: !!p.token,
+      snaps: { ...(p.snaps ?? {}) },
       joinedAt: p.joinedAt,
       rejoinCode: p.rejoinExpires && p.rejoinExpires > now ? p.rejoinCode : null,
       rejoinExpires: p.rejoinExpires && p.rejoinExpires > now ? p.rejoinExpires : null,

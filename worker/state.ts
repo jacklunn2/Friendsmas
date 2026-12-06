@@ -1,4 +1,4 @@
-import { DEFAULT_MASH_NAMES, type MashOriginal } from "../shared/types";
+import { DEFAULT_MASH_NAMES, type MashOriginal, type SnapKind } from "../shared/types";
 import type {
   AgendaItem,
   Memory,
@@ -46,6 +46,8 @@ export interface ServerPlayer {
   answers?: Questionnaire | null;
   /** One of the hosts: part of the House. Not drawn into a team, no mission. */
   house?: boolean;
+  /** Survey photos: image ids in the images table (ids start "snap-"). */
+  snaps?: Partial<Record<SnapKind, string>>;
 }
 
 export interface Questionnaire {
@@ -60,6 +62,8 @@ export interface Questionnaire {
   sharedWith?: string | null;
   /** Every dish they're bringing (dish/category/dietary above repeat the first). Missing on older answers. */
   dishes?: Dish[];
+  /** Daily average screen time this week, in minutes. Missing on older answers. */
+  screenMinutes?: number | null;
 }
 
 export interface Dish {

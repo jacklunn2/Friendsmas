@@ -6,6 +6,8 @@ import {
   ANSWER_MAX,
   MAX_MASH_GUESTS,
   SOLO_TYPES,
+  SNAP_KINDS,
+  SNAP_LABEL,
   type MashOriginal,
   MAX_OPTIONS,
   OPTION_LETTERS,
@@ -504,6 +506,10 @@ function QuestionForm({
   const [imageId, setImageId] = useState<string | null>(question?.imageId ?? null);
   const [points, setPoints] = useState(question?.points != null ? String(question.points) : "");
   const [solo, setSolo] = useState(question?.solo ?? false);
+  // Guests' baby photos and oldest photos, to use as a question's picture.
+  const surveyPhotos = view.roster.flatMap((p) =>
+    SNAP_KINDS.flatMap((kind) => (p.snaps[kind] ? [{ id: p.snaps[kind]!, kind, name: p.name }] : [])),
+  ).sort((x, y) => x.name.localeCompare(y.name));
   const canSolo = a.kind === "team" && SOLO_TYPES.includes(type);
   const [seconds, setSeconds] = useState(question?.seconds != null ? String(question.seconds) : "");
   const [notes, setNotes] = useState(question?.notes ?? "");
@@ -807,9 +813,27 @@ function QuestionForm({
             </button>
           </>
         ) : (
-          <button type="button" className="btn btn--small btn--ghost" disabled={busy} onClick={() => file.current?.click()}>
-            {busy ? "Uploading…" : type === "facemash" ? "Add the face mash photo" : "Add a photo (shown on the TV and phones)"}
-          </button>
+          <>
+            <button type="button" className="btn btn--small btn--ghost" disabled={busy} onClick={() => file.current?.click()}>
+              {busy ? "Uploading…" : type === "facemash" ? "Add the face mash photo" : "Add a photo (shown on the TV and phones)"}
+            </button>
+            {surveyPhotos.length > 0 && type !== "facemash" && (
+              <select className="input qform__survey-photo" value="" onChange={(e) => e.target.value && setImageId(e.target.value)} aria-label="Use a survey photo">
+                <option value="">…or use a guest's survey photo</option>
+                {SNAP_KINDS.map((k) => (
+                  <optgroup key={k} label={SNAP_LABEL[k]}>
+                    {surveyPhotos
+                      .filter((x) => x.kind === k)
+                      .map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+              </select>
+            )}
+          </>
         )}
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files?.[0])} />
         {uploadError && <p className="form-error">{uploadError}</p>}

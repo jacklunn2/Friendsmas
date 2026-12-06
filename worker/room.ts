@@ -16,6 +16,8 @@ import { nextAlarmAt, onAlarm, runAction, UserError, type Actor } from "./logic"
 import { randomToken } from "./random";
 import { checkVideoUpload, registerVideo } from "./show";
 import { freshState, migrate, type ServerState } from "./state";
+import { isSnapKind } from "./guests";
+import { quizImages } from "./quiz";
 import { hostView, playerView, stageView } from "./views";
 
 export interface Env {
@@ -79,6 +81,7 @@ export class EventRoom extends DurableObject<Env> {
     if (url.pathname === "/api/ws") return this.openSocket(request, url);
     if (url.pathname === "/api/photo" && request.method === "POST") return this.uploadPhoto(request);
     if (url.pathname === "/api/image" && request.method === "POST") return this.uploadImage(request);
+    if (url.pathname === "/api/snap" && request.method === "POST") return this.uploadSnap(request, url);
     const image = url.pathname.match(/^\/api\/image\/([A-Za-z0-9_-]+)$/);
     if (image && request.method === "GET") return this.serveImage(image[1], url);
     if (url.pathname === "/api/tv/pair" && request.method === "POST") return this.startTvPairing(request);
@@ -177,8 +180,56 @@ export class EventRoom extends DurableObject<Env> {
     else await this.ctx.storage.setAlarm(Math.max(at, Date.now() + 50));
   }
 
+  /** Pictures something still shows: guests' survey photos, and every quiz question's pictures. */
+  private imagesInUse(): Set<string> {
+    const ids = new Set<string>();
+    for (const p of this.state.players) for (const id of Object.values(p.snaps ?? {})) if (id) ids.add(id);
+    for (const a of this.state.activities) for (const id of quizImages(a)) ids.add(id);
+    return ids;
+  }
+
   private deleteImages(ids: string[]): void {
-    for (const id of ids) this.ctx.storage.sql.exec("DELETE FROM images WHERE id = ?", id);
+    // A survey photo can also be a quiz question's picture: keep it while either uses it.
+    const inUse = this.imagesInUse();
+    for (const id of ids) if (!inUse.has(id)) this.ctx.storage.sql.exec("DELETE FROM images WHERE id = ?", id);
+  }
+
+  /** Survey photos left behind by guests who've been removed. */
+  private tidySnaps(): void {
+    const inUse = this.imagesInUse();
+    const snaps = this.ctx.storage.sql.exec<{ id: string }>("SELECT id FROM images WHERE id LIKE 'snap-%'").toArray();
+    for (const { id } of snaps) if (!inUse.has(id)) this.ctx.storage.sql.exec("DELETE FROM images WHERE id = ?", id);
+  }
+
+  /** A guest's survey photo (baby photo, oldest photo). Saved straight away, replacing any earlier one. */
+  private async uploadSnap(request: Request, url: URL): Promise<Response> {
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    if (declared > IMAGE_MAX_BYTES) return Response.json({ error: "That photo is too large." }, { status: 413 });
+    const data = await request.arrayBuffer();
+    const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+    const me = token ? this.state.players.find((p) => p.token === token) : undefined;
+    if (!me) return Response.json({ error: "Join the event first, then add your photos." }, { status: 401 });
+    const kind = url.searchParams.get("kind");
+    if (!isSnapKind(kind)) return Response.json({ error: "That isn't one of the photo questions." }, { status: 400 });
+    if (!(request.headers.get("content-type") ?? "").startsWith("image/jpeg")) {
+      return Response.json({ error: "Photos must be JPEG images." }, { status: 415 });
+    }
+    if (data.byteLength > IMAGE_MAX_BYTES) return Response.json({ error: "That photo is too large." }, { status: 413 });
+    const head = new Uint8Array(data, 0, Math.min(3, data.byteLength));
+    if (data.byteLength < 100 || head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) {
+      return Response.json({ error: "That doesn't look like a photo." }, { status: 415 });
+    }
+    const now = Date.now();
+    const id = `snap-${randomToken(12)}`;
+    this.ctx.storage.sql.exec("INSERT INTO images (id, type, data, created_at) VALUES (?, ?, ?, ?)", id, "image/jpeg", data, now);
+    const old = me.snaps?.[kind];
+    me.snaps = { ...me.snaps, [kind]: id };
+    this.state.version += 1;
+    await this.ctx.storage.put("state", this.state);
+    if (old) this.deleteImages([old]);
+    this.audit("player.snap", `${me.name} added a survey photo`, now);
+    this.broadcast();
+    return Response.json({ id });
   }
 
   private async uploadImage(request: Request): Promise<Response> {
@@ -496,7 +547,10 @@ export class EventRoom extends DurableObject<Env> {
       this.state = draft;
       await this.ctx.storage.put("state", this.state);
       if (result.audit) this.audit(result.audit[0], result.audit[1], now);
-      if (result.deletePhotos) this.deletePhotos(result.deletePhotos);
+      if (result.deletePhotos) {
+        this.deletePhotos(result.deletePhotos);
+        this.tidySnaps();
+      }
       if (result.deleteImages) this.deleteImages(result.deleteImages);
       if (result.deleteVideos) this.deleteVideos(result.deleteVideos);
       await this.scheduleAlarm();

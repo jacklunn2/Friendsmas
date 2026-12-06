@@ -1,4 +1,4 @@
-import { PHOTO_MAX_BYTES, PHOTO_SIZE } from "../../shared/types";
+import { IMAGE_MAX_BYTES, IMAGE_MAX_SIDE, PHOTO_MAX_BYTES, PHOTO_SIZE, type SnapKind } from "../../shared/types";
 
 async function decode(file: File): Promise<ImageBitmap | HTMLImageElement> {
   try {
@@ -54,6 +54,48 @@ export async function uploadSelfie(blob: Blob, token: string): Promise<void> {
   let res: Response;
   try {
     res = await fetch("/api/photo", {
+      method: "POST",
+      headers: { "content-type": "image/jpeg", authorization: `Bearer ${token}` },
+      body: blob,
+    });
+  } catch {
+    throw new Error("The upload didn't go through. Check your connection and try again.");
+  }
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? "The upload didn't go through. Try again.");
+  }
+}
+
+/** Shrinks a survey photo (baby photo, oldest photo) to a JPEG that fits the TV, keeping its shape. */
+export async function prepareSnap(file: File): Promise<Blob> {
+  let source: ImageBitmap | HTMLImageElement;
+  try {
+    source = await decode(file);
+  } catch {
+    throw new Error("That photo couldn't be opened. Try another.");
+  }
+  const scale = Math.min(1, IMAGE_MAX_SIDE / Math.max(source.width, source.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(source.width * scale);
+  canvas.height = Math.round(source.height * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("This phone couldn't process the photo.");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  if ("close" in source) source.close();
+  for (const quality of [0.86, 0.72, 0.58]) {
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", quality));
+    if (blob && blob.size <= IMAGE_MAX_BYTES) return blob;
+  }
+  throw new Error("That photo is too large. Try another.");
+}
+
+/** Uploads a survey photo. It's saved straight away. */
+export async function uploadSnap(blob: Blob, kind: SnapKind, token: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/snap?kind=${kind}`, {
       method: "POST",
       headers: { "content-type": "image/jpeg", authorization: `Bearer ${token}` },
       body: blob,

@@ -27,7 +27,7 @@ export function PhoneFooter({ view, send, getToken }: { view: PlayerView; send: 
             <button className="sheet__close" onClick={() => setSheet(null)}>
               Close ✕
             </button>
-            {sheet === "me" ? <MeSheet view={view} send={send} getToken={getToken} /> : <FoodSheet view={view} send={send} />}
+            {sheet === "me" ? <MeSheet view={view} send={send} getToken={getToken} /> : <FoodSheet view={view} send={send} getToken={getToken} />}
           </div>
         </div>
       )}
@@ -89,10 +89,10 @@ function MeSheet({ view, send, getToken }: { view: PlayerView; send: Send; getTo
   );
 }
 
-function FoodSheet({ view, send }: { view: PlayerView; send: Send }) {
+function FoodSheet({ view, send, getToken }: { view: PlayerView; send: Send; getToken: () => string | null }) {
   const q = view.myQuestionnaire;
   const [editing, setEditing] = useState(!q);
-  if (editing || !q) return <QuestionnaireForm view={view} send={send} onDone={() => setEditing(false)} />;
+  if (editing || !q) return <QuestionnaireForm view={view} send={send} getToken={getToken} onDone={() => setEditing(false)} />;
   return (
     <section className="phone__card food-sheet">
       <h2 className="phone__title">Your food</h2>
