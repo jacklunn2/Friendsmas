@@ -1,4 +1,4 @@
-import { DEFAULT_MASH_NAMES, type MashOriginal, type SnapKind } from "../shared/types";
+import { DEFAULT_MASH_NAMES, DEFAULT_RULES, type MashOriginal, type SnapKind } from "../shared/types";
 import type {
   AgendaItem,
   Memory,
@@ -263,6 +263,9 @@ export interface ServerState {
   stage: StageState;
   quiz: QuizState;
   agenda: AgendaItem[];
+  /** The rules of the evening, and how many the TV is showing so far. */
+  rules?: string[];
+  rulesShown?: number;
   missions: MissionsState;
   prize: PrizeView;
   /** True: guests can type their own nickname and join straight away. False: new names wait for the host. */
@@ -332,6 +335,8 @@ export function migrate(s: ServerState): ServerState {
   s.stage ??= freshStage();
   s.quiz ??= freshQuiz();
   s.agenda ??= [];
+  s.rules ??= [...DEFAULT_RULES];
+  s.rulesShown ??= 0;
   s.missions ??= freshMissions(s);
   s.prize ??= { trophyImageId: null, pastWinners: [] };
   s.openJoin ??= true;

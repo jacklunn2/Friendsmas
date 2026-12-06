@@ -109,3 +109,25 @@ describe("rehearsals", () => {
     expect(s.missions.assigned[ava.id]?.status).toBe("active");
   });
 });
+
+describe("the rules of the evening", () => {
+  it("start with a set to edit, show one at a time before the draw, and give way to the draw", () => {
+    const s = freshState(T0);
+    migrate(s);
+    expect(s.rules!.length).toBeGreaterThan(3);
+    runAction(s, HOST, "rules.save", { items: ["  Be nice  ", "", "No cheating"] }, T0);
+    expect(s.rules).toEqual(["Be nice", "No cheating"]);
+    expect(() => runAction(s, HOST, "rules.next", {}, T0)).toThrow(/first/);
+    runAction(s, HOST, "stage.show", { screen: "rules" }, T0);
+    expect(hostView(s, [], T0).rulesShown).toBe(1);
+    runAction(s, HOST, "rules.next", { at: 1 }, T0);
+    expect(s.rulesShown).toBe(2);
+    // A second control room's stale tap doesn't skip ahead.
+    expect(runAction(s, HOST, "rules.next", { at: 1 }, T0).noChange).toBe(true);
+    runAction(s, HOST, "guest.add", { names: "Ava\nBen" }, T0);
+    for (const p of s.players) runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
+    runAction(s, HOST, "draw.lock", {}, T0);
+    expect(s.stage.screen).toBe("teams");
+    expect(() => runAction(s, HOST, "rules.save", { items: Array.from({ length: 13 }, (_, i) => `Rule ${i}`) }, T0)).toThrow(/Up to/);
+  });
+});

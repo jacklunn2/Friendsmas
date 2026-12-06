@@ -295,6 +295,9 @@ function SlotForm({ run, activity: a, onDone }: { run: Run; activity: ActivityVi
 
 export function tvStatus(view: HostView): string {
   if (view.intermission) return "Intermission";
+  if (view.stage.screen === "rules" && (view.draw.phase === "draft" || view.draw.phase === "complete")) {
+    return `The rules (${Math.min(view.rulesShown, view.rules.length)} of ${view.rules.length})`;
+  }
   if (view.draw.phase === "draft") return "Welcome screen";
   if (view.draw.phase !== "complete") return "The team draw";
   const a = view.activities.find((x) => x.id === view.stage.activityId);
@@ -339,6 +342,13 @@ export function TvControls({ view, run }: { view: HostView; run: Run }) {
       </button>
       <button className={`btn btn--small ${screen === "welcome" ? "btn--on" : "btn--ghost"}`} onClick={() => run("stage.show", { screen: "welcome" })}>
         Show the welcome screen
+      </button>
+      <button
+        className={`btn btn--small ${screen === "rules" ? "btn--on" : "btn--ghost"}`}
+        disabled={!view.rules.length}
+        onClick={() => run("stage.show", { screen: "rules" })}
+      >
+        Show the rules
       </button>
       <button
         className={`btn btn--small ${screen === "standings" || screen === "final" ? "btn--on" : "btn--ghost"}`}

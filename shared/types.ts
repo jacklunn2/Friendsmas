@@ -16,7 +16,21 @@ export type Role = "host" | "stage" | "player";
 export type ActivityKind = "team" | "individual";
 export type ScoringScheme = "placement" | "perCorrect" | "judged";
 export type EntryKind = "award" | "bonus" | "penalty";
-export type StageScreen = "teams" | "activity" | "quiz" | "results" | "standings" | "final" | "welcome" | "missions" | "poll" | "prize" | "house";
+export type StageScreen = "teams" | "activity" | "quiz" | "results" | "standings" | "final" | "welcome" | "missions" | "poll" | "prize" | "house" | "rules";
+
+/** The rules of the evening, shown on the TV one at a time before the draw. The host can rewrite them. */
+export const DEFAULT_RULES = [
+  "The TV draws the teams. No swapping, no complaints.",
+  "Four quiz rounds of 10 questions. Answer on your phones: usually one answer per team, sometimes everyone on their own.",
+  "Between the quiz rounds, three Beat the House games. The hosts play too.",
+  "The House matches the lowest team's score in every quiz round, and wins any tie.",
+  "Everyone has a secret mission on their phone. Pull it off unnoticed for 5 bonus points. Get caught and it fails.",
+  "The leaderboard is revealed between rounds. Some points stay secret until then.",
+  "If the House finishes top, the House wins Friendsmas. Don't let that happen.",
+  "The hosts' decision is final.",
+];
+export const RULES_MAX = 12;
+export const RULE_MAX = 200;
 export type ActivityFormat = "live" | "quiz" | "poll";
 export type QuestionType = "choice" | "truefalse" | "number" | "text" | "poll" | "whowrote" | "facemash";
 /** Face mash: the most guests a mash can blend. */
@@ -327,6 +341,9 @@ export interface PublicView {
   rehearsal: boolean;
   /** The day's running order, written by the host, for the welcome screen. */
   agenda: AgendaItem[];
+  /** The rules of the evening, and how many are showing on the TV so far. */
+  rules: string[];
+  rulesShown: number;
   prize: PrizeView;
   /** A clip playing on the TV, over whatever screen is showing. */
   video: VideoPlayback | null;

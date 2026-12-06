@@ -142,6 +142,8 @@ const MAX_SHUFFLES = 20_000;
 
 function lockDraw(s: ServerState, now: number): ActionResult {
   requireDraft(s, "Locking");
+  // The rules were on the TV: once the draw starts, the TV moves on to the teams.
+  if (s.stage.screen === "rules") s.stage = freshStage();
   const eligible = eligibleForDraw(s);
   const sizes = teamSizes(eligible.length, s.draw.oddFallback);
   if (eligible.length < 2) throw new UserError("At least two guests need to have joined.");

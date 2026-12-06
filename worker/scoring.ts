@@ -368,6 +368,12 @@ export const scoringHost: Record<string, Handler> = {
       s.stage = { screen: "prize", activityId: null, timer: null };
       return { audit: ["stage.show", "The Grand Prize on the TV"] };
     }
+    if (screen === "rules") {
+      if (!s.rules?.length) throw new UserError("Write the rules first.");
+      s.stage = { screen: "rules", activityId: null, timer: null };
+      s.rulesShown = 1;
+      return { audit: ["stage.show", "The rules on the TV"] };
+    }
     if (screen === "welcome") {
       s.stage = { screen: "welcome", activityId: null, timer: null };
       return { audit: ["stage.show", "Welcome screen on the TV"] };

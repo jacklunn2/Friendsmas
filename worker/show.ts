@@ -9,6 +9,8 @@ import {
   MAX_ACTIVITY_CLIPS,
   MAX_MEMORIES,
   MAX_PAST_WINNERS,
+  RULE_MAX,
+  RULES_MAX,
   VIDEO_MAX_BYTES,
   VIDEO_NAME_MAX,
   VIDEO_TOTAL_MAX_BYTES,
@@ -294,6 +296,33 @@ export const showHost: Record<string, Handler> = {
     const w = findWinner(s, p.id);
     s.prize.pastWinners = s.prize.pastWinners.filter((x) => x !== w);
     return { audit: ["prize.winner.remove", w.caption || "Past winners photo removed"], deleteImages: [w.imageId] };
+  },
+
+  /** Replaces the rules of the evening. Blank lines are dropped. */
+  "rules.save": (s, _a, p) => {
+    if (!Array.isArray(p.items)) throw new UserError("Send the rules as a list.");
+    const items = p.items.map((x, i) => {
+      if (typeof x !== "string") throw new UserError("Rules must be text.");
+      const t = x.trim().replace(/\s+/g, " ");
+      if (t.length > RULE_MAX) throw new UserError(`Rule ${i + 1} must be ${RULE_MAX} characters or fewer.`);
+      return t;
+    }).filter(Boolean);
+    if (items.length > RULES_MAX) throw new UserError(`Up to ${RULES_MAX} rules.`);
+    s.rules = items;
+    s.rulesShown = Math.min(s.rulesShown ?? 0, items.length);
+    return { audit: ["rules.save", `Rules saved (${items.length})`] };
+  },
+
+  /** Shows the next rule on the TV, or all of them. */
+  "rules.next": (s, _a, p) => {
+    if (s.stage.screen !== "rules") throw new UserError("Show the rules on the TV first.");
+    const total = s.rules?.length ?? 0;
+    const shown = s.rulesShown ?? 0;
+    if (shown >= total) return { noChange: true };
+    // Two control rooms: a tap meant for rule 3 doesn't skip rule 4.
+    if (p.at !== undefined && p.at !== shown) throw new UserError("That rule's already up, probably from the other control room.");
+    s.rulesShown = p.all === true ? total : shown + 1;
+    return { audit: ["rules.next", p.all === true ? "All the rules on the TV" : `Rule ${s.rulesShown} on the TV`] };
   },
 
   "agenda.save": (s, _a, p) => {

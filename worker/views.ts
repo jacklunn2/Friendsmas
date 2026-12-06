@@ -111,6 +111,8 @@ function base(s: ServerState, viewer: Viewer, now: number): PublicView {
     openJoin: s.openJoin,
     rehearsal: !!s.rehearsal,
     agenda: s.agenda.map((a) => ({ ...a })),
+    rules: [...(s.rules ?? [])],
+    rulesShown: s.rulesShown ?? 0,
     video: s.video ? { ...s.video } : null,
     houseReveal: houseRevealView(s),
     prize: { trophyImageId: s.prize.trophyImageId, pastWinners: s.prize.pastWinners.map((w) => ({ ...w })) },

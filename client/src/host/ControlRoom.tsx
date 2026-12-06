@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
+  RULES_MAX,
   TEAM_NAME_MAX,
   TEAM_COLOURS,
   teamDisplayName,
@@ -151,6 +152,7 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
       ) : (
         <>
           <ReadinessChecklist view={view} />
+          <RulesPanel view={view} run={run} />
           {!view.rehearsal && <RehearsalPanel view={view} run={run} onStarted={() => setMode("run")} />}
           <ScoringPanel view={view} run={run} notify={notify} serverNow={serverNow} />
           <QuestionnairePanel view={view} run={run} />
@@ -280,7 +282,18 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
   const eligible = roster.filter((p) => p.status === "joined" && !p.house && (!view.rehearsal || p.isTest));
   const notJoined = view.rehearsal ? [] : roster.filter((p) => p.status === "expected");
 
-  if (draw.phase === "draft") {
+  const rulesOn = view.stage.screen === "rules" && !view.intermission && (draw.phase === "draft" || draw.phase === "complete");
+  if (rulesOn && view.rulesShown < view.rules.length) {
+    // The rules, one at a time.
+    label = `Show rule ${view.rulesShown + 1} of ${view.rules.length}`;
+    hint = `Next: "${view.rules[view.rulesShown]}"`;
+    onClick = () => act("rules.next", { at: view.rulesShown });
+    secondary = (
+      <button className="btn btn--ghost" onClick={() => act("rules.next", { all: true, at: view.rulesShown })}>
+        Show them all
+      </button>
+    );
+  } else if (draw.phase === "draft") {
     const shape = drawShape(eligible.length, draw.oddFallback);
     label = shape ? `Lock the draw: ${shape}` : "Lock the draw";
     if (eligible.length < 2) hint = "At least two guests need to join first.";
@@ -291,6 +304,15 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
         : "Everyone on the guest list is here. Locking saves the teams; the wheel then reveals them.";
       onClick = () => act("draw.lock");
     }
+    secondary = rulesOn ? (
+      <button className="btn btn--ghost" onClick={() => act("stage.show", { screen: "welcome" })}>
+        Back to the welcome screen
+      </button>
+    ) : view.rules.length ? (
+      <button className="btn btn--ghost" onClick={() => act("stage.show", { screen: "rules" })}>
+        Show the rules on the TV
+      </button>
+    ) : null;
   } else if (draw.phase === "locked" || draw.phase === "revealing") {
     label = draw.nextIsFinal ? "Reveal the final team" : "Spin the wheel";
     hint = cooling ? "The wheel is turning…" : `Reveal ${draw.step + 1} of ${draw.totalSteps}`;
@@ -1048,6 +1070,45 @@ function ActivityLog({ view }: { view: HostView }) {
         ))}
       </ol>
     </details>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The rules of the evening, for the TV before the draw.
+
+function RulesPanel({ view, run }: { view: HostView; run: Run }) {
+  const [text, setText] = useState(view.rules.join("\n"));
+  const saved = view.rules.join("\n");
+  useEffect(() => setText(saved), [saved]);
+  const dirty = text.trim() !== saved.trim();
+  const onTv = view.stage.screen === "rules";
+  return (
+    <section className="panel" aria-labelledby="rules-h">
+      <header className="panel__head">
+        <h2 id="rules-h" className="panel__title">
+          Rules of the evening
+        </h2>
+        <span className="panel__meta">{view.rules.length} rules</span>
+      </header>
+      <p className="host__muted">
+        Shown on the TV before the draw, one at a time: press "Show rule 1" under Next up and talk through each one. One rule per line, up to{" "}
+        {RULES_MAX}.
+      </p>
+      <textarea className="input input--area" rows={Math.min(12, Math.max(4, text.split("\n").length + 1))} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="row">
+        <button
+          className="btn btn--ghost btn--small"
+          disabled={onTv}
+          onClick={() => run("stage.show", { screen: "rules" }, "The rules are on the TV")}
+          title={dirty ? "Save your changes first" : undefined}
+        >
+          {onTv ? "On the TV now" : "Show the rules on the TV"}
+        </button>
+        <button className="btn btn--primary btn--small" disabled={!dirty} onClick={() => run("rules.save", { items: text.split("\n") }, "Rules saved")}>
+          Save the rules
+        </button>
+      </div>
+    </section>
   );
 }
 
