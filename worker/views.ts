@@ -119,6 +119,7 @@ function base(s: ServerState, viewer: Viewer, now: number): PublicView {
 function activityView(a: Activity, s: ServerState): ActivityView {
   return {
     houseMatchesLowest: a.format === "quiz" && !!s.runSheet?.includes(a.id),
+    housePlays: housePlays(s, a.id),
     id: a.id,
     name: a.name,
     format: a.format ?? "live",
@@ -142,6 +143,11 @@ function activityView(a: Activity, s: ServerState): ActivityView {
   };
 }
 
+function housePlays(s: ServerState, activityId: string): boolean {
+  const a = s.activities.find((x) => x.id === activityId);
+  return !!a?.house && a.format !== "quiz" && !!s.runSheet?.includes(a.id);
+}
+
 /** The activity's revealed points, while its results are on the TV. */
 function resultsView(s: ServerState): ResultsView | null {
   if (s.stage.screen !== "results" || !s.stage.activityId) return null;
@@ -151,7 +157,8 @@ function resultsView(s: ServerState): ResultsView | null {
   const house = houseTotal(entries);
   return {
     activityId: id,
-    house: entries.some((e) => e.teamId === HOUSE_ID) ? house : null,
+    // In Beat the House rounds the House plays too, so it's listed even with nothing.
+    house: entries.some((e) => e.teamId === HOUSE_ID) || housePlays(s, id) ? house : null,
     rows: rank(teams, s.teams).map((r) => ({
       teamId: r.teamId,
       points: r.points,

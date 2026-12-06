@@ -22,7 +22,7 @@ import {
 import { useTicker } from "../net";
 import { Avatar, formatClock, teamStyle } from "../ui";
 import { PollPad, pollSummary } from "./Polls";
-import { HousePad } from "./House";
+import { HouseGamePoints, HousePad } from "./House";
 import { ActivityVideoPicker } from "./Show";
 import { QuizPad, quizSummary } from "./Quiz";
 
@@ -140,6 +140,10 @@ function slotMeta(view: HostView, a: ActivityView): string {
     const n = a.questionCount;
     return `Quiz round · ${n} of ${ROUND_QUESTIONS} questions`;
   }
+  if (a.housePlays) {
+    const any = view.ledger.some((e) => e.activityId === a.id && !e.voided);
+    return `Beat the House · ${any ? "points in" : "no points yet"}`;
+  }
   if (a.house) {
     const locked = view.house[a.id]?.houseScore !== null && view.house[a.id]?.houseScore !== undefined;
     return `Beat the House · ${a.house.settled ? "settled" : locked ? "House's score locked" : "House's score not set"}`;
@@ -236,7 +240,7 @@ function SlotForm({ run, activity: a, onDone }: { run: Run; activity: ActivityVi
         </div>
       ) : (
         <label className="field">
-          <span className="field__label">How it works (shown on the TV)</span>
+          <span className="field__label">How it works (shown on everyone's phones)</span>
           <textarea className="input input--area" rows={3} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />
         </label>
       )}
@@ -434,8 +438,8 @@ function ActivityPad(props: PadProps) {
 
 function LiveActivityPad({ activity: a, view, run, scored, players, serverNow, onEdit }: PadProps) {
   const ready = view.draw.phase === "complete";
-  // Beat the House slots score through the face-off, not by hand.
-  const houseSlot = view.runSheet.includes(a.id) && !!a.house;
+  // Beat the House rounds: the House plays too, and the host enters everyone's points together.
+  const houseSlot = a.housePlays;
   const entries = view.ledger.filter((e) => e.activityId === a.id && !e.voided);
   const onTv = view.stage.activityId === a.id && view.stage.screen === "activity";
   const hasPoints = entries.length > 0;
@@ -447,7 +451,7 @@ function LiveActivityPad({ activity: a, view, run, scored, players, serverNow, o
           <h3 className="pad__title">{a.name}</h3>
           <p className="host__muted pad__summary">
             {houseSlot
-              ? "Beat the House: lock in the House's score before you play, enter each team's score, then face off on the TV"
+              ? "Beat the House: every team and the House play the game. Enter everyone's points when it's done."
               : `${a.kind === "team" ? "Teams play together" : "Everyone plays for their team"} · ${schemeSummary(a)}`}
             {a.timerSeconds ? ` · ${formatClock(a.timerSeconds * 1000)} timer` : ""}
           </p>
@@ -468,8 +472,16 @@ function LiveActivityPad({ activity: a, view, run, scored, players, serverNow, o
           )}
         </div>
       </header>
+      {houseSlot &&
+        (a.description ? (
+          <p className="house-game__desc">{a.description}</p>
+        ) : (
+          <p className="callout">
+            Describe the game with <strong>Edit</strong>. The description shows on everyone's phones.
+          </p>
+        ))}
       <ActivityVideoPicker activity={a} view={view} run={run} />
-      <HousePad activity={a} view={view} run={run} fixed={houseSlot} />
+      {!houseSlot && <HousePad activity={a} view={view} run={run} />}
 
       <div className="pad__tv">
         <button className={`btn btn--small ${onTv ? "btn--on" : "btn--secondary"}`} onClick={() => run("stage.show", { screen: "activity", activityId: a.id })}>
@@ -486,7 +498,13 @@ function LiveActivityPad({ activity: a, view, run, scored, players, serverNow, o
         </button>
       </div>
 
-      {houseSlot ? null : !ready ? (
+      {houseSlot ? (
+        ready ? (
+          <HouseGamePoints activity={a} view={view} run={run} />
+        ) : (
+          <p className="callout">You can enter points once the teams are drawn.</p>
+        )
+      ) : !ready ? (
         <p className="callout">You can award points once the teams are drawn.</p>
       ) : (
         <div className="pad__teams">

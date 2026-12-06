@@ -123,6 +123,8 @@ export interface ActivityView {
   clips: string[];
   /** A quiz round in the running order: the House scores the same as the lowest team. */
   houseMatchesLowest: boolean;
+  /** A Beat the House round in the running order: the House plays the game too, scored like a team. */
+  housePlays: boolean;
   /** "Beat the House" settings. The House's score itself is never sent to the TV or phones before the reveal. */
   house: HouseSettingsView | null;
 }

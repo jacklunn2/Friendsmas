@@ -4,7 +4,7 @@
 // the points; if none do, the House takes its points. The House wins ties.
 // Teams that don't beat it get nothing (no penalty).
 
-import { HOUSE_ID, MAX_POINTS, type HostHouseView, type HouseRevealView } from "../shared/types";
+import { HOUSE_ID, MAX_POINTS, teamDisplayName, type HostHouseView, type HouseRevealView } from "../shared/types";
 import { findTeam, requireComplete, UserError, type Handler, type Payload } from "./common";
 import { newId, type Activity, type HouseConfig, type ServerState } from "./state";
 
@@ -173,6 +173,62 @@ export const houseHost: Record<string, Handler> = {
     if (p.score === null || p.score === "") delete h.teamScores[t.id];
     else h.teamScores[t.id] = score(p, "score", "the team's score");
     return {};
+  },
+
+  /**
+   * Beat the House rounds in the running order: the House plays the game too.
+   * The host enters the points for each team and the House; they replace any
+   * points from before (the old entries are voided, never deleted). An empty
+   * box takes that team's points away.
+   */
+  "house.points": (s, _a, p, now) => {
+    requireComplete(s);
+    const { a, h } = houseOf(s, p.activityId);
+    if (!s.runSheet?.includes(a.id)) throw new UserError(`${a.name} isn't one of the Beat the House rounds in the running order.`);
+    const raw = p.points;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new UserError("Enter the points.");
+    const who = [...s.teams.map((t) => t.id), HOUSE_ID];
+    const next = new Map<string, number>();
+    for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (!who.includes(id)) throw new UserError("One of those teams no longer exists.");
+      if (v === null || v === "") continue;
+      const n = typeof v === "string" ? Number(v) : v;
+      const label = id === HOUSE_ID ? "The House's points" : `${teamDisplayName(findTeam(s, id))}'s points`;
+      if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > MAX_POINTS) throw new UserError(`${label} must be a whole number from 0 to ${MAX_POINTS}.`);
+      next.set(id, n);
+    }
+    let changed = 0;
+    for (const id of who) {
+      const mine = s.ledger.filter((e) => !e.voided && e.activityId === a.id && e.teamId === id);
+      const before = mine.reduce((n, e) => n + e.points, 0);
+      const after = next.get(id) ?? 0;
+      if (before === after && mine.length <= 1) continue;
+      for (const e of mine) {
+        e.voided = true;
+        e.voidedAt = now;
+      }
+      if (after > 0) {
+        s.ledger.push({
+          id: newId(s, "e"),
+          at: now,
+          teamId: id,
+          playerId: null,
+          activityId: a.id,
+          points: after,
+          reason: a.name,
+          kind: "award",
+          placement: null,
+          questionId: tag(a.id),
+          voided: false,
+          voidedAt: null,
+          revealed: false,
+        });
+      }
+      changed++;
+    }
+    if (!changed) return { noChange: true };
+    h.settled = s.ledger.some((e) => !e.voided && e.activityId === a.id);
+    return { audit: ["house.points", `${a.name}: points saved`] };
   },
 
   /** Settles the face-off and puts it on the TV. Can be run again; old points are voided, never deleted. */

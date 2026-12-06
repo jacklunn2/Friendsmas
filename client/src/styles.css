@@ -5860,3 +5860,14 @@ img.member__emoji {
   width: auto;
   max-width: 22rem;
 }
+
+/* Beat the House rounds: the game's description */
+.house-game__desc {
+  white-space: pre-wrap;
+  margin: 0.2rem 0 0.4rem;
+  max-width: 70ch;
+}
+.team-tag--house {
+  background: rgba(242, 181, 68, 0.15);
+  color: var(--brass);
+}

@@ -2,8 +2,8 @@
 // the House's score (it stays hidden until the face-off). Record each team's
 // score (quizzes and polls use the points earned), then settle it on the TV.
 
-import { useEffect, useState, type CSSProperties } from "react";
-import { teamDisplayName, type ActivityView, type HostView, type HouseDirection } from "../../../shared/types";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { HOUSE_ID, teamDisplayName, type ActivityView, type HostView, type HouseDirection } from "../../../shared/types";
 import { teamStyle } from "../ui";
 import type { Run } from "./Scoring";
 
@@ -145,5 +145,69 @@ function TeamScore({ value, label, style, onSave }: { value: number | undefined;
         placeholder="Score"
       />
     </label>
+  );
+}
+
+/**
+ * Beat the House rounds in the running order: every team and the House play
+ * the game, and the host enters everyone's points at the end. Saving replaces
+ * the points from before; an empty box means no points.
+ */
+export function HouseGamePoints({ activity: a, view, run }: { activity: ActivityView; view: HostView; run: Run }) {
+  const who = [...view.teams.map((t) => t.id), HOUSE_ID];
+  const saved = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const id of who) {
+      const mine = view.ledger.filter((e) => !e.voided && e.activityId === a.id && e.teamId === id);
+      out[id] = mine.length ? String(mine.reduce((n, e) => n + e.points, 0)) : "";
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.ledger, view.teams, a.id]);
+  const [points, setPoints] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const dirty = who.some((id) => (points[id] ?? "") !== (saved[id] ?? ""));
+  // Pick up changes made elsewhere (another laptop, voided points), unless mid-edit.
+  useEffect(() => {
+    if (!dirty) setPoints(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved]);
+
+  const save = async () => {
+    setBusy(true);
+    await run("house.points", { activityId: a.id, points }, "Points saved");
+    setBusy(false);
+  };
+  const row = (id: string, label: ReactNode, style?: CSSProperties) => (
+    <label key={id} className="house-pad__team" style={style}>
+      {label}
+      <input
+        className="input input--small input--num"
+        type="number"
+        inputMode="numeric"
+        min={0}
+        value={points[id] ?? ""}
+        onChange={(e) => setPoints({ ...points, [id]: e.target.value.replace(/\D/g, "") })}
+        onKeyDown={(e) => e.key === "Enter" && dirty && !busy && save()}
+        placeholder="Points"
+        aria-label={`Points for ${typeof label === "string" ? label : id === HOUSE_ID ? "the House" : "this team"}`}
+      />
+    </label>
+  );
+
+  return (
+    <div className="house-pad">
+      <h4 className="callout__title">Points</h4>
+      <div className="house-pad__teams">
+        {view.teams.map((t) => row(t.id, <span className="team-tag">{teamDisplayName(t)}</span>, teamStyle(t)))}
+        {row(HOUSE_ID, <span className="team-tag team-tag--house">🏠 The House</span>)}
+      </div>
+      <div className="row">
+        <p className="host__muted">The TV doesn't show them until you show the results or the leaderboard.</p>
+        <button className="btn btn--primary" disabled={!dirty || busy} onClick={save}>
+          {busy ? "Saving…" : "Save the points"}
+        </button>
+      </div>
+    </div>
   );
 }

@@ -77,6 +77,25 @@ export function ActivityResults({ view }: { view: StageView }) {
   const animate = useFirstShowing(key);
   if (!res || !a) return null;
   const delays = rowDelays(res.rows.length, false).map((d) => d * 0.6);
+  const houseAt = res.house === null ? -1 : (() => {
+    const i = res.rows.findIndex((r) => r.points <= res.house!);
+    return i === -1 ? res.rows.length : i;
+  })();
+  const houseRow = res.house !== null && (
+    <li
+      key="house"
+      className={`board-row board-row--house${animate ? " is-animated" : ""}`}
+      style={{ animationDelay: `${a.housePlays ? (delays[Math.min(houseAt, delays.length - 1)] ?? 0) : (delays[0] ?? 0) + 600}ms` } as CSSProperties}
+    >
+      <span className="board-row__place">{a.housePlays ? ordinal(houseAt + 1) : "🏠"}</span>
+      <span className="board-row__team">
+        <span className="board-row__name">{a.housePlays ? "🏠 The House" : "The House"}</span>
+        {!a.housePlays && <span className="board-row__house-note">{a.house ? "nobody beat it" : "matches the lowest team"}</span>}
+      </span>
+      <span className="board-row__earners" />
+      <span className="board-row__points">{signed(res.house)}</span>
+    </li>
+  );
 
   return (
     <section className="scene board">
@@ -88,9 +107,13 @@ export function ActivityResults({ view }: { view: StageView }) {
         {res.rows.map((r, i) => {
           const team = teams.get(r.teamId);
           if (!team) return null;
-          return (
+          // Beat the House rounds: the House played too, so it takes its place among the teams (it wins ties).
+          const houseHere = a.housePlays && res.house !== null && i === houseAt;
+          return [
+            houseHere ? houseRow : null,
+            (
             <li key={r.teamId} className={`board-row${animate ? " is-animated" : ""}`} style={rowStyle(team, delays[i])}>
-              <span className="board-row__place">{r.points > 0 ? ordinal(r.rank) : "–"}</span>
+              <span className="board-row__place">{r.points > 0 ? ordinal(r.rank + (a.housePlays && res.house !== null && r.points <= res.house ? 1 : 0)) : "–"}</span>
               <TeamName team={team} players={players} />
               <span className="board-row__earners">
                 {a.kind === "individual" &&
@@ -105,19 +128,11 @@ export function ActivityResults({ view }: { view: StageView }) {
               </span>
               <span className="board-row__points">{signed(r.points)}</span>
             </li>
-          );
+            ),
+          ];
         })}
-        {res.house !== null && (
-          <li className={`board-row board-row--house${animate ? " is-animated" : ""}`} style={{ animationDelay: `${(delays[0] ?? 0) + 600}ms` } as CSSProperties}>
-            <span className="board-row__place">🏠</span>
-            <span className="board-row__team">
-              <span className="board-row__name">The House</span>
-              <span className="board-row__house-note">{a.house ? "nobody beat it" : "matches the lowest team"}</span>
-            </span>
-            <span className="board-row__earners" />
-            <span className="board-row__points">{signed(res.house)}</span>
-          </li>
-        )}
+        {a.housePlays && res.house !== null && houseAt >= res.rows.length && houseRow}
+        {res.house !== null && !a.housePlays && houseRow}
       </ol>
     </section>
   );

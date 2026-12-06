@@ -296,13 +296,13 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
     } else if (next && !view.standings?.final && view.draw.phase === "complete" && view.stage.activityId === next.id) {
       label = `${next.name} is on the TV`;
       hint = next.house
-        ? "Enter each team's score under Scoring, then face off against the House."
+        ? "When the game's done, enter each team's and the House's points under Scoring, then show the results."
         : "Run it under Scoring.";
     } else if (next && !view.standings?.final && view.draw.phase === "complete") {
       const slot = next;
       label = `Start ${slot.name}`;
       hint = slot.house
-        ? `Next in the running order: ${slot.name}, a Beat the House round. Lock in the House's score first.`
+        ? `Next in the running order: ${slot.name}, a Beat the House round. Everyone plays, the House too.`
         : `Next in the running order: ${slot.name}, ${slot.questionCount} ${slot.questionCount === 1 ? "question" : "questions"}.`;
       onClick = () => (slot.format === "quiz" ? act("quiz.start", { activityId: slot.id }) : act("stage.show", { screen: "activity", activityId: slot.id }));
     } else if (!anyPoints) {

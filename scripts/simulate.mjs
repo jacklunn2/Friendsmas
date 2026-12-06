@@ -617,6 +617,17 @@ async function main() {
   const lowest = Math.min(...host.view.teams.map((t) => roundTotal(t.id)));
   check(roundTotal("house") === Math.max(0, lowest), "the House scores the same as the lowest team in the round");
 
+  // Beat the House rounds: the House plays too; the host enters everyone's points.
+  const bth = host.view.runSheet[1];
+  const [bA, bB] = host.view.teams;
+  await host.req("house.points", { activityId: bth, points: { [bA.id]: 6, [bB.id]: "", house: 9 } });
+  const bthTotal = (id) => host.view.ledger.filter((e) => !e.voided && e.activityId === bth && e.teamId === id).reduce((n, e) => n + e.points, 0);
+  await host.until(() => bthTotal("house") === 9);
+  check(bthTotal(bA.id) === 6 && bthTotal(bB.id) === 0, "a Beat the House round takes each team's and the House's points");
+  await host.req("results.show", { activityId: bth });
+  await stage.until((v) => v.results?.activityId === bth);
+  check(stage.view.results.house === 9 && stage.view.activities.find((a) => a.id === bth).housePlays, "the TV shows the House among the teams in that round's results");
+
   for (const c of [host, stage, intruder, badPhone, dupe, lou, avaAgain, ...Object.values(phones)]) {
     try {
       c.close();
