@@ -273,7 +273,7 @@ export interface ServerState {
   /** True: guests can type their own nickname and join straight away. False: new names wait for the host. */
   openJoin: boolean;
   /** A rehearsal with test guests: only they're drawn, and ending it clears only what it made. */
-  rehearsal?: { startedAt: number } | null;
+  rehearsal?: { startedAt: number; playerIds?: string[]; missionsBefore?: Record<string, MissionAssignment> } | null;
   /** Photos from past Friendsmases for the welcome screen. */
   memories: Memory[];
   videos: VideoInfo[];
@@ -325,6 +325,11 @@ export function freshMissions(s: { nextId: number }): MissionsState {
 
 export function freshStage(): StageState {
   return { screen: "teams", activityId: null, timer: null };
+}
+
+/** In a rehearsal: test guests, plus the real guests picked to play (hosts play as players then). */
+export function playsInRehearsal(s: ServerState, pl: ServerPlayer): boolean {
+  return !!s.rehearsal && (pl.isTest || !!s.rehearsal.playerIds?.includes(pl.id));
 }
 
 /** Earlier starting rules (6 December 2026), replaced if nobody has edited them. */

@@ -458,8 +458,8 @@ function InGame({ view, send, serverNow, getToken, code }: InGameProps) {
 
   if (photoOpen) return photoPanel(false);
 
-  // The hosts are the House: no team, no answers to give.
-  if (me.house) {
+  // The hosts are the House: no team, no answers to give. In a rehearsal they can play like anyone else.
+  if (me.house && !view.rehearsalIds.includes(me.id)) {
     return (
       <section className="phone__card house-phone">
         {phase === "complete" && <NowPlaying view={view} serverNow={serverNow} />}

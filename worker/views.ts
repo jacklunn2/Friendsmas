@@ -110,6 +110,7 @@ function base(s: ServerState, viewer: Viewer, now: number): PublicView {
     poll: pollView(s),
     openJoin: s.openJoin,
     rehearsal: !!s.rehearsal,
+    rehearsalIds: [...(s.rehearsal?.playerIds ?? [])],
     agenda: s.agenda.map((a) => ({ ...a })),
     rules: [...(s.rules ?? [])],
     rulesShown: s.rulesShown ?? 0,

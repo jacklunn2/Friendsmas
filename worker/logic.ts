@@ -31,7 +31,7 @@ import { autoAssignMission, clearMissionAssignments, missionsHost, missionsPlaye
 import { quizAlarm, quizHost, quizPlayer } from "./quiz";
 import { scoringHost } from "./scoring";
 import { showHost, videoAlarm, videoEndsAt } from "./show";
-import { freshDraw, freshQuiz, freshStage, newId, type RevealEvent, type ServerPlayer, type ServerState, type ServerTeam } from "./state";
+import { freshDraw, freshQuiz, freshStage, newId, playsInRehearsal, type RevealEvent, type ServerPlayer, type ServerState, type ServerTeam } from "./state";
 
 export { UserError, findPlayer, findTeam };
 export type { Actor, ActionResult };
@@ -65,7 +65,7 @@ function nameTaken(s: ServerState, name: string, exceptId?: string): boolean {
 
 export function eligibleForDraw(s: ServerState): ServerPlayer[] {
   // The hosts are the House: they never go into a team. In a rehearsal, only test guests are drawn.
-  return s.players.filter((p) => p.status === "joined" && !p.house && (!s.rehearsal || p.isTest));
+  return s.players.filter((p) => p.status === "joined" && (s.rehearsal ? playsInRehearsal(s, p) : !p.house));
 }
 
 /** Who has been revealed so far, from the stage's point of view. */
@@ -344,7 +344,15 @@ const host: Record<string, Handler> = {
     if (s.rehearsal) throw new UserError("A rehearsal is already running.");
     requireDraft(s, "Starting a rehearsal");
     if (s.ledger.some((e) => !e.voided)) throw new UserError("Points have been awarded, so this isn't the time for a rehearsal.");
-    const count = Math.min(12, Math.max(2, Number(p.count) || 6));
+    // Real guests (hosts too) can play, to try it on their own phones. They need to have joined.
+    const ids = Array.isArray(p.playerIds) ? [...new Set(p.playerIds)] : [];
+    const real = ids.map((id) => findPlayer(s, id));
+    for (const pl of real) {
+      if (pl.isTest) throw new UserError("Pick real guests here; test guests are added separately.");
+      if (pl.status !== "joined") throw new UserError(`${pl.name} hasn't joined on their phone yet, so they can't play.`);
+    }
+    const count = Math.min(12, Math.max(0, Number.isFinite(Number(p.count)) ? Math.round(Number(p.count)) : 6));
+    if (count + real.length < 2) throw new UserError("A rehearsal needs at least two players.");
     const existing = s.players.filter((x) => x.isTest).length;
     for (let i = 1; i <= count; i++) {
       s.players.push({
@@ -352,8 +360,9 @@ const host: Record<string, Handler> = {
         teamId: null, isTest: true, token: null, joinedAt: now, rejoinCode: null, rejoinExpires: null, createdAt: now,
       });
     }
-    s.rehearsal = { startedAt: now };
-    return { audit: ["rehearsal.start", `Rehearsal started with ${count} test guests`] };
+    s.rehearsal = { startedAt: now, playerIds: real.map((pl) => pl.id), missionsBefore: structuredClone(s.missions.assigned) };
+    const who = [count ? `${count} test guests` : "", ...real.map((pl) => pl.name)].filter(Boolean).join(", ");
+    return { audit: ["rehearsal.start", `Rehearsal started: ${who}`] };
   },
 
   /**
@@ -366,6 +375,11 @@ const host: Record<string, Handler> = {
     if (p.confirm !== true) throw new UserError("Confirm to end the rehearsal.");
     const removed = s.players.filter((pl) => pl.isTest);
     s.players = s.players.filter((pl) => !pl.isTest);
+    // Secret missions go back to exactly how they were before the rehearsal.
+    const before = s.rehearsal.missionsBefore;
+    if (before) {
+      s.missions.assigned = Object.fromEntries(Object.entries(before).filter(([id]) => s.players.some((pl) => pl.id === id)));
+    }
     for (const pl of s.players) {
       pl.teamId = null;
       if (pl.status === "left") pl.status = pl.token ? "joined" : "expected";
@@ -376,11 +390,13 @@ const host: Record<string, Handler> = {
     s.naming = { phase: "idle", deadline: null };
     s.intermission = false;
     clearScores(s);
-    // Real guests' missions stay theirs; any completed in the rehearsal go back to in progress.
-    for (const a of Object.values(s.missions.assigned)) {
-      a.status = "active";
-      a.entryId = null;
-      a.noticedAt = null;
+    // Without a snapshot (a rehearsal from before this change), missions just go back to in progress.
+    if (!before) {
+      for (const a of Object.values(s.missions.assigned)) {
+        a.status = "active";
+        a.entryId = null;
+        a.noticedAt = null;
+      }
     }
     s.rehearsal = null;
     return { audit: ["rehearsal.end", `Rehearsal ended: ${removed.length} test guests and all points cleared`], alarmAt: null, deletePhotos: removed.map((pl) => pl.id) };
@@ -526,8 +542,9 @@ const host: Record<string, Handler> = {
     const pl = findPlayer(s, p.playerId);
     if (pl.teamId) throw new UserError(`${pl.name} is already on a team.`);
     if (pl.status !== "joined") throw new UserError(`${pl.name} hasn't joined yet.`);
-    if (pl.house) throw new UserError(`${pl.name} is one of the hosts (the House). Make them a player first.`);
-    if (s.rehearsal && !pl.isTest) throw new UserError(`${pl.name} is a real guest. Only test guests play in a rehearsal.`);
+    if (s.rehearsal) {
+      if (!playsInRehearsal(s, pl)) throw new UserError(`${pl.name} isn't playing in this rehearsal.`);
+    } else if (pl.house) throw new UserError(`${pl.name} is one of the hosts (the House). Make them a player first.`);
     let team: ServerTeam;
     if (p.teamId === "random") {
       // The smallest team that keeps them apart from anyone on their keep-apart list.

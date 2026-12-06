@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { FINAL_REVEAL_MS, SPIN_MS } from "../shared/types";
 import { runAction, type Actor } from "../worker/logic";
 import { freshState, migrate, type ServerState } from "../worker/state";
-import { hostView } from "../worker/views";
+import { hostView, playerView } from "../worker/views";
 
 const HOST: Actor = { role: "host", playerId: null };
 const T0 = 1_700_000_000_000;
@@ -92,7 +92,7 @@ describe("rehearsals", () => {
     expect(ava.teamId).toBeNull();
     expect(ben.teamId).toBeNull();
     expect(s.players.filter((p) => p.isTest).every((p) => p.teamId)).toBe(true);
-    expect(() => runAction(s, HOST, "team.add", { playerId: ben.id, teamId: "random" }, now)).toThrow(/real guest/);
+    expect(() => runAction(s, HOST, "team.add", { playerId: ben.id, teamId: "random" }, now)).toThrow(/isn.t playing in this rehearsal/);
     runAction(s, HOST, "score.adjust", { teamId: s.teams[0].id, points: 3, reason: "Rehearsal bonus" }, now);
 
     expect(() => runAction(s, HOST, "rehearsal.end", {}, now)).toThrow(/Confirm/);
@@ -170,5 +170,46 @@ describe("the rules during the draw", () => {
     expect(s.stage.screen).toBe("rules");
     runAction(s, HOST, "draw.spin", { expectedStep: s.draw.step }, T0 + 1000);
     expect(s.stage.screen).not.toBe("rules");
+  });
+});
+
+describe("rehearsals with real phones", () => {
+  it("let picked guests and hosts play, leave everyone else out, and put missions back afterwards", () => {
+    const s = freshState(T0);
+    migrate(s);
+    runAction(s, HOST, "guest.add", { names: "Jack\nAva\nBen\nCleo" }, T0);
+    for (const p of s.players) runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
+    const [jack, ava, ben, cleo] = s.players;
+    runAction(s, HOST, "guest.house", { id: jack.id, on: true }, T0);
+    for (const text of ["One", "Two", "Three", "Four"]) runAction(s, HOST, "missions.add", { text }, T0);
+    runAction(s, HOST, "missions.assign", { playerId: cleo.id, missionId: s.missions.list[0].id }, T0);
+
+    expect(() => runAction(s, HOST, "rehearsal.start", { count: 0, playerIds: [jack.id] }, T0)).toThrow(/at least two/);
+    runAction(s, HOST, "rehearsal.start", { count: 0, playerIds: [jack.id, ava.id] }, T0 + 1);
+    expect(playerView(s, jack.id, T0).rehearsalIds).toEqual([jack.id, ava.id]);
+
+    // Missions in a rehearsal only go to the people playing in it, hosts included.
+    runAction(s, HOST, "missions.handOut", {}, T0 + 2);
+    expect(Object.keys(s.missions.assigned).sort()).toEqual([jack.id, ava.id, cleo.id].sort());
+    expect(s.missions.assigned[ben.id]).toBeUndefined();
+
+    runAction(s, HOST, "draw.lock", {}, T0 + 3);
+    let now = T0 + 1000;
+    while (s.draw.phase !== "complete") {
+      runAction(s, HOST, "draw.spin", { expectedStep: s.draw.step }, now);
+      now += SPIN_MS + FINAL_REVEAL_MS;
+    }
+    expect(jack.teamId).toBeTruthy();
+    expect(ava.teamId).toBeTruthy();
+    expect(ben.teamId).toBeNull();
+    expect(cleo.teamId).toBeNull();
+    expect(() => runAction(s, HOST, "team.add", { playerId: ben.id, teamId: "random" }, now)).toThrow(/isn.t playing/);
+
+    runAction(s, HOST, "rehearsal.end", { confirm: true }, now);
+    // Back to how things were: only Cleo's mission from before, and Jack is a host again with no team.
+    expect(Object.keys(s.missions.assigned)).toEqual([cleo.id]);
+    expect(jack.teamId).toBeNull();
+    expect(jack.house).toBe(true);
+    expect(s.teams).toHaveLength(0);
   });
 });

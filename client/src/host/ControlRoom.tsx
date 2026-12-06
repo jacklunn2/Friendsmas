@@ -283,8 +283,8 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
   let onClick: (() => void) | null = null;
   let secondary: ReactNode = null;
 
-  // In a rehearsal only the test guests are drawn.
-  const eligible = roster.filter((p) => p.status === "joined" && !p.house && (!view.rehearsal || p.isTest));
+  // In a rehearsal only the people playing in it are drawn (test guests, and anyone picked, hosts included).
+  const eligible = roster.filter((p) => p.status === "joined" && (view.rehearsal ? p.isTest || view.rehearsalIds.includes(p.id) : !p.house));
   const notJoined = view.rehearsal ? [] : roster.filter((p) => p.status === "expected");
 
   const rulesOn = view.stage.screen === "rules" && !view.intermission;
@@ -673,7 +673,7 @@ function RosterRow({ player: p, team, run }: { player: HostPlayer; team?: Public
 
 function DrawSetup({ view, run }: { view: HostView; run: Run }) {
   // The hosts (the House) aren't drawn.
-  const eligible = view.roster.filter((p) => p.status === "joined" && !p.house && (!view.rehearsal || p.isTest));
+  const eligible = view.roster.filter((p) => p.status === "joined" && (view.rehearsal ? p.isTest || view.rehearsalIds.includes(p.id) : !p.house));
   const notJoined = view.rehearsal ? [] : view.roster.filter((p) => p.status === "expected");
   const n = eligible.length;
   const odd = n % 2 === 1;
@@ -817,7 +817,9 @@ function Choice({ name, checked, onChange, title, body }: { name: string; checke
 function TeamsPanel({ view, run }: { view: HostView; run: Run }) {
   const complete = view.draw.phase === "complete";
   const players = useMemo(() => new Map(view.roster.map((p) => [p.id, p])), [view.roster]);
-  const unassigned = view.roster.filter((p) => p.status === "joined" && !p.teamId && !p.house && (!view.rehearsal || p.isTest));
+  const unassigned = view.roster.filter(
+    (p) => p.status === "joined" && !p.teamId && (view.rehearsal ? p.isTest || view.rehearsalIds.includes(p.id) : !p.house),
+  );
   const [resetOpen, setResetOpen] = useState(false);
   // After the draw the teams rarely change, so they're shown compactly until you ask to edit them.
   const [editing, setEditing] = useState(false);
@@ -1174,6 +1176,11 @@ function RulesPanel({ view, run }: { view: HostView; run: Run }) {
 function RehearsalPanel({ view, run, onStarted }: { view: HostView; run: Run; onStarted: () => void }) {
   const [count, setCount] = useState("6");
   const canStart = view.draw.phase === "draft" && !view.ledger.some((e) => !e.voided);
+  // Real guests who could play on their own phones: they need to have joined. The hosts are ticked to start with.
+  const joined = view.roster.filter((p) => !p.isTest && p.status === "joined").sort((a, b) => Number(!!b.house) - Number(!!a.house) || a.name.localeCompare(b.name));
+  const [picked, setPicked] = useState<string[]>(() => joined.filter((p) => p.house).map((p) => p.id));
+  const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
+  const notJoined = view.roster.filter((p) => !p.isTest && p.status === "expected");
   return (
     <section className="panel rehearsal" aria-labelledby="rehearsal-h">
       <header className="panel__head">
@@ -1182,22 +1189,48 @@ function RehearsalPanel({ view, run, onStarted }: { view: HostView; run: Run; on
         </h2>
       </header>
       <p>
-        Try the whole night on the TV with test guests: the draw, quiz rounds, Beat the House and the leaderboard. Real guests aren't drawn, and
-        keep their survey answers, photos and secret missions. When you're done, end the rehearsal and everything it made is cleared.
+        Try the whole night on the TV: the draw, quiz rounds, Beat the House and the leaderboard. Tick yourselves to play on your own phones, and
+        add test guests to fill the teams. Nobody else is drawn, and everyone keeps their survey answers, photos and secret missions. When you're
+        done, end the rehearsal and everything it made is cleared.
       </p>
       {canStart ? (
         <form
-          className="inline-form__row"
+          className="rehearsal__form"
           onSubmit={async (e) => {
             e.preventDefault();
-            if ((await run("rehearsal.start", { count: Number(count) }, "Rehearsal started")) !== undefined) onStarted();
+            const ok = await run("rehearsal.start", { count: Number(count) || 0, playerIds: picked.filter((id) => joined.some((p) => p.id === id)) }, "Rehearsal started");
+            if (ok !== undefined) onStarted();
           }}
         >
-          <label className="field field--inline">
-            <span className="field__label">Test guests</span>
-            <input className="input input--small input--num" type="number" min={2} max={12} value={count} onChange={(e) => setCount(e.target.value)} />
-          </label>
-          <button className="btn btn--primary">Start a rehearsal</button>
+          <fieldset className="rehearsal__who">
+            <legend className="field__label">Who's playing on their own phone</legend>
+            {joined.length ? (
+              <div className="rehearsal__people">
+                {joined.map((p) => (
+                  <label key={p.id} className="check rehearsal__person">
+                    <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} />
+                    <span>
+                      <Avatar player={p} /> {p.name}
+                      {p.house && <span className="tag tag--house">host</span>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="host__muted">Nobody has joined on their phone yet. Open the guest link on your phone and join first.</p>
+            )}
+            <p className="host__muted">
+              Hosts play as normal players in a rehearsal, so you see exactly what guests will.
+              {notJoined.length > 0 && ` Guests who haven't joined on their phone yet can't be picked.`}
+            </p>
+          </fieldset>
+          <div className="inline-form__row">
+            <label className="field field--inline">
+              <span className="field__label">Plus test guests</span>
+              <input className="input input--small input--num" type="number" min={0} max={12} value={count} onChange={(e) => setCount(e.target.value)} />
+            </label>
+            <button className="btn btn--primary">Start a rehearsal</button>
+          </div>
         </form>
       ) : (
         <p className="host__muted">A rehearsal can only start before the real draw, with no points awarded.</p>
@@ -1208,10 +1241,12 @@ function RehearsalPanel({ view, run, onStarted }: { view: HostView; run: Run; on
 
 function RehearsalBanner({ view, run }: { view: HostView; run: Run }) {
   const tests = view.roster.filter((p) => p.isTest).length;
+  const real = view.roster.filter((p) => view.rehearsalIds.includes(p.id)).map((p) => p.name);
+  const who = [...real, ...(tests ? [`${tests} test ${tests === 1 ? "guest" : "guests"}`] : [])];
   return (
     <div className="rehearsal-banner" role="status">
       <span>
-        <strong>🎭 Rehearsal.</strong> {tests} test {tests === 1 ? "guest is" : "guests are"} playing. Real guests aren't drawn or scored.
+        <strong>🎭 Rehearsal.</strong> Playing: {who.join(", ").replace(/, ([^,]*)$/, " and $1")}. Everyone else is left out.
       </span>
       <button
         className="btn btn--small btn--secondary"

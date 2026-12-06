@@ -15,7 +15,7 @@ import {
 import { findPlayer, requireComplete, str, UserError, type Handler } from "./common";
 import { pick } from "./random";
 import { award } from "./scoring";
-import { newId, type MissionAssignment, type ServerPlayer, type ServerState } from "./state";
+import { newId, playsInRehearsal, type MissionAssignment, type ServerPlayer, type ServerState } from "./state";
 
 function findMission(s: ServerState, id: unknown) {
   const m = s.missions.list.find((x) => x.id === id);
@@ -61,11 +61,12 @@ function give(s: ServerState, pl: ServerPlayer, missionId: string, now: number) 
   s.missions.assigned[pl.id] = { missionId, status: "active", seen: false, entryId: null, assignedAt: now };
 }
 
-const eligible = (pl: ServerPlayer) => pl.status === "joined" && !pl.house;
+/** Who can be handed a mission. In a rehearsal, only the people playing in it (hosts included). */
+const eligible = (s: ServerState, pl: ServerPlayer) => pl.status === "joined" && (s.rehearsal ? playsInRehearsal(s, pl) : !pl.house);
 
 /** Hands a mission to a guest who has just joined, if the host turned that on. */
 export function autoAssignMission(s: ServerState, pl: ServerPlayer, now: number): void {
-  if (!s.missions.autoOnJoin || !eligible(pl) || s.missions.assigned[pl.id]) return;
+  if (!s.missions.autoOnJoin || !eligible(s, pl) || s.missions.assigned[pl.id]) return;
   const free = unused(s);
   if (free.length) give(s, pl, pick(free).id, now);
 }
@@ -148,7 +149,7 @@ export const missionsHost: Record<string, Handler> = {
 
   /** Gives every guest who's here, and hasn't got one, a random unused mission. */
   "missions.handOut": (s, _a, _p, now) => {
-    const waiting = s.players.filter((pl) => eligible(pl) && !s.missions.assigned[pl.id]);
+    const waiting = s.players.filter((pl) => eligible(s, pl) && !s.missions.assigned[pl.id]);
     if (!waiting.length) throw new UserError("Everyone who's here already has a mission.");
     let given = 0;
     for (const pl of waiting) {

@@ -342,6 +342,8 @@ export interface PublicView {
   openJoin: boolean;
   /** A rehearsal with test guests is running. */
   rehearsal: boolean;
+  /** Real guests (and hosts) playing in the rehearsal. */
+  rehearsalIds: string[];
   /** The day's running order, written by the host, for the welcome screen. */
   agenda: AgendaItem[];
   /** The rules of the evening, and how many are showing on the TV so far. */

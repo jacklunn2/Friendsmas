@@ -6382,3 +6382,28 @@ img.member__emoji {
   font-size: 0.9vw;
   cursor: pointer;
 }
+.rehearsal__form {
+  display: grid;
+  gap: 0.8rem;
+}
+.rehearsal__who {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.rehearsal__people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+}
+.rehearsal__person .avatar {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.rehearsal__person > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
