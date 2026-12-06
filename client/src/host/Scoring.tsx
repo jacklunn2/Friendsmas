@@ -46,6 +46,13 @@ export function ScoringPanel({ view, run, notify, serverNow }: Props) {
   const players = useMemo(() => new Map(view.roster.map((p) => [p.id, p])), [view.roster]);
   const teams = useMemo(() => new Map(view.teams.map((t) => [t.id, t])), [view.teams]);
 
+  // The readiness checklist's "Go there" picks an activity here.
+  useEffect(() => {
+    const pick = (e: Event) => setSel({ type: "activity", id: (e as CustomEvent<string>).detail });
+    window.addEventListener("fm:select-activity", pick);
+    return () => window.removeEventListener("fm:select-activity", pick);
+  }, []);
+
   // If the selected activity disappears, fall back to the first one.
   useEffect(() => {
     if ((sel?.type === "activity" || sel?.type === "edit") && !view.activities.some((a) => a.id === sel.id)) {

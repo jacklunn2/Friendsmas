@@ -7,12 +7,17 @@ import {
   type HostView,
   type PublicTeam,
 } from "../../../shared/types";
-import { useTicker, type ConnStatus } from "../net";
+import { storage, useTicker, type ConnStatus } from "../net";
 import { Avatar, ConnectionBanner, EventCodeContext, formatClock, teamStyle, Wordmark } from "../ui";
 import { QuestionnairePanel } from "./Questionnaire";
 import { MissionsPanel } from "./Missions";
 import { MemoriesPanel, PrizePanel, VideoBar, VideosPanel } from "./Show";
 import { ScoringPanel, type Notify, type Run } from "./Scoring";
+import { ReadinessChecklist } from "./Prepare";
+
+/** The control room has two views: getting ready before the day, and running the night. */
+type Mode = "prepare" | "run";
+const modeStore = storage("fm.hostMode");
 
 type Send = <T = unknown>(action: string, payload?: Record<string, unknown>) => Promise<T>;
 
@@ -57,36 +62,64 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
   }, [toast]);
 
   const drafting = view.draw.phase === "draft";
+  // Until the draw starts, the control room opens on Prepare; after that, on Run the night. A choice is remembered.
+  const [mode, setModeState] = useState<Mode>(() => {
+    const saved = modeStore.get();
+    return saved === "prepare" || saved === "run" ? saved : drafting ? "prepare" : "run";
+  });
+  const setMode = (m: Mode) => {
+    modeStore.set(m);
+    setModeState(m);
+    window.scrollTo({ top: 0 });
+  };
+  const teamsPanels = (
+    <div className="host__grid">
+      <GuestsPanel view={view} run={run} />
+      {drafting ? <DrawSetup view={view} run={run} /> : <TeamsPanel view={view} run={run} />}
+    </div>
+  );
 
   return (
     <EventCodeContext.Provider value={view.eventCode}>
     <main className="host">
       <ConnectionBanner status={status} />
-      <TopBar view={view} run={run} status={status} />
+      <TopBar view={view} run={run} status={status} mode={mode} setMode={setMode} />
       <VideoBar view={view} run={run} serverNow={serverNow} />
-      <NowPanel view={view} run={run} serverNow={serverNow} />
-      {!drafting && view.draw.phase === "complete" && (
-        <ScoringPanel view={view} run={run} notify={notify} serverNow={serverNow} />
-      )}
-      <div className="host__grid">
-        <GuestsPanel view={view} run={run} />
-        {drafting ? <DrawSetup view={view} run={run} /> : <TeamsPanel view={view} run={run} />}
-      </div>
-      {drafting && <ScoringPanel view={view} run={run} notify={notify} serverNow={serverNow} />}
-      <section className="prep" aria-label="Guests and extras">
-        <h2 className="prep__title">Guests and extras</h2>
-        <QuestionnairePanel view={view} run={run} />
-        <MissionsPanel view={view} run={run} />
-        <div className="prep__grid">
-          <MemoriesPanel view={view} run={run} />
+      {mode === "run" ? (
+        <>
+          <NowPanel view={view} run={run} serverNow={serverNow} />
+          {view.draw.phase === "complete" ? (
+            <>
+              <ScoringPanel view={view} run={run} notify={notify} serverNow={serverNow} />
+              {teamsPanels}
+            </>
+          ) : (
+            teamsPanels
+          )}
+          <MissionsPanel view={view} run={run} />
           <PrizePanel view={view} run={run} />
-          <VideosPanel view={view} run={run} />
-        </div>
-      </section>
-      <footer className="host__footer">
-        <ActivityLog view={view} />
-        <StartFresh run={run} />
-      </footer>
+          <footer className="host__footer">
+            <ActivityLog view={view} />
+          </footer>
+        </>
+      ) : (
+        <>
+          <ReadinessChecklist view={view} />
+          <ScoringPanel view={view} run={run} notify={notify} serverNow={serverNow} />
+          <QuestionnairePanel view={view} run={run} />
+          <MissionsPanel view={view} run={run} />
+          {teamsPanels}
+          <div className="prep__grid">
+            <MemoriesPanel view={view} run={run} />
+            <PrizePanel view={view} run={run} />
+            <VideosPanel view={view} run={run} />
+          </div>
+          <footer className="host__footer">
+            <ActivityLog view={view} />
+            <StartFresh run={run} />
+          </footer>
+        </>
+      )}
       {toast && (
         <div key={toast.id} className={`toast toast--${toast.kind}`} role={toast.kind === "error" ? "alert" : "status"}>
           <span>{toast.text}</span>
@@ -110,7 +143,19 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
 
 // ---------------------------------------------------------------------------
 
-function TopBar({ view, run, status }: { view: HostView; run: Run; status: ConnStatus }) {
+function TopBar({
+  view,
+  run,
+  status,
+  mode,
+  setMode,
+}: {
+  view: HostView;
+  run: Run;
+  status: ConnStatus;
+  mode: Mode;
+  setMode: (m: Mode) => void;
+}) {
   const joinUrl = `${location.origin}/e/${view.eventCode}`;
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -128,6 +173,18 @@ function TopBar({ view, run, status }: { view: HostView; run: Run; status: ConnS
         <Wordmark className="wordmark--host" />
         <span className="topbar__title">Control room</span>
         <span className={`pill pill--${status === "open" ? "ok" : "warn"}`}>{status === "open" ? "Live" : "Reconnecting"}</span>
+      </div>
+      <div className="segmented topbar__mode" role="tablist" aria-label="Control room view">
+        {(
+          [
+            ["prepare", "Prepare"],
+            ["run", "Run the night"],
+          ] as const
+        ).map(([m, label]) => (
+          <button key={m} type="button" role="tab" aria-selected={mode === m} className={mode === m ? "is-selected" : ""} onClick={() => setMode(m)}>
+            {label}
+          </button>
+        ))}
       </div>
       <div className="topbar__actions">
         <button className="btn btn--secondary" onClick={copy}>

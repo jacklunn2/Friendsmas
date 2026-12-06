@@ -6001,3 +6001,61 @@ img.member__emoji {
 .run-sheet__hidden > .activity-list__item {
   width: 100%;
 }
+
+/* Control room: Prepare / Run the night */
+.topbar__mode {
+  justify-self: center;
+}
+.topbar__mode button {
+  padding-inline: 1.1rem;
+  font-weight: 700;
+}
+
+/* Ready for the night? */
+.readiness__bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-bottom: 0.8rem;
+}
+.readiness__bar span {
+  display: block;
+  height: 100%;
+  background: var(--brass);
+  transition: width 400ms ease;
+}
+.readiness__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.readiness__item {
+  display: grid;
+  grid-template-columns: 1.6rem 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+}
+.readiness__item:not(.is-done) {
+  background: rgba(242, 181, 68, 0.06);
+}
+.readiness__mark {
+  font-weight: 700;
+  color: var(--brass);
+  text-align: center;
+}
+.readiness__item.is-done .readiness__mark {
+  color: #5fd38d;
+}
+.readiness__item.is-done .readiness__text {
+  color: var(--mist);
+}
+.team-summary__member .avatar {
+  width: 1.6rem;
+  height: 1.6rem;
+  font-size: 1.1rem;
+}
