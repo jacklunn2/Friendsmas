@@ -593,6 +593,9 @@ function RosterRow({ player: p, team, run }: { player: HostPlayer; team?: Public
       },
     });
   }
+  if (p.pushOn) {
+    actions.push({ label: "Send a test notification", onClick: () => run("guest.push.test", { playerId: p.id }, `Test notification sent to ${p.name}`) });
+  }
   if (p.hasDevice) {
     actions.push({
       label: "Unlink their phone",
@@ -616,6 +619,11 @@ function RosterRow({ player: p, team, run }: { player: HostPlayer; team?: Public
         {p.status === "expected" ? <span aria-hidden>·</span> : <Avatar player={p} />} {p.name}
         {p.isTest && <span className="tag">test</span>}
         {p.house && <span className="tag tag--house">🏠 House</span>}
+        {p.pushOn && (
+          <span className="roster__bell" title="Notifications are on" aria-label="Notifications are on">
+            🔔
+          </span>
+        )}
       </span>
       <span className="row__status">
         {team ? (

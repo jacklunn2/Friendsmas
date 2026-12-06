@@ -35,6 +35,7 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
         away. Completed adds +{MISSION_POINTS} to their team, kept secret until the next leaderboard reveal. Noticed fails the mission and
         voids the +{MISSION_POINTS}.
       </p>
+      <NotifyStatus view={view} />
 
       <MissionList view={view} run={run} />
 
@@ -301,5 +302,30 @@ function MissionList({ view, run }: { view: HostView; run: Run }) {
         </div>
       </form>
     </div>
+  );
+}
+
+/** Who'll get their mission as a notification, even with Friendsmas closed. */
+function NotifyStatus({ view }: { view: HostView }) {
+  const players = view.roster.filter((p) => !p.house && !p.isTest && p.status !== "excluded" && p.status !== "pending");
+  const on = players.filter((p) => p.pushOn);
+  if (!view.pushReady) {
+    return (
+      <div className="callout callout--warn">
+        <strong>Notifications aren't set up yet.</strong> Add the VAPID_PRIVATE_KEY secret in Cloudflare (Workers → friendsmas → Settings → Variables and
+        Secrets). Until then, missions only show up while a guest has Friendsmas open.
+      </div>
+    );
+  }
+  return (
+    <p className="notify-status">
+      🔔 <strong>
+        {on.length} of {players.length}
+      </strong>{" "}
+      guests get their mission as a notification, even with Friendsmas closed.
+      {on.length < players.length && (
+        <span className="host__muted"> Not yet: {players.filter((p) => !p.pushOn).map((p) => p.name).join(", ")}. Send a test from ⋯ next to a guest.</span>
+      )}
+    </p>
   );
 }

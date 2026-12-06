@@ -193,6 +193,8 @@ export function playerView(s: ServerState, playerId: string | null, now: number)
     me,
     myQuestionnaire: questionnaireView(raw?.answers, s, raw ?? undefined),
     mySnaps: { ...(raw?.snaps ?? {}) },
+    myPushCount: raw?.push?.length ?? 0,
+    pushReady: false,
     menu: menuView(s),
     myMission: myMissionView(s, raw?.id ?? null),
     myPollVote: myPollVote(s, raw?.id ?? null),
@@ -225,12 +227,14 @@ export function hostView(s: ServerState, audit: AuditEntry[], now: number, hosts
       ...publicPlayer(p, revealed),
       hasDevice: !!p.token,
       snaps: { ...(p.snaps ?? {}) },
+      pushOn: !!p.push?.length,
       joinedAt: p.joinedAt,
       rejoinCode: p.rejoinExpires && p.rejoinExpires > now ? p.rejoinCode : null,
       rejoinExpires: p.rejoinExpires && p.rejoinExpires > now ? p.rejoinExpires : null,
     })),
     audit,
     hostsOnline,
+    pushReady: false,
     spinCooldownUntil: spinCooldownUntil(s),
     ledger: s.ledger
       .slice()

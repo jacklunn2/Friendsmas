@@ -24,6 +24,8 @@ export interface ActionResult {
   deleteImages?: string[];
   /** Video clips that should be deleted. */
   deleteVideos?: string[];
+  /** Send these guests a test notification. */
+  testPush?: string[];
 }
 
 export type Payload = Record<string, unknown>;

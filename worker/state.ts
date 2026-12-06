@@ -48,6 +48,8 @@ export interface ServerPlayer {
   house?: boolean;
   /** Survey photos: image ids in the images table (ids start "snap-"). */
   snaps?: Partial<Record<SnapKind, string>>;
+  /** Phones with notifications turned on (Web Push subscriptions). */
+  push?: { endpoint: string; keys: { p256dh: string; auth: string } }[];
 }
 
 export interface Questionnaire {
@@ -325,6 +327,9 @@ export function freshStage(): StageState {
   return { screen: "teams", activityId: null, timer: null };
 }
 
+/** The starting rules before the notifications rule was added (6 December 2026). */
+const RULES_BEFORE_NOTIFICATIONS = DEFAULT_RULES.filter((r) => !r.startsWith("Turn on notifications"));
+
 /** Fills in fields added after an event was first created. */
 export function migrate(s: ServerState): ServerState {
   s.activities ??= [];
@@ -336,6 +341,8 @@ export function migrate(s: ServerState): ServerState {
   s.quiz ??= freshQuiz();
   s.agenda ??= [];
   s.rules ??= [...DEFAULT_RULES];
+  // Rules nobody has edited yet pick up the notifications rule.
+  if (JSON.stringify(s.rules) === JSON.stringify(RULES_BEFORE_NOTIFICATIONS)) s.rules = [...DEFAULT_RULES];
   s.rulesShown ??= 0;
   s.missions ??= freshMissions(s);
   s.prize ??= { trophyImageId: null, pastWinners: [] };

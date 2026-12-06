@@ -22,6 +22,7 @@ import {
   type QuestionnaireView,
 } from "../shared/types";
 import { findPlayer, str, UserError, type Handler, type Payload } from "./common";
+import { validSubscription } from "./push";
 import { newId, type Dish, type Questionnaire, type ServerPlayer, type ServerState } from "./state";
 
 /** Every dish in a guest's answers. Answers from before multiple dishes have just the one. */
@@ -235,6 +236,13 @@ export const guestsHost: Record<string, Handler> = {
   },
 
   /** Leaves one of a guest's dishes off the welcome page's menu (or puts it back). Their answers don't change. */
+  /** Sends a guest a test notification from the control room. */
+  "guest.push.test": (s, _a, p) => {
+    const pl = findPlayer(s, p.playerId);
+    if (!pl.push?.length) throw new UserError(`${pl.name} hasn't turned on notifications.`);
+    return { noChange: true, testPush: [pl.id] };
+  },
+
   "guest.hideDish": (s, _a, p) => {
     const pl = findPlayer(s, p.playerId);
     if (!pl.answers) throw new UserError(`${pl.name} hasn't said what they're bringing yet.`);
@@ -272,6 +280,32 @@ export const guestsHost: Record<string, Handler> = {
 };
 
 export const guestsPlayer: Record<string, Handler> = {
+  /** Turns on notifications for this phone (a Web Push subscription). Up to three phones per guest. */
+  "player.push.subscribe": (s, actor, p) => {
+    if (!actor.playerId) throw new UserError("Join the event first.");
+    const pl = findPlayer(s, actor.playerId);
+    const sub = validSubscription(p.subscription);
+    if (!sub) throw new UserError("Notifications couldn't be turned on for this phone.");
+    pl.push = [...(pl.push ?? []).filter((x) => x.endpoint !== sub.endpoint), sub].slice(-3);
+    return { audit: ["player.push", `${pl.name} turned on notifications`] };
+  },
+
+  "player.push.unsubscribe": (s, actor, p) => {
+    if (!actor.playerId) throw new UserError("Join the event first.");
+    const pl = findPlayer(s, actor.playerId);
+    const before = pl.push?.length ?? 0;
+    pl.push = (pl.push ?? []).filter((x) => x.endpoint !== p.endpoint);
+    return before === pl.push.length ? { noChange: true } : { audit: ["player.push", `${pl.name} turned off notifications`] };
+  },
+
+  /** Sends this guest a test notification, so they know it works. */
+  "player.push.test": (s, actor) => {
+    if (!actor.playerId) throw new UserError("Join the event first.");
+    const pl = findPlayer(s, actor.playerId);
+    if (!pl.push?.length) throw new UserError("Turn on notifications first.");
+    return { noChange: true, testPush: [pl.id] };
+  },
+
   "player.snap.remove": (s, actor, p) => {
     if (!actor.playerId) throw new UserError("Join the event first.");
     const pl = findPlayer(s, actor.playerId);

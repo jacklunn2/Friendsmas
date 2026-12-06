@@ -18,12 +18,15 @@ import { checkVideoUpload, registerVideo } from "./show";
 import { freshState, migrate, type ServerState } from "./state";
 import { isSnapKind } from "./guests";
 import { quizImages } from "./quiz";
+import { sendPush, type PushMessage } from "./push";
 import { hostView, playerView, stageView } from "./views";
 
 export interface Env {
   ROOM: DurableObjectNamespace<EventRoom>;
   ASSETS: Fetcher;
   HOST_PASSWORD?: string;
+  /** The private half of the notification key (the public half is VAPID_PUBLIC_KEY). */
+  VAPID_PRIVATE_KEY?: string;
 }
 
 interface Attachment {
@@ -554,8 +557,11 @@ export class EventRoom extends DurableObject<Env> {
     const now = Date.now();
     // Work on a copy so a failed action can never leave half-applied changes.
     const draft = structuredClone(this.state);
+    // Who had which mission before, so anyone handed a new one gets a notification.
+    const missionsBefore = Object.fromEntries(Object.entries(this.state.missions.assigned).map(([id, a]) => [id, a.missionId]));
     try {
       const result = runAction(draft, actor, req.a, req.p ?? {}, now);
+      if (result.testPush) this.notify(result.testPush, "test");
       if (result.noChange) {
         ws.send(json({ type: "ok", rid: req.rid, data: result.data }));
         return;
@@ -570,6 +576,10 @@ export class EventRoom extends DurableObject<Env> {
       }
       if (result.deleteImages) this.deleteImages(result.deleteImages);
       if (result.deleteVideos) this.deleteVideos(result.deleteVideos);
+      const newMissions = Object.entries(this.state.missions.assigned)
+        .filter(([id, a]) => missionsBefore[id] !== a.missionId)
+        .map(([id]) => id);
+      if (newMissions.length) this.notify(newMissions, "mission");
       await this.scheduleAlarm();
       if (result.welcome) {
         ws.serializeAttachment({
@@ -652,9 +662,9 @@ export class EventRoom extends DurableObject<Env> {
 
   private viewFor(att: Attachment) {
     const now = Date.now();
-    if (att.role === "host") return hostView(this.state, this.recentAudit(), now, this.hostsOnline());
+    if (att.role === "host") return { ...hostView(this.state, this.recentAudit(), now, this.hostsOnline()), pushReady: !!this.env.VAPID_PRIVATE_KEY };
     if (att.role === "stage") return stageView(this.state, now, !!att.token);
-    return playerView(this.state, att.playerId, now);
+    return { ...playerView(this.state, att.playerId, now), pushReady: !!this.env.VAPID_PRIVATE_KEY };
   }
 
   private broadcast(): void {
@@ -671,8 +681,8 @@ export class EventRoom extends DurableObject<Env> {
         if (att.role === "stage") {
           ws.send(att.token ? (stageWithSpin ??= json({ type: "state", view: stageView(this.state, now, true) })) : stage);
         }
-        else if (att.role === "host") ws.send((host ??= json({ type: "state", view: hostView(this.state, audit, now, hostsOnline) })));
-        else ws.send(json({ type: "state", view: playerView(this.state, att.playerId, now) }));
+        else if (att.role === "host") ws.send((host ??= json({ type: "state", view: { ...hostView(this.state, audit, now, hostsOnline), pushReady: !!this.env.VAPID_PRIVATE_KEY } })));
+        else ws.send(json({ type: "state", view: { ...playerView(this.state, att.playerId, now), pushReady: !!this.env.VAPID_PRIVATE_KEY } }));
       } catch {
         // socket closing; the client will reconnect
       }
@@ -691,6 +701,39 @@ export class EventRoom extends DurableObject<Env> {
       )
       .toArray()
       .map((r) => ({ at: r.at, action: r.action, detail: r.detail, by: r.by_name ?? null }));
+  }
+
+  /**
+   * Notifies guests' phones in the background. The notification never shows
+   * the mission itself, since lock screens are on show to anyone nearby.
+   */
+  private notify(playerIds: string[], kind: "mission" | "test"): void {
+    const key = this.env.VAPID_PRIVATE_KEY;
+    if (!key) return;
+    const url = `/e/${this.state.eventCode}`;
+    const msg: PushMessage =
+      kind === "mission"
+        ? { title: "Friendsmas", body: "🤫 You've got a secret mission. Open Friendsmas to see it, and don't let anyone see your screen.", url, tag: "mission" }
+        : { title: "Friendsmas", body: "🎄 Notifications are working. Your secret mission will arrive like this.", url, tag: "test" };
+    const work = (async () => {
+      let gone = false;
+      for (const id of playerIds) {
+        const pl = this.state.players.find((p) => p.id === id);
+        for (const sub of pl?.push ?? []) {
+          if ((await sendPush(sub, msg, key)) === "gone") {
+            // That phone turned notifications off: forget it.
+            pl!.push = pl!.push!.filter((x) => x.endpoint !== sub.endpoint);
+            gone = true;
+          }
+        }
+      }
+      if (gone) {
+        this.state.version += 1;
+        await this.ctx.storage.put("state", this.state);
+        this.broadcast();
+      }
+    })();
+    this.ctx.waitUntil(work);
   }
 
   /**

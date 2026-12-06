@@ -8,6 +8,7 @@ import { DISH_CATEGORY_LABEL, type PlayerView } from "../../../shared/types";
 import { Avatar } from "../ui";
 import { MissionLayer, RumbledAlert } from "./Mission";
 import { NameForm, PhotoStep } from "./Profile";
+import { NotifyCard } from "./Notify";
 import { QuestionnaireForm } from "./Questionnaire";
 
 type Send = <T = unknown>(action: string, payload?: Record<string, unknown>) => Promise<T>;
@@ -85,6 +86,7 @@ function MeSheet({ view, send, getToken }: { view: PlayerView; send: Send; getTo
       <section className="phone__card">
         <PhotoStep me={me} getToken={getToken} send={send} />
       </section>
+      <NotifyCard view={view} send={send} getToken={getToken} />
     </>
   );
 }

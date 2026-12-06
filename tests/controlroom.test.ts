@@ -131,3 +131,18 @@ describe("the rules of the evening", () => {
     expect(() => runAction(s, HOST, "rules.save", { items: Array.from({ length: 13 }, (_, i) => `Rule ${i}`) }, T0)).toThrow(/Up to/);
   });
 });
+
+describe("the rules, after notifications were added", () => {
+  it("update rules nobody has edited, and leave edited ones alone", () => {
+    const s = freshState(T0);
+    migrate(s);
+    const withNotify = [...s.rules!];
+    expect(withNotify.some((r) => r.startsWith("Turn on notifications"))).toBe(true);
+    s.rules = withNotify.filter((r) => !r.startsWith("Turn on notifications"));
+    migrate(s);
+    expect(s.rules).toEqual(withNotify);
+    s.rules = ["Our own rule"];
+    migrate(s);
+    expect(s.rules).toEqual(["Our own rule"]);
+  });
+});

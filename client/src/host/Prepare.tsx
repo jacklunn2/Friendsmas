@@ -87,6 +87,18 @@ export function readiness(view: HostView): Item[] {
     go: { panel: "missions-h" },
   });
 
+  const pushOn = players.filter((p) => p.pushOn).length;
+  items.push(
+    view.pushReady
+      ? {
+          key: "push",
+          done: players.length > 0 && pushOn === players.length,
+          text: `Notifications: ${pushOn} of ${players.length} players have them on`,
+          go: { panel: "missions-h" },
+          optional: true,
+        }
+      : { key: "push", done: false, text: "Set up notifications: add the VAPID_PRIVATE_KEY secret in Cloudflare", go: { panel: "missions-h" } },
+  );
   items.push({
     key: "trophy",
     done: !!view.prize.trophyImageId,

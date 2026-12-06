@@ -6311,3 +6311,35 @@ img.member__emoji {
     animation: none;
   }
 }
+
+/* Guests: turning on notifications */
+.notify {
+  border: 1px solid var(--brass);
+}
+.notify--on {
+  border-color: var(--spruce-line);
+}
+.notify__title {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.notify__steps {
+  margin: 0;
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.55rem;
+}
+.notify__steps li.is-done {
+  color: var(--mist);
+}
+.notify__note {
+  color: var(--frost);
+  margin: 0;
+}
+.roster__bell {
+  margin-left: 0.3rem;
+  font-size: 0.9em;
+}
+.notify-status {
+  margin: 0.2rem 0 0.6rem;
+}

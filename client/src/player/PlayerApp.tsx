@@ -20,10 +20,20 @@ import { PhoneFooter } from "./Footer";
 import { ErrorText, NameForm, PhotoStep } from "./Profile";
 import { QuestionnaireForm, missingExtras } from "./Questionnaire";
 import { storage, useRoom, useTicker } from "../net";
+import { adoptLinkKey, registerWorker } from "../push";
+import { NotifyCard } from "./Notify";
 import { Avatar, AvatarPicker, ConnectionBanner, EventCodeContext, formatClock, playerMap, TeamCard, teamStyle, Wordmark } from "../ui";
 
 export function PlayerApp({ code }: { code: string }) {
-  const tokenStore = useMemo(() => storage(`fm.player.${code}`), [code]);
+  const tokenStore = useMemo(() => {
+    const store = storage(`fm.player.${code}`);
+    adoptLinkKey(store);
+    return store;
+  }, [code]);
+  // The background worker that shows notifications, once they're turned on.
+  useEffect(() => {
+    void registerWorker();
+  }, []);
   const { view, status, unauthorized, send, serverNow } = useRoom<PlayerView>({
     role: "player",
     code,
@@ -274,7 +284,12 @@ function Prep({ view, send, getToken, code, pending }: { view: PlayerView; send:
       </section>
     );
   }
-  return <AllSet view={view} pending={pending} onAnswers={() => setQuestOpen(true)} onPhoto={() => setPhotoOpen(true)} onName={() => setNameOpen(true)} />;
+  return (
+    <>
+      <AllSet view={view} pending={pending} onAnswers={() => setQuestOpen(true)} onPhoto={() => setPhotoOpen(true)} onName={() => setNameOpen(true)} />
+      <NotifyCard view={view} send={send} getToken={getToken} />
+    </>
+  );
 }
 
 function AllSet({ view, pending, onAnswers, onPhoto, onName }: { view: PlayerView; pending?: boolean; onAnswers: () => void; onPhoto: () => void; onName: () => void }) {
@@ -411,10 +426,17 @@ function InGame({ view, send, serverNow, getToken, code }: InGameProps) {
     if ((!me.photo && !skipped) || photoOpen) return photoPanel(!me.photo && !skipped);
     // Before the day, there's nothing to wait for: thank them and let them go.
     if (beforeEventDay()) {
-      return <AllSet view={view} onAnswers={() => setQuestOpen(true)} onPhoto={() => setPhotoOpen(true)} onName={() => setNameOpen(true)} />;
+      return (
+        <>
+          <AllSet view={view} onAnswers={() => setQuestOpen(true)} onPhoto={() => setPhotoOpen(true)} onName={() => setNameOpen(true)} />
+          <NotifyCard view={view} send={send} getToken={getToken} />
+        </>
+      );
     }
     const joined = view.players.filter((p) => p.status === "joined");
     return (
+      <>
+      <NotifyCard view={view} send={send} getToken={getToken} />
       <section className="phone__card">
         <h1 className="phone__title">You're in, {me.name}</h1>
         <p>The team draw starts soon. Keep this page open, and watch the TV.</p>
@@ -427,6 +449,7 @@ function InGame({ view, send, serverNow, getToken, code }: InGameProps) {
           ))}
         </ul>
       </section>
+      </>
     );
   }
 

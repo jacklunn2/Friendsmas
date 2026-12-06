@@ -25,11 +25,15 @@ export const DEFAULT_RULES = [
   "Between the quiz rounds, three Beat the House games. The hosts play too.",
   "The House matches the lowest team's score in every quiz round, and wins any tie.",
   "Everyone has a secret mission on their phone. Pull it off unnoticed for 5 bonus points. Get caught and it fails.",
+  "Turn on notifications so your mission reaches you. iPhone: in Safari tap Share, Add to Home Screen, open Friendsmas from there and tap Turn on notifications. Android: just tap it.",
   "The leaderboard is revealed between rounds. Some points stay secret until then.",
   "If the House finishes top, the House wins Friendsmas. Don't let that happen.",
   "The hosts' decision is final.",
 ];
 export const RULES_MAX = 12;
+
+/** The public half of the event's notification key. The private half is the VAPID_PRIVATE_KEY secret. */
+export const VAPID_PUBLIC_KEY = "BFzgd8nQJhqMQ2yC_yYsZI_SymcfePk4XFxKsEtaEAEiPEZ3IzoKcm-chMyfZb_T2Bp4yFINg1cKdN2MVP6Emw0";
 export const RULE_MAX = 200;
 export type ActivityFormat = "live" | "quiz" | "poll";
 export type QuestionType = "choice" | "truefalse" | "number" | "text" | "poll" | "whowrote" | "facemash";
@@ -432,6 +436,10 @@ export interface PlayerView extends PublicView {
   myQuestionnaire: QuestionnaireView | null;
   /** This guest's survey photos (image ids). */
   mySnaps: Partial<Record<SnapKind, string>>;
+  /** How many of this guest's phones get notifications. */
+  myPushCount: number;
+  /** The event can send notifications (its key is set up). */
+  pushReady: boolean;
   /** This guest's secret mission. Never sent to anyone else. */
   myMission: MyMissionView | null;
   myTeam: MyTeamView | null;
@@ -717,6 +725,8 @@ export interface HostPlayer extends PublicPlayer {
   hasDevice: boolean;
   /** Survey photos (image ids, usable in quiz questions). */
   snaps: Partial<Record<SnapKind, string>>;
+  /** Notifications are turned on on at least one of their phones. */
+  pushOn: boolean;
   joinedAt: number | null;
   rejoinCode: string | null;
   rejoinExpires: number | null;
@@ -762,6 +772,8 @@ export interface HostView extends PublicView {
   audit: AuditEntry[];
   /** How many control rooms are connected (you and Finn, say). */
   hostsOnline: number;
+  /** The notification key (VAPID_PRIVATE_KEY) is set up, so notifications can be sent. */
+  pushReady: boolean;
   spinCooldownUntil: number | null;
   /** Every score change, newest first. */
   ledger: LedgerEntryView[];
