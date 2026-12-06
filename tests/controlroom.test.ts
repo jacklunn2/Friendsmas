@@ -136,11 +136,23 @@ describe("the rules, after notifications were added", () => {
   it("update rules nobody has edited, and leave edited ones alone", () => {
     const s = freshState(T0);
     migrate(s);
-    const withNotify = [...s.rules!];
-    expect(withNotify.some((r) => r.startsWith("Turn on notifications"))).toBe(true);
-    s.rules = withNotify.filter((r) => !r.startsWith("Turn on notifications"));
-    migrate(s);
-    expect(s.rules).toEqual(withNotify);
+    const latest = [...s.rules!];
+    expect(latest.some((r) => r.startsWith("To play, set up Friendsmas"))).toBe(true);
+    // Guests don't know about secret missions until one arrives.
+    expect(latest.join(" ")).not.toMatch(/mission/i);
+    const missions = "Everyone has a secret mission on their phone. Pull it off unnoticed for 5 bonus points. Get caught and it fails.";
+    const notify =
+      "Turn on notifications so your mission reaches you. iPhone: in Safari tap Share, Add to Home Screen, open Friendsmas from there and tap Turn on notifications. Android: just tap it.";
+    const at = latest.findIndex((r) => r.startsWith("To play"));
+    const rest = latest.filter((_, i) => i !== at);
+    for (const old of [
+      [...rest.slice(0, at), missions, ...rest.slice(at)],
+      [...rest.slice(0, at), missions, notify, ...rest.slice(at)],
+    ]) {
+      s.rules = old;
+      migrate(s);
+      expect(s.rules).toEqual(latest);
+    }
     s.rules = ["Our own rule"];
     migrate(s);
     expect(s.rules).toEqual(["Our own rule"]);

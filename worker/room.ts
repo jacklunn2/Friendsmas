@@ -704,8 +704,9 @@ export class EventRoom extends DurableObject<Env> {
   }
 
   /**
-   * Notifies guests' phones in the background. The notification never shows
-   * the mission itself, since lock screens are on show to anyone nearby.
+   * Notifies guests' phones in the background. Guests don't know about secret
+   * missions until one arrives, and lock screens are on show to anyone nearby,
+   * so the wording never mentions a mission.
    */
   private notify(playerIds: string[], kind: "mission" | "test"): void {
     const key = this.env.VAPID_PRIVATE_KEY;
@@ -713,8 +714,8 @@ export class EventRoom extends DurableObject<Env> {
     const url = `/e/${this.state.eventCode}`;
     const msg: PushMessage =
       kind === "mission"
-        ? { title: "Friendsmas", body: "🤫 You've got a secret mission. Open Friendsmas to see it, and don't let anyone see your screen.", url, tag: "mission" }
-        : { title: "Friendsmas", body: "🎄 Notifications are working. Your secret mission will arrive like this.", url, tag: "test" };
+        ? { title: "Friendsmas", body: "🎄 Something's waiting for you. Open Friendsmas somewhere nobody can see your screen.", url, tag: "friendsmas" }
+        : { title: "Friendsmas", body: "🎄 You're all set for Friendsmas. See you on the night!", url, tag: "test" };
     const work = (async () => {
       let gone = false;
       for (const id of playerIds) {

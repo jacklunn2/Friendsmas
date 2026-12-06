@@ -327,8 +327,17 @@ export function freshStage(): StageState {
   return { screen: "teams", activityId: null, timer: null };
 }
 
-/** The starting rules before the notifications rule was added (6 December 2026). */
-const RULES_BEFORE_NOTIFICATIONS = DEFAULT_RULES.filter((r) => !r.startsWith("Turn on notifications"));
+/** Earlier starting rules (6 December 2026), replaced if nobody has edited them. */
+const OLD_DEFAULT_RULES: string[][] = (() => {
+  const missions = "Everyone has a secret mission on their phone. Pull it off unnoticed for 5 bonus points. Get caught and it fails.";
+  const notify =
+    "Turn on notifications so your mission reaches you. iPhone: in Safari tap Share, Add to Home Screen, open Friendsmas from there and tap Turn on notifications. Android: just tap it.";
+  const setUp = DEFAULT_RULES.findIndex((r) => r.startsWith("To play, set up Friendsmas"));
+  const without = DEFAULT_RULES.filter((_, i) => i !== setUp);
+  const first = [...without.slice(0, setUp), missions, ...without.slice(setUp)];
+  const second = [...without.slice(0, setUp), missions, notify, ...without.slice(setUp)];
+  return [first, second];
+})();
 
 /** Fills in fields added after an event was first created. */
 export function migrate(s: ServerState): ServerState {
@@ -341,8 +350,8 @@ export function migrate(s: ServerState): ServerState {
   s.quiz ??= freshQuiz();
   s.agenda ??= [];
   s.rules ??= [...DEFAULT_RULES];
-  // Rules nobody has edited yet pick up the notifications rule.
-  if (JSON.stringify(s.rules) === JSON.stringify(RULES_BEFORE_NOTIFICATIONS)) s.rules = [...DEFAULT_RULES];
+  // Rules nobody has edited yet pick up the latest starting set.
+  if (OLD_DEFAULT_RULES.some((old) => JSON.stringify(old) === JSON.stringify(s.rules))) s.rules = [...DEFAULT_RULES];
   s.rulesShown ??= 0;
   s.missions ??= freshMissions(s);
   s.prize ??= { trophyImageId: null, pastWinners: [] };

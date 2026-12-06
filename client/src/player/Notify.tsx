@@ -1,4 +1,5 @@
-// "Get your secret mission on your lock screen": turning on notifications.
+// "Set up Friendsmas for the night": turning on notifications. Guests don't
+// know about secret missions yet, so nothing here mentions them.
 // Android: one tap. iPhone: add Friendsmas to the Home Screen first, then
 // open it from there and tap the button.
 
@@ -40,7 +41,7 @@ export function NotifyCard({ view, send, getToken }: { view: PlayerView; send: S
       const subscription = await turnOnPush();
       await send("player.push.subscribe", { subscription });
       setState("on");
-      setNote("Notifications are on. Try a test to check.");
+      setNote("You're set up. Try a test to check.");
     } catch (e) {
       setError((e as Error).message);
       setState(await pushState());
@@ -68,18 +69,18 @@ export function NotifyCard({ view, send, getToken }: { view: PlayerView; send: S
     <section className={`phone__card notify${state === "on" ? " notify--on" : ""}`}>
       {state === "on" ? (
         <>
-          <h2 className="notify__title">🔔 Notifications are on</h2>
-          <p>Your secret mission will pop up on this phone, even when it's locked.</p>
+          <h2 className="notify__title">🔔 You're set up for the night</h2>
+          <p>Friendsmas can reach this phone during the game, even when it's locked.</p>
           <button className="btn btn--ghost btn--small" onClick={test}>
             Send me a test
           </button>
         </>
       ) : (
         <>
-          <h2 className="notify__title">🔔 Get your secret mission on your lock screen</h2>
+          <h2 className="notify__title">🔔 Set up Friendsmas to play</h2>
           {state === "ready" && (
             <>
-              <p>Turn on notifications and your mission arrives even when Friendsmas is closed.</p>
+              <p>You'll need this to play on the night: the game sends things to your phone, even when it's locked.</p>
               <button className="btn btn--primary btn--block" disabled={busy} onClick={turnOn}>
                 {busy ? "Turning on…" : "Turn on notifications"}
               </button>
@@ -87,7 +88,7 @@ export function NotifyCard({ view, send, getToken }: { view: PlayerView; send: S
           )}
           {state === "ios-home-screen" && (
             <>
-              <p>On an iPhone, Friendsmas needs to be on your Home Screen first. In Safari:</p>
+              <p>You'll need this to play on the night. On an iPhone, Friendsmas goes on your Home Screen first. In Safari:</p>
               <ol className="notify__steps">
                 <li className={linked ? "is-done" : undefined}>
                   {linked ? (
