@@ -211,6 +211,7 @@ function TopBar({
         <Wordmark className="wordmark--host" />
         <span className="topbar__title">Control room</span>
         <span className={`pill pill--${status === "open" ? "ok" : "warn"}`}>{status === "open" ? "Live" : "Reconnecting"}</span>
+        <TvPill view={view} />
       </div>
       <div className="segmented topbar__mode" role="tablist" aria-label="Control room view">
         {(
@@ -286,7 +287,7 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
   const eligible = roster.filter((p) => p.status === "joined" && !p.house && (!view.rehearsal || p.isTest));
   const notJoined = view.rehearsal ? [] : roster.filter((p) => p.status === "expected");
 
-  const rulesOn = view.stage.screen === "rules" && !view.intermission && (draw.phase === "draft" || draw.phase === "complete");
+  const rulesOn = view.stage.screen === "rules" && !view.intermission;
   if (rulesOn && view.rulesShown < view.rules.length) {
     // The rules, one at a time.
     label = `Show rule ${view.rulesShown + 1} of ${view.rules.length}`;
@@ -1088,6 +1089,22 @@ function ActivityLog({ view }: { view: HostView }) {
       </ol>
     </details>
   );
+}
+
+// ---------------------------------------------------------------------------
+
+/** Is a TV connected, and is it running the latest version? */
+function TvPill({ view }: { view: HostView }) {
+  const { connected, outdated } = view.tvs;
+  if (!connected) return <span className="pill pill--warn" title="Open the TV link on the TV, or use Open TV screen on this laptop">📺 No TV connected</span>;
+  if (outdated) {
+    return (
+      <span className="pill pill--warn" title="Reload the TV page so it gets the latest Friendsmas">
+        📺 {outdated === 1 ? "The TV is" : `${outdated} TVs are`} on an old version: reload it
+      </span>
+    );
+  }
+  return <span className="pill pill--ok">📺 {connected === 1 ? "TV connected" : `${connected} TVs connected`}</span>;
 }
 
 // ---------------------------------------------------------------------------

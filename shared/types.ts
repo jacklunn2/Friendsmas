@@ -773,6 +773,8 @@ export interface HostView extends PublicView {
   hostsOnline: number;
   /** The notification key (VAPID_PRIVATE_KEY) is set up, so notifications can be sent. */
   pushReady: boolean;
+  /** TVs connected right now, and how many are running an old version (they need a reload). */
+  tvs: { connected: number; outdated: number };
   spinCooldownUntil: number | null;
   /** Every score change, newest first. */
   ledger: LedgerEntryView[];

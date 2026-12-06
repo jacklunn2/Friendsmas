@@ -235,6 +235,7 @@ export function hostView(s: ServerState, audit: AuditEntry[], now: number, hosts
     audit,
     hostsOnline,
     pushReady: false,
+    tvs: { connected: 0, outdated: 0 },
     spinCooldownUntil: spinCooldownUntil(s),
     ledger: s.ledger
       .slice()

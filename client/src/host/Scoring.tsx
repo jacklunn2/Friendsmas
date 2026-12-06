@@ -295,7 +295,7 @@ function SlotForm({ run, activity: a, onDone }: { run: Run; activity: ActivityVi
 
 export function tvStatus(view: HostView): string {
   if (view.intermission) return "Intermission";
-  if (view.stage.screen === "rules" && (view.draw.phase === "draft" || view.draw.phase === "complete")) {
+  if (view.stage.screen === "rules") {
     return `The rules (${Math.min(view.rulesShown, view.rules.length)} of ${view.rules.length})`;
   }
   if (view.draw.phase === "draft") return "Welcome screen";

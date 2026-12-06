@@ -188,6 +188,12 @@ function lockDraw(s: ServerState, now: number): ActionResult {
   return { audit: ["draw.lock", `Locked ${eligible.length} guests into ${shape}`] };
 }
 
+/** The rules were on the TV: the wheel takes over once it spins. */
+function leaveRules(s: ServerState, r: ActionResult): ActionResult {
+  if (!r.noChange && s.stage.screen === "rules") s.stage = freshStage();
+  return r;
+}
+
 function spin(s: ServerState, p: Payload, now: number): ActionResult {
   const { phase, events, step } = s.draw;
   if (phase !== "locked" && phase !== "revealing") throw new UserError("The draw isn't ready to spin.");
@@ -510,8 +516,8 @@ const host: Record<string, Handler> = {
     s.keepApart = (s.keepApart ?? []).filter(([x, y]) => !((x === p.a && y === p.b) || (x === p.b && y === p.a)));
     return before === s.keepApart.length ? { noChange: true } : { audit: ["draw.apart.remove", "A keep-apart pair was removed"] };
   },
-  "draw.spin": (s, _a, p, now) => spin(s, p, now),
-  "draw.skip": (s, _a, _p, now) => skipDraw(s, now),
+  "draw.spin": (s, _a, p, now) => leaveRules(s, spin(s, p, now)),
+  "draw.skip": (s, _a, _p, now) => leaveRules(s, skipDraw(s, now)),
   "draw.reset": (s, _a, p) => resetDraw(s, p),
   "event.startFresh": (s, _a, p) => startFresh(s, p),
 

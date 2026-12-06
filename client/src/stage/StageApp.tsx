@@ -193,8 +193,9 @@ function StageScene({ view, anim, serverNow, onLanded, onSpin }: SceneProps) {
   const trophyUrl = view.prize.trophyImageId ? imageUrl(view.prize.trophyImageId, view.eventCode) : null;
   if (view.intermission) return <Intermission trophyUrl={trophyUrl} />;
   const { phase } = view.draw;
-  // Before the draw the TV shows the welcome screen, or the rules of the evening.
-  if (phase === "draft") return view.stage.screen === "rules" ? <Rules view={view} /> : <Welcome view={view} trophyUrl={trophyUrl} />;
+  // The rules of the evening can go up at any point, except while the wheel is spinning.
+  if (view.stage.screen === "rules" && !anim) return <Rules view={view} />;
+  if (phase === "draft") return <Welcome view={view} trophyUrl={trophyUrl} />;
   if (phase !== "complete" || anim) return <Draw view={view} anim={anim} onLanded={onLanded} onSpin={onSpin} />;
   switch (view.stage.screen) {
     case "welcome":

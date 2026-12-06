@@ -19,6 +19,7 @@ import { freshState, migrate, type ServerState } from "./state";
 import { isSnapKind } from "./guests";
 import { quizImages } from "./quiz";
 import { sendPush, type PushMessage } from "./push";
+import { BUILD_ID } from "../shared/build";
 import { hostView, playerView, stageView } from "./views";
 
 export interface Env {
@@ -32,6 +33,8 @@ export interface Env {
 interface Attachment {
   role: Role;
   playerId: string | null;
+  /** The build the screen is running (TVs only), to spot one left on old code. */
+  build?: string;
   /** The host's or guest's secret, re-checked on every message. */
   token: string | null;
 }
@@ -489,7 +492,7 @@ export class EventRoom extends DurableObject<Env> {
       // A stage opened on the host's signed-in laptop may also spin the wheel.
       const isHost = !!token && this.state.hostTokens.some((t) => t.token === token);
       if (code === this.state.eventCode || isHost) {
-        attachment = { role: "stage", playerId: null, token: isHost ? token : null };
+        attachment = { role: "stage", playerId: null, token: isHost ? token : null, build: url.searchParams.get("v") ?? "" };
       } else refusal = "This TV link is out of date.";
     } else if (role === "player") {
       if (code === this.state.eventCode) {
@@ -507,8 +510,8 @@ export class EventRoom extends DurableObject<Env> {
     } else {
       server.serializeAttachment(attachment);
       server.send(json({ type: "state", view: this.viewFor(attachment) }));
-      // A second control room joining: tell the others, so they show "2 control rooms open".
-      if (attachment.role === "host") {
+      // A second control room or a TV joining: tell the control rooms, so they show it.
+      if (attachment.role === "host" || attachment.role === "stage") {
         try {
           this.broadcast();
         } catch {
@@ -603,7 +606,8 @@ export class EventRoom extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
     let wasHost = false;
     try {
-      wasHost = (ws.deserializeAttachment() as Attachment | null)?.role === "host";
+      const role = (ws.deserializeAttachment() as Attachment | null)?.role;
+      wasHost = role === "host" || role === "stage";
     } catch {
       // nothing to read
     }
@@ -662,7 +666,7 @@ export class EventRoom extends DurableObject<Env> {
 
   private viewFor(att: Attachment) {
     const now = Date.now();
-    if (att.role === "host") return { ...hostView(this.state, this.recentAudit(), now, this.hostsOnline()), pushReady: !!this.env.VAPID_PRIVATE_KEY };
+    if (att.role === "host") return { ...hostView(this.state, this.recentAudit(), now, this.hostsOnline()), pushReady: !!this.env.VAPID_PRIVATE_KEY, tvs: this.tvs() };
     if (att.role === "stage") return stageView(this.state, now, !!att.token);
     return { ...playerView(this.state, att.playerId, now), pushReady: !!this.env.VAPID_PRIVATE_KEY };
   }
@@ -670,6 +674,7 @@ export class EventRoom extends DurableObject<Env> {
   private broadcast(): void {
     const audit = this.recentAudit();
     const hostsOnline = this.hostsOnline();
+    const tvs = this.tvs();
     const now = Date.now();
     const stage = json({ type: "state", view: stageView(this.state, now) });
     let stageWithSpin: string | null = null;
@@ -681,7 +686,7 @@ export class EventRoom extends DurableObject<Env> {
         if (att.role === "stage") {
           ws.send(att.token ? (stageWithSpin ??= json({ type: "state", view: stageView(this.state, now, true) })) : stage);
         }
-        else if (att.role === "host") ws.send((host ??= json({ type: "state", view: { ...hostView(this.state, audit, now, hostsOnline), pushReady: !!this.env.VAPID_PRIVATE_KEY } })));
+        else if (att.role === "host") ws.send((host ??= json({ type: "state", view: { ...hostView(this.state, audit, now, hostsOnline), pushReady: !!this.env.VAPID_PRIVATE_KEY, tvs } })));
         else ws.send(json({ type: "state", view: { ...playerView(this.state, att.playerId, now), pushReady: !!this.env.VAPID_PRIVATE_KEY } }));
       } catch {
         // socket closing; the client will reconnect
@@ -735,6 +740,24 @@ export class EventRoom extends DurableObject<Env> {
       }
     })();
     this.ctx.waitUntil(work);
+  }
+
+  /** The TVs connected right now, and how many are running an older build. */
+  private tvs(): { connected: number; outdated: number } {
+    let connected = 0;
+    let outdated = 0;
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        if (ws.readyState !== WebSocket.OPEN) continue;
+        const att = ws.deserializeAttachment() as Attachment | null;
+        if (att?.role !== "stage") continue;
+        connected++;
+        if (BUILD_ID !== "dev" && att.build !== BUILD_ID) outdated++;
+      } catch {
+        // closing; skip it
+      }
+    }
+    return { connected, outdated };
   }
 
   /**

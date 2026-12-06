@@ -158,3 +158,17 @@ describe("the rules, after notifications were added", () => {
     expect(s.rules).toEqual(["Our own rule"]);
   });
 });
+
+describe("the rules during the draw", () => {
+  it("can go up after the draw is locked, and give way when the wheel spins", () => {
+    const s = freshState(T0);
+    migrate(s);
+    runAction(s, HOST, "guest.add", { names: "Ava\nBen\nCleo\nDev" }, T0);
+    for (const p of s.players) runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
+    runAction(s, HOST, "draw.lock", {}, T0);
+    runAction(s, HOST, "stage.show", { screen: "rules" }, T0);
+    expect(s.stage.screen).toBe("rules");
+    runAction(s, HOST, "draw.spin", { expectedStep: s.draw.step }, T0 + 1000);
+    expect(s.stage.screen).not.toBe("rules");
+  });
+});
