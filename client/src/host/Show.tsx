@@ -86,7 +86,7 @@ export function PrizePanel({ view, run }: { view: HostView; run: Run }) {
             title={drawn ? undefined : "Available once the teams are drawn"}
             onClick={() => run("stage.show", { screen: "prize" })}
           >
-            {view.stage.screen === "prize" ? "On the TV" : "Show The Grand Prize on the TV"}
+            {view.stage.screen === "prize" ? "On the TV" : "Show the Grand Prize on the TV"}
           </button>
         </div>
       </div>

@@ -813,7 +813,7 @@ describe("starting fresh after the guest link has gone out", () => {
     expect(s.agenda).toHaveLength(1);
     expect(s.memories).toHaveLength(1);
     // Ticking "also remove every guest" is the only way the guests go.
-    runAction(s, HOST, "event.startFresh", { confirm: "START FRESH", clearGuests: true }, T0);
+    runAction(s, HOST, "event.startFresh", { confirm: "START FRESH", clearGuests: true, guestsConfirm: "REMOVE EVERYONE" }, T0);
     expect(s.players).toEqual([]);
   });
 });

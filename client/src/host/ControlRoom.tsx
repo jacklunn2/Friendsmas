@@ -286,7 +286,7 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
         : null;
     } else if (view.standingsStale && anyPoints) {
       const changed = view.teams.filter((t) => (view.liveTotals[t.id] ?? 0) !== (view.standings?.rows.find((r) => r.teamId === t.id)?.points ?? 0)).length;
-      label = view.standings ? "Reveal the new standings" : "Reveal the first standings";
+      label = view.standings ? "Reveal the new leaderboard" : "Reveal the first leaderboard";
       hint = `${changed} ${changed === 1 ? "team's score has" : "teams' scores have"} changed since the leaderboard was last shown. The TV reveals it from last place up.`;
       onClick = () => act("standings.reveal");
     } else if (view.standings && !onBoard) {
@@ -694,6 +694,9 @@ function TeamsPanel({ view, run }: { view: HostView; run: Run }) {
   const players = useMemo(() => new Map(view.roster.map((p) => [p.id, p])), [view.roster]);
   const unassigned = view.roster.filter((p) => p.status === "joined" && !p.teamId);
   const [resetOpen, setResetOpen] = useState(false);
+  // After the draw the teams rarely change, so they're shown compactly until you ask to edit them.
+  const [editing, setEditing] = useState(false);
+  const compact = complete && !editing;
 
   return (
     <section className="panel" aria-labelledby="teams-h">
@@ -703,6 +706,11 @@ function TeamsPanel({ view, run }: { view: HostView; run: Run }) {
         </h2>
         <span className="panel__meta">
           {complete ? `${view.teams.length} teams` : `Revealed ${view.draw.step} of ${view.draw.totalSteps}`}
+          {complete && (
+            <button className="btn btn--small btn--ghost" onClick={() => setEditing(!editing)}>
+              {editing ? "Done" : "Edit teams"}
+            </button>
+          )}
         </span>
       </header>
 
@@ -722,6 +730,25 @@ function TeamsPanel({ view, run }: { view: HostView; run: Run }) {
         </div>
       )}
 
+      {compact ? (
+        <ul className="team-summary">
+          {view.teams.map((t) => (
+            <li key={t.id} className="team-summary__team" style={teamStyle(t)}>
+              <span className="team-summary__name">{teamDisplayName(t)}</span>
+              <span className="team-summary__members">
+                {t.memberIds.map((id) => {
+                  const p = players.get(id);
+                  return p ? (
+                    <span key={id} className="team-summary__member">
+                      <Avatar player={p} /> {p.name}
+                    </span>
+                  ) : null;
+                })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
       <div className="team-editors">
         {view.teams.map((t) => (
           <TeamEditor
@@ -734,7 +761,9 @@ function TeamsPanel({ view, run }: { view: HostView; run: Run }) {
           />
         ))}
       </div>
+      )}
 
+      {!compact && (
       <div className="danger">
         {view.ledger.some((e) => !e.voided) ? (
           <span className="host__muted">Points have been awarded, so the teams are fixed. Use Start fresh at the bottom of the page to rehearse again.</span>
@@ -747,6 +776,7 @@ function TeamsPanel({ view, run }: { view: HostView; run: Run }) {
           </>
         )}
       </div>
+      )}
       {resetOpen && <ResetDialog onClose={() => setResetOpen(false)} run={run} />}
     </section>
   );
@@ -984,6 +1014,7 @@ function StartFresh({ run }: { run: Run }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [clearGuests, setClearGuests] = useState(false);
+  const [guestsText, setGuestsText] = useState("");
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (open) ref.current?.showModal();
@@ -1001,12 +1032,13 @@ function StartFresh({ run }: { run: Run }) {
             setOpen(false);
             setText("");
             setClearGuests(false);
+            setGuestsText("");
           }}
         >
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              const ok = await run("event.startFresh", { confirm: text, clearGuests }, "Started fresh");
+              const ok = await run("event.startFresh", { confirm: text, clearGuests, guestsConfirm: guestsText }, "Started fresh");
               if (ok !== undefined) ref.current?.close();
             }}
           >
@@ -1022,10 +1054,16 @@ function StartFresh({ run }: { run: Run }) {
             <label className="check">
               <input type="checkbox" checked={clearGuests} onChange={(e) => setClearGuests(e.target.checked)} />
               <span>
-                Also remove every guest, with their photos and questionnaire answers. Leave this unticked once you've sent the guest link, or their
-                answers are lost.
+                Also remove every guest, with their photos and survey answers. Leave this unticked once you've sent the guest link, or their
+                answers are lost for good.
               </span>
             </label>
+            {clearGuests && (
+              <label className="field">
+                <span className="field__label">Removing real guests can't be undone. Type REMOVE EVERYONE as well</span>
+                <input className="input" value={guestsText} onChange={(e) => setGuestsText(e.target.value)} />
+              </label>
+            )}
             <label className="field">
               <span className="field__label">Type START FRESH to confirm</span>
               <input className="input" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
@@ -1034,7 +1072,7 @@ function StartFresh({ run }: { run: Run }) {
               <button type="button" className="btn btn--ghost" onClick={() => ref.current?.close()}>
                 Keep everything
               </button>
-              <button className="btn btn--danger-solid" disabled={text !== "START FRESH"}>
+              <button className="btn btn--danger-solid" disabled={text !== "START FRESH" || (clearGuests && guestsText !== "REMOVE EVERYONE")}>
                 Start fresh
               </button>
             </div>

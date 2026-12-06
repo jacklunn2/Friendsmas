@@ -96,7 +96,7 @@ async function main() {
   check(!!intruder.unauthorized, "control room refuses a made-up token");
 
   // Start clean if a previous run left anything behind.
-  await host.req("event.startFresh", { confirm: "START FRESH", clearGuests: true });
+  await host.req("event.startFresh", { confirm: "START FRESH", clearGuests: true, guestsConfirm: "REMOVE EVERYONE" });
   // The running order's slots stay; anything else a previous run added goes.
   for (const a of host.view.activities.filter((x) => !host.view.runSheet.includes(x.id))) await host.req("activity.delete", { id: a.id }).catch(() => {});
   for (const m of host.view.missions.list.filter((x) => x.text.startsWith("Rehearsal mission"))) await host.req("missions.delete", { id: m.id }).catch(() => {});

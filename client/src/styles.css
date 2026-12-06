@@ -5936,3 +5936,68 @@ img.member__emoji {
     animation: none;
   }
 }
+
+/* Control room: teams after the draw, shown compactly */
+.team-summary {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.team-summary__team {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) 1fr;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.45rem 0.7rem;
+  border-left: 4px solid var(--team);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.team-summary__name {
+  font-weight: 700;
+  color: var(--team);
+}
+.team-summary__members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+}
+.team-summary__member {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.panel__meta .btn {
+  margin-left: 0.6rem;
+}
+
+/* Running order: hiding old activities */
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--frost);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+}
+.link-button:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+.run-sheet__hide {
+  margin: 0.4rem 0 0.2rem;
+}
+.run-sheet__hidden {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+  margin-top: 0.4rem;
+}
+.run-sheet__extras > .activity-list__item,
+.run-sheet__hidden > .activity-list__item {
+  width: 100%;
+}

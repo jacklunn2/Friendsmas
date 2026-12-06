@@ -226,7 +226,9 @@ describe("rehearsing", () => {
     expect(s.players.every((p) => p.teamId === null && p.status === "joined")).toBe(true);
     expect(r.deletePhotos).toEqual([]);
 
-    runAction(s, HOST, "event.startFresh", { confirm: "START FRESH", clearGuests: true }, T0);
+    // Real guests who've joined can only be removed with a second confirmation.
+    expect(() => runAction(s, HOST, "event.startFresh", { confirm: "START FRESH", clearGuests: true }, T0)).toThrow(/REMOVE EVERYONE/);
+    runAction(s, HOST, "event.startFresh", { confirm: "START FRESH", clearGuests: true, guestsConfirm: "REMOVE EVERYONE" }, T0);
     expect(s.players).toHaveLength(0);
   });
 

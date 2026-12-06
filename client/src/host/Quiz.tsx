@@ -966,7 +966,7 @@ function FactPicker({
   );
   // The hosts (the House) can't be guessed, so only players' facts.
   const facts = view.roster.filter((p) => !p.house).flatMap((p) => (view.questionnaires[p.id]?.facts ?? []).map((f) => ({ ...f, writer: p.name })));
-  if (!facts.length) return <p className="callout">No secret facts yet. They come from the guests' questionnaires.</p>;
+  if (!facts.length) return <p className="callout">No secret facts yet. They come from the guests' surveys.</p>;
   return (
     <label className="field">
       <span className="field__label">The secret fact (only you can see who wrote it)</span>

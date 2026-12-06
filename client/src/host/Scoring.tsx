@@ -81,7 +81,7 @@ export function ScoringPanel({ view, run, notify, serverNow }: Props) {
 
       <div className="scoring__grid">
         <aside className="scoring__side">
-          <RunSheet view={view} selectedId={sel?.type === "activity" || sel?.type === "edit" ? sel.id : null} onSelect={(id) => setSel({ type: "activity", id })} />
+          <RunSheet view={view} run={run} selectedId={sel?.type === "activity" || sel?.type === "edit" ? sel.id : null} onSelect={(id) => setSel({ type: "activity", id })} />
           {ready && (
             <div className="scoring__side-actions">
               <button className={`btn btn--secondary${sel?.type === "adjust" ? " is-active" : ""}`} onClick={() => setSel({ type: "adjust" })}>
@@ -151,9 +151,12 @@ function slotMeta(view: HostView, a: ActivityView): string {
   return a.format === "poll" ? "Poll" : `${a.kind === "team" ? "Team" : "Individual"} · ${schemeSummary(a)}`;
 }
 
-function RunSheet({ view, selectedId, onSelect }: { view: HostView; selectedId: string | null; onSelect: (id: string) => void }) {
+function RunSheet({ view, run, selectedId, onSelect }: { view: HostView; run: Run; selectedId: string | null; onSelect: (id: string) => void }) {
   const slots = view.runSheet.map((id) => view.activities.find((a) => a.id === id)).filter((a): a is ActivityView => !!a);
-  const extras = view.activities.filter((a) => !view.runSheet.includes(a.id));
+  const others = view.activities.filter((a) => !view.runSheet.includes(a.id));
+  const extras = others.filter((a) => !a.hidden);
+  const hidden = others.filter((a) => a.hidden);
+  const [showHidden, setShowHidden] = useState(false);
   const item = (a: ActivityView, step: number | null) => {
     const pts = view.ledger.filter((e) => e.activityId === a.id && !e.voided && e.teamId !== HOUSE_ID).length;
     const selected = selectedId === a.id;
@@ -187,7 +190,33 @@ function RunSheet({ view, selectedId, onSelect }: { view: HostView; selectedId: 
         <details className="run-sheet__extras">
           <summary>Other activities ({extras.length})</summary>
           {extras.map((a) => item(a, null))}
+          <button
+            type="button"
+            className="btn btn--small btn--ghost run-sheet__hide"
+            onClick={() => run("activity.hide", { ids: extras.map((a) => a.id), hidden: true }, `Hid ${extras.length} old ${extras.length === 1 ? "activity" : "activities"}`)}
+          >
+            Hide these
+          </button>
         </details>
+      )}
+      {hidden.length > 0 && (
+        <div className="run-sheet__hidden">
+          <button type="button" className="link-button" onClick={() => setShowHidden(!showHidden)} aria-expanded={showHidden}>
+            {showHidden ? "Hide" : "Show"} {hidden.length} hidden old {hidden.length === 1 ? "activity" : "activities"}
+          </button>
+          {showHidden && (
+            <>
+              {hidden.map((a) => item(a, null))}
+              <button
+                type="button"
+                className="btn btn--small btn--ghost"
+                onClick={() => run("activity.hide", { ids: hidden.map((a) => a.id), hidden: false }, "Old activities shown again")}
+              >
+                Unhide them all
+              </button>
+            </>
+          )}
+        </div>
       )}
     </nav>
   );

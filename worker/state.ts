@@ -180,6 +180,8 @@ export interface Activity {
   clips?: string[];
   /** A photo shown on the TV while the activity is up (an image id). */
   imageId?: string | null;
+  /** An old activity outside the running order, tucked away in the control room. */
+  hidden?: boolean;
   house?: HouseConfig | null;
 }
 

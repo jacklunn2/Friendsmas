@@ -501,7 +501,7 @@ function FactPicker({ activity: a, view, run, players }: Props) {
           })}
         </ul>
       ) : (
-        <p className="host__muted">No secret facts yet. They come from the guest questionnaire.</p>
+        <p className="host__muted">No secret facts yet. They come from the guest survey.</p>
       )}
     </div>
   );

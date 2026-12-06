@@ -247,6 +247,11 @@ function clearScores(s: ServerState): void {
 function startFresh(s: ServerState, p: Payload): ActionResult {
   if (p.confirm !== "START FRESH") throw new UserError("Type START FRESH to confirm.");
   const clearGuests = p.clearGuests === true;
+  // Real guests who've joined or answered the survey: removing them loses their answers for good.
+  const real = s.players.filter((pl) => !pl.isTest && (pl.token || pl.answers));
+  if (clearGuests && real.length && p.guestsConfirm !== "REMOVE EVERYONE") {
+    throw new UserError(`${real.length} real ${real.length === 1 ? "guest has" : "guests have"} joined or answered the survey. Type REMOVE EVERYONE to remove them too.`);
+  }
   const removed = s.players.filter((pl) => pl.isTest || clearGuests);
   s.players = s.players.filter((pl) => !removed.includes(pl));
   for (const pl of s.players) {

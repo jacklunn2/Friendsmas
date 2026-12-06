@@ -123,6 +123,8 @@ export interface ActivityView {
   clips: string[];
   /** A photo shown on the TV while the activity is up. */
   imageId: string | null;
+  /** An old activity outside the running order, tucked away in the control room. */
+  hidden: boolean;
   /** A quiz round in the running order: the House scores the same as the lowest team. */
   houseMatchesLowest: boolean;
   /** A Beat the House round in the running order: the House plays the game too, scored like a team. */

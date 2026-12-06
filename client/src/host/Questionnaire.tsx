@@ -37,7 +37,7 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
     <section className="panel" aria-labelledby="quest-h">
       <header className="panel__head">
         <h2 id="quest-h" className="panel__title">
-          Questionnaire
+          Survey
         </h2>
         <span className="panel__meta">
           {done.length} of {guests.length} done

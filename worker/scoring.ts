@@ -220,6 +220,23 @@ export const scoringHost: Record<string, Handler> = {
     return { audit: ["activity.update", a.name] };
   },
 
+  /** Hides old activities outside the running order (or shows them again). Nothing is deleted. */
+  "activity.hide": (s, _a, p) => {
+    if (!Array.isArray(p.ids)) throw new UserError("Pick the activities to hide.");
+    const hidden = p.hidden !== false;
+    let n = 0;
+    for (const id of p.ids) {
+      const a = findActivity(s, id);
+      if (s.runSheet?.includes(a.id)) throw new UserError(`${a.name} is part of the running order, so it can't be hidden.`);
+      if (!!a.hidden !== hidden) {
+        a.hidden = hidden;
+        n++;
+      }
+    }
+    if (!n) return { noChange: true };
+    return { audit: ["activity.hide", `${hidden ? "Hid" : "Showed"} ${n} old ${n === 1 ? "activity" : "activities"}`] };
+  },
+
   "activity.delete": (s, _a, p) => {
     const a = findActivity(s, p.id);
     if (s.runSheet?.includes(a.id)) throw new UserError(`${a.name} is part of the running order, so it can't be removed. Clear it out instead.`);
