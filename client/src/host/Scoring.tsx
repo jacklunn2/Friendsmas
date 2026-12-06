@@ -125,6 +125,7 @@ export function ScoringPanel({ view, run, notify, serverNow }: Props) {
               players={players}
               teams={teams}
               run={run}
+              notify={notify}
               title={selected ? `Points in ${selected.name}` : "Bonuses and penalties"}
             />
           )}
@@ -1047,15 +1048,23 @@ function History({
   players,
   teams,
   run,
+  notify,
   title,
 }: {
   entries: LedgerEntryView[];
   players: Map<string, HostPlayer>;
   teams: Map<string, PublicTeam>;
   run: Run;
+  notify: Notify;
   title: string;
 }) {
   if (!entries.length) return null;
+  /** Voiding asks first, then offers an Undo for a few seconds. */
+  const voidEntry = async (e: LedgerEntryView, label: string) => {
+    if (!confirm(`Void ${signed(e.points)} for ${label}?\n${e.reason}`)) return;
+    if ((await run("score.void", { entryId: e.id })) === undefined) return;
+    notify({ kind: "ok", text: `Voided ${signed(e.points)} for ${label}`, ms: UNDO_MS, action: { label: "Undo", onClick: () => run("score.restore", { entryId: e.id }, "Restored") } });
+  };
   return (
     <details className="history" open>
       <summary className="history__summary">
@@ -1078,7 +1087,11 @@ function History({
               </span>
               <button
                 className="btn btn--small btn--ghost"
-                onClick={() => run(e.voided ? "score.restore" : "score.void", { entryId: e.id }, e.voided ? "Restored" : "Voided")}
+                onClick={() =>
+                  e.voided
+                    ? run("score.restore", { entryId: e.id }, "Restored")
+                    : voidEntry(e, e.teamId === HOUSE_ID ? "the House" : team ? teamDisplayName(team) : "a removed team")
+                }
               >
                 {e.voided ? "Restore" : "Void"}
               </button>

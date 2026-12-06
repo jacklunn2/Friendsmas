@@ -2,8 +2,9 @@
 // undo, and guarding against double taps from two hosts.
 
 import { describe, expect, it } from "vitest";
+import { FINAL_REVEAL_MS, SPIN_MS } from "../shared/types";
 import { runAction, type Actor } from "../worker/logic";
-import { freshState, migrate } from "../worker/state";
+import { freshState, migrate, type ServerState } from "../worker/state";
 import { hostView } from "../worker/views";
 
 const HOST: Actor = { role: "host", playerId: null };
@@ -20,5 +21,45 @@ describe("old activities", () => {
     runAction(s, HOST, "activity.hide", { ids: [old], hidden: false }, T0);
     expect(hostView(s, [], T0).activities.find((a) => a.id === old)!.hidden).toBe(false);
     expect(() => runAction(s, HOST, "activity.hide", { ids: [s.runSheet![0]] }, T0)).toThrow(/running order/);
+  });
+});
+
+function ready(): ServerState {
+  const s = freshState(T0);
+  runAction(s, HOST, "guest.add", { names: ["Ava", "Ben", "Cleo", "Dev"].join("\n") }, T0);
+  for (const p of s.players) runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
+  migrate(s);
+  runAction(s, HOST, "draw.lock", {}, T0);
+  let now = T0 + 1000;
+  while (s.draw.phase !== "complete") {
+    runAction(s, HOST, "draw.spin", { expectedStep: s.draw.step }, now);
+    now += SPIN_MS + FINAL_REVEAL_MS;
+  }
+  return s;
+}
+
+describe("two control rooms", () => {
+  it("refuse a quiz step meant for a question that's already gone", () => {
+    const s = ready();
+    const r1 = s.runSheet![0];
+    for (const prompt of ["One?", "Two?"]) runAction(s, HOST, "quiz.question.save", { activityId: r1, question: { type: "choice", prompt, options: ["a", "b"], correctIndex: 0 } }, T0);
+    runAction(s, HOST, "quiz.start", { activityId: r1 }, T0);
+    runAction(s, HOST, "quiz.open", { at: -1 }, T0);
+    runAction(s, HOST, "quiz.reveal", { at: 0 }, T0);
+    // Jack opens question 2; Finn, still looking at question 1, taps Next and Reveal.
+    runAction(s, HOST, "quiz.open", { at: 0 }, T0);
+    expect(s.quiz.index).toBe(1);
+    expect(() => runAction(s, HOST, "quiz.reveal", { at: 0 }, T0)).toThrow(/moved on/);
+    expect(() => runAction(s, HOST, "quiz.close", { at: 0 }, T0)).toThrow(/moved on/);
+    expect(s.quiz.phase).toBe("open");
+    runAction(s, HOST, "quiz.reveal", { at: 1 }, T0);
+    expect(() => runAction(s, HOST, "quiz.open", { at: 0 }, T0)).toThrow(/moved on|last question/);
+  });
+
+  it("don't reveal the leaderboard twice", () => {
+    const s = ready();
+    runAction(s, HOST, "score.adjust", { teamId: s.teams[0].id, points: 3, reason: "Bonus" }, T0);
+    runAction(s, HOST, "standings.reveal", { seq: 0 }, T0);
+    expect(() => runAction(s, HOST, "standings.reveal", { seq: 0 }, T0)).toThrow(/just revealed/);
   });
 });

@@ -209,7 +209,7 @@ export function playerView(s: ServerState, playerId: string | null, now: number)
   };
 }
 
-export function hostView(s: ServerState, audit: AuditEntry[], now: number): HostView {
+export function hostView(s: ServerState, audit: AuditEntry[], now: number, hostsOnline = 1): HostView {
   const view = base(s, { role: "host" }, now);
   const revealed = revealedIds(s);
   return {
@@ -227,6 +227,7 @@ export function hostView(s: ServerState, audit: AuditEntry[], now: number): Host
       rejoinExpires: p.rejoinExpires && p.rejoinExpires > now ? p.rejoinExpires : null,
     })),
     audit,
+    hostsOnline,
     spinCooldownUntil: spinCooldownUntil(s),
     ledger: s.ledger
       .slice()

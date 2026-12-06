@@ -45,6 +45,12 @@ export class EventRoom extends DurableObject<Env> {
       ctx.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL)",
       );
+      // Which control room did it (Jack's laptop, Finn's phone). Added later, so older rows have none.
+      try {
+        ctx.storage.sql.exec("ALTER TABLE audit ADD COLUMN by_name TEXT");
+      } catch {
+        // already there
+      }
       // Guest profile photos: small square JPEGs, resized on the phone.
       ctx.storage.sql.exec(
         "CREATE TABLE IF NOT EXISTS photos (player_id TEXT PRIMARY KEY, data BLOB NOT NULL, updated_at INTEGER NOT NULL)",
@@ -497,7 +503,9 @@ export class EventRoom extends DurableObject<Env> {
       server.close(4001, "unauthorized");
     } else {
       server.serializeAttachment(attachment);
-      server.send(json({ type: "state", view: this.viewFor(attachment) }));
+      // A second control room joining: tell the others, so they show "2 control rooms open".
+      if (attachment.role === "host") this.broadcast();
+      else server.send(json({ type: "state", view: this.viewFor(attachment) }));
     }
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -549,7 +557,7 @@ export class EventRoom extends DurableObject<Env> {
       draft.version += 1;
       this.state = draft;
       await this.ctx.storage.put("state", this.state);
-      if (result.audit) this.audit(result.audit[0], result.audit[1], now);
+      if (result.audit) this.audit(result.audit[0], result.audit[1], now, att.role === "host" ? hostName(req.p) : null);
       if (result.deletePhotos) {
         this.deletePhotos(result.deletePhotos);
         this.tidySnaps();
@@ -577,11 +585,13 @@ export class EventRoom extends DurableObject<Env> {
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    const wasHost = this.checkedAttachment(ws)?.role === "host";
     try {
       ws.close(code === 1005 ? 1000 : code, "closing");
     } catch {
       // already closed
     }
+    if (wasHost) this.broadcast();
   }
 
   async alarm(): Promise<void> {
@@ -631,13 +641,14 @@ export class EventRoom extends DurableObject<Env> {
 
   private viewFor(att: Attachment) {
     const now = Date.now();
-    if (att.role === "host") return hostView(this.state, this.recentAudit(), now);
+    if (att.role === "host") return hostView(this.state, this.recentAudit(), now, this.hostsOnline());
     if (att.role === "stage") return stageView(this.state, now, !!att.token);
     return playerView(this.state, att.playerId, now);
   }
 
   private broadcast(): void {
     const audit = this.recentAudit();
+    const hostsOnline = this.hostsOnline();
     const now = Date.now();
     const stage = json({ type: "state", view: stageView(this.state, now) });
     let stageWithSpin: string | null = null;
@@ -649,7 +660,7 @@ export class EventRoom extends DurableObject<Env> {
         if (att.role === "stage") {
           ws.send(att.token ? (stageWithSpin ??= json({ type: "state", view: stageView(this.state, now, true) })) : stage);
         }
-        else if (att.role === "host") ws.send((host ??= json({ type: "state", view: hostView(this.state, audit, now) })));
+        else if (att.role === "host") ws.send((host ??= json({ type: "state", view: hostView(this.state, audit, now, hostsOnline) })));
         else ws.send(json({ type: "state", view: playerView(this.state, att.playerId, now) }));
       } catch {
         // socket closing; the client will reconnect
@@ -657,19 +668,38 @@ export class EventRoom extends DurableObject<Env> {
     }
   }
 
-  private audit(action: string, detail: string, at = Date.now()): void {
-    this.ctx.storage.sql.exec("INSERT INTO audit (at, action, detail) VALUES (?, ?, ?)", at, action, detail);
+  private audit(action: string, detail: string, at = Date.now(), by: string | null = null): void {
+    this.ctx.storage.sql.exec("INSERT INTO audit (at, action, detail, by_name) VALUES (?, ?, ?, ?)", at, action, detail, by);
   }
 
   private recentAudit(): AuditEntry[] {
     return this.ctx.storage.sql
-      .exec<{ at: number; action: string; detail: string }>(
-        "SELECT at, action, detail FROM audit ORDER BY id DESC LIMIT ?",
+      .exec<{ at: number; action: string; detail: string; by_name: string | null }>(
+        "SELECT at, action, detail, by_name FROM audit ORDER BY id DESC LIMIT ?",
         AUDIT_IN_VIEW,
       )
       .toArray()
-      .map((r) => ({ at: r.at, action: r.action, detail: r.detail }));
+      .map((r) => ({ at: r.at, action: r.action, detail: r.detail, by: r.by_name ?? null }));
   }
+
+  /**
+   * How many control rooms are connected right now: one per signed-in laptop
+   * or phone, however many times its connection has dropped and come back.
+   */
+  private hostsOnline(): number {
+    const tokens = new Set<string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.readyState === WebSocket.OPEN ? this.checkedAttachment(ws) : null;
+      if (att?.role === "host") tokens.add(att.token ?? "");
+    }
+    return tokens.size;
+  }
+}
+
+/** The name a control room signs its actions with ("Jack", "Finn"), if any. */
+function hostName(p: unknown): string | null {
+  const by = (p as Record<string, unknown> | undefined)?._by;
+  return typeof by === "string" && by.trim() ? by.trim().slice(0, 30) : null;
 }
 
 function json(msg: ServerMessage): string {

@@ -434,8 +434,11 @@ export const scoringHost: Record<string, Handler> = {
   },
 
   /** Reveals every point so far and updates the leaderboard, from last place up. */
-  "standings.reveal": (s, _a, _p, now) => {
+  "standings.reveal": (s, _a, p, now) => {
     requireComplete(s);
+    // Two control rooms: if the other one has just revealed it, don't reveal it again.
+    const latest = s.snapshots[s.snapshots.length - 1]?.seq ?? 0;
+    if (p.seq !== undefined && p.seq !== latest) throw new UserError("The leaderboard was just revealed, probably from the other control room.");
     if (s.blackout) throw new UserError("The blackout is on. Turn it off, or reveal the final results.");
     if (!liveEntries(s).length) throw new UserError("Award some points first.");
     const snap = takeSnapshot(s, now, false);

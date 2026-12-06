@@ -707,6 +707,8 @@ export interface AuditEntry {
   at: number;
   action: string;
   detail: string;
+  /** Which control room did it ("Jack", "Finn"), if it said. */
+  by?: string | null;
 }
 
 export interface LedgerEntryView {
@@ -739,6 +741,8 @@ export interface HostView extends PublicView {
   keepApart: [string, string][];
   roster: HostPlayer[];
   audit: AuditEntry[];
+  /** How many control rooms are connected (you and Finn, say). */
+  hostsOnline: number;
   spinCooldownUntil: number | null;
   /** Every score change, newest first. */
   ledger: LedgerEntryView[];

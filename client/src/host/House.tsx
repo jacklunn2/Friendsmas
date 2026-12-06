@@ -167,6 +167,13 @@ export function HouseGamePoints({ activity: a, view, run }: { activity: Activity
   }, [view.ledger, view.teams, a.id]);
   const [points, setPoints] = useState(saved);
   const [busy, setBusy] = useState(false);
+  // For a few seconds after saving, the points from before can be put back.
+  const [undo, setUndo] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 10_000);
+    return () => clearTimeout(t);
+  }, [undo]);
   const dirty = who.some((id) => (points[id] ?? "") !== (saved[id] ?? ""));
   // Pick up changes made elsewhere (another laptop, voided points), unless mid-edit.
   useEffect(() => {
@@ -176,8 +183,16 @@ export function HouseGamePoints({ activity: a, view, run }: { activity: Activity
 
   const save = async () => {
     setBusy(true);
-    await run("house.points", { activityId: a.id, points }, "Points saved");
+    const before = saved;
+    const ok = await run("house.points", { activityId: a.id, points }, "Points saved");
     setBusy(false);
+    if (ok !== undefined) setUndo(before);
+  };
+  const undoSave = async () => {
+    if (!undo) return;
+    const before = undo;
+    setUndo(null);
+    if ((await run("house.points", { activityId: a.id, points: before }, "Points put back")) !== undefined) setPoints(before);
   };
   const row = (id: string, label: ReactNode, style?: CSSProperties) => (
     <label key={id} className="house-pad__team" style={style}>
@@ -205,9 +220,16 @@ export function HouseGamePoints({ activity: a, view, run }: { activity: Activity
       </div>
       <div className="row">
         <p className="host__muted">The TV doesn't show them until you show the results or the leaderboard.</p>
-        <button className="btn btn--primary" disabled={!dirty || busy} onClick={save}>
-          {busy ? "Saving…" : "Save the points"}
-        </button>
+        <span className="row">
+          {undo && !dirty && (
+            <button className="btn btn--ghost" onClick={undoSave}>
+              Undo
+            </button>
+          )}
+          <button className="btn btn--primary" disabled={!dirty || busy} onClick={save}>
+            {busy ? "Saving…" : "Save the points"}
+          </button>
+        </span>
       </div>
     </div>
   );

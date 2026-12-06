@@ -155,16 +155,16 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
           )}
           <div className="presenter__actions">
             {live.phase === "open" && (
-              <button className="btn btn--secondary" onClick={() => run("quiz.close")}>
+              <button className="btn btn--secondary" onClick={() => run("quiz.close", { at: live.index })}>
                 Close answers now
               </button>
             )}
             {live.phase === "closed" && (
               <>
-                <button className="btn btn--primary" onClick={() => run("quiz.reveal")}>
+                <button className="btn btn--primary" onClick={() => run("quiz.reveal", { at: live.index })}>
                   Reveal the answer
                 </button>
-                <button className="btn btn--ghost" onClick={() => run("quiz.reopen", { seconds: 15 })}>
+                <button className="btn btn--ghost" onClick={() => run("quiz.reopen", { seconds: 15, at: live.index })}>
                   Reopen for 15 seconds
                 </button>
               </>
@@ -177,7 +177,7 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
       {live.phase === "revealed" && q && (
         <div className="presenter__actions">
           {next ? (
-            <button className="btn btn--primary" onClick={() => run("quiz.open")}>
+            <button className="btn btn--primary" onClick={() => run("quiz.open", { at: live.index })}>
               Open question {live.index + 2}
             </button>
           ) : (

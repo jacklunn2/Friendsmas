@@ -18,6 +18,8 @@ import { ReadinessChecklist } from "./Prepare";
 /** The control room has two views: getting ready before the day, and running the night. */
 type Mode = "prepare" | "run";
 const modeStore = storage("fm.hostMode");
+/** Who's using this control room ("Jack", "Finn"), so the other one can see who did what. */
+const nameStore = storage("fm.hostName");
 
 type Send = <T = unknown>(action: string, payload?: Record<string, unknown>) => Promise<T>;
 
@@ -40,10 +42,15 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
   const [toast, setToast] = useState<Toast | null>(null);
   const notify: Notify = useCallback((t) => setToast({ ...t, id: Date.now() }), []);
 
+  const [hostName, setHostNameState] = useState(() => nameStore.get() ?? "");
+  const setHostName = (n: string) => {
+    nameStore.set(n);
+    setHostNameState(n);
+  };
   const run: Run = useCallback(
     async (action, payload, okText) => {
       try {
-        const data = await send(action, payload);
+        const data = await send(action, hostName ? { ...payload, _by: hostName } : payload);
         if (okText) setToast({ kind: "ok", text: okText, id: Date.now() });
         // Success always returns something, so callers can tell it worked.
         return (data ?? true) as never;
@@ -52,7 +59,7 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
         return undefined;
       }
     },
-    [send],
+    [send, hostName],
   );
 
   useEffect(() => {
@@ -84,6 +91,7 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
     <main className="host">
       <ConnectionBanner status={status} />
       <TopBar view={view} run={run} status={status} mode={mode} setMode={setMode} />
+      <OtherHost view={view} hostName={hostName} setHostName={setHostName} />
       <VideoBar view={view} run={run} serverNow={serverNow} />
       {mode === "run" ? (
         <>
@@ -287,23 +295,23 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
     if (qz.phase === "intro") {
       label = "Open question 1";
       hint = `${quizName} is on the TV. Open the first question when everyone's ready.`;
-      onClick = () => act("quiz.open");
+      onClick = () => act("quiz.open", { at: qz.index });
     } else if (qz.phase === "open") {
       const left = qz.endsAt ? ` · ${formatClock(qz.endsAt - serverNow())} left` : "";
       label = "Close answers";
       hint = `Question ${qz.index + 1} of ${qz.total}: ${view.quizAnswers.length} of ${total} answered${left}`;
-      onClick = () => act("quiz.close");
+      onClick = () => act("quiz.close", { at: qz.index });
     } else if (qz.phase === "closed") {
       const toCheck = view.quizAnswers.filter((x) => x.auto === "close" && x.override === null).length;
       label = "Reveal the answer";
       hint = toCheck
         ? `${toCheck} typed ${toCheck === 1 ? "answer is" : "answers are"} close. Check ${toCheck === 1 ? "it" : "them"} under Scoring first, or after the reveal.`
         : `Question ${qz.index + 1} of ${qz.total}: answers are in.`;
-      onClick = () => act("quiz.reveal");
+      onClick = () => act("quiz.reveal", { at: qz.index });
     } else if (qz.index + 1 < qz.total) {
       label = `Open question ${qz.index + 2}`;
       hint = `${qz.total - qz.index - 1} ${qz.total - qz.index - 1 === 1 ? "question" : "questions"} to go in ${quizName}.`;
-      onClick = () => act("quiz.open");
+      onClick = () => act("quiz.open", { at: qz.index });
     } else {
       label = "Show the round results";
       hint = `That was the last question in ${quizName}. Points stay hidden until now.`;
@@ -345,7 +353,7 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
       const changed = view.teams.filter((t) => (view.liveTotals[t.id] ?? 0) !== (view.standings?.rows.find((r) => r.teamId === t.id)?.points ?? 0)).length;
       label = view.standings ? "Reveal the new leaderboard" : "Reveal the first leaderboard";
       hint = `${changed} ${changed === 1 ? "team's score has" : "teams' scores have"} changed since the leaderboard was last shown. The TV reveals it from last place up.`;
-      onClick = () => act("standings.reveal");
+      onClick = () => act("standings.reveal", { seq: view.standings?.seq ?? 0 });
     } else if (view.standings && !onBoard) {
       label = "Show the leaderboard";
       hint = "The leaderboard is up to date.";
@@ -1012,7 +1020,10 @@ function ActivityLog({ view }: { view: HostView }) {
         {view.audit.map((a, i) => (
           <li key={`${a.at}-${i}`}>
             <time className="log__time">{new Date(a.at).toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time>
-            <span>{a.detail}</span>
+            <span>
+              {a.by && <strong>{a.by}: </strong>}
+              {a.detail}
+            </span>
           </li>
         ))}
       </ol>
@@ -1021,6 +1032,43 @@ function ActivityLog({ view }: { view: HostView }) {
 }
 
 // ---------------------------------------------------------------------------
+
+/**
+ * Two control rooms at once (Jack and Finn): who this one is, how many are
+ * open, and what the other one just did.
+ */
+function OtherHost({ view, hostName, setHostName }: { view: HostView; hostName: string; setHostName: (n: string) => void }) {
+  const hosts = view.roster.filter((p) => p.house).map((p) => p.name);
+  const names = [...new Set([...hosts, ...(hostName && !hosts.includes(hostName) ? [hostName] : [])])];
+  const now = useTicker(5000, true);
+  const latest = view.audit.find((a) => a.by && a.by !== hostName);
+  const recent = latest && now - latest.at < 2 * 60_000 ? latest : null;
+  const ago = recent ? Math.max(0, Math.round((now - recent.at) / 1000)) : 0;
+  if (view.hostsOnline < 2 && !recent && names.length < 2) return null;
+  return (
+    <div className="other-host" role="status">
+      {view.hostsOnline > 1 && <span className="pill pill--ok">👥 {view.hostsOnline} control rooms open</span>}
+      {names.length > 0 && (
+        <label className="other-host__me">
+          <span>This is</span>
+          <select className="input input--small" value={hostName} onChange={(e) => setHostName(e.target.value)} aria-label="Who's using this control room">
+            <option value="">choose…</option>
+            {names.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {recent && (
+        <span className="other-host__last">
+          <strong>{recent.by}</strong> {ago < 10 ? "just now" : ago < 60 ? `${ago}s ago` : `${Math.round(ago / 60)} min ago`}: {recent.detail}
+        </span>
+      )}
+    </div>
+  );
+}
 
 /** Pairs a TV that's showing friendsmas…/tv and a 4-digit code. */
 function ConnectTv({ run }: { run: Run }) {

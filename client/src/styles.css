@@ -6059,3 +6059,21 @@ img.member__emoji {
   height: 1.6rem;
   font-size: 1.1rem;
 }
+
+/* Two control rooms at once */
+.other-host {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  font-size: 0.95rem;
+  color: var(--mist);
+}
+.other-host__me {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.other-host__last strong {
+  color: var(--brass);
+}

@@ -594,6 +594,16 @@ export function quizAlarm(s: ServerState, now: number): boolean {
   return false;
 }
 
+/**
+ * Two control rooms: a tap meant for one question mustn't act on the next.
+ * The control room sends the question index it was looking at.
+ */
+function sameStep(s: ServerState, p: Payload): void {
+  if (p.at !== undefined && p.at !== s.quiz.index) {
+    throw new UserError("The quiz has already moved on, probably from the other control room. Check the TV.");
+  }
+}
+
 export const quizHost: Record<string, Handler> = {
   /** The names teams pick from in face mash questions. */
   "quiz.mashNames": (s, _a, p) => {
@@ -703,6 +713,7 @@ export const quizHost: Record<string, Handler> = {
   "quiz.open": (s, _a, p, now) => {
     const quiz = currentQuiz(s);
     if (s.quiz.phase === "open") throw new UserError("Close the current question first.");
+    if (p.index === undefined) sameStep(s, p);
     const index = p.index === undefined ? s.quiz.index + 1 : int(p, "index", { min: 0, max: quiz.questions.length - 1, label: "the question" });
     if (p.index === undefined && s.quiz.phase !== "revealed" && s.quiz.phase !== "intro") {
       throw new UserError("Reveal the answer before moving on.");
@@ -712,8 +723,9 @@ export const quizHost: Record<string, Handler> = {
     return { audit: ["quiz.open", `${quiz.name}: Q${index + 1} open`] };
   },
 
-  "quiz.close": (s) => {
+  "quiz.close": (s, _a, p) => {
     const { quiz } = currentQuestion(s);
+    sameStep(s, p);
     if (s.quiz.phase !== "open") throw new UserError("That question isn't open.");
     closeQuestion(s);
     return { audit: ["quiz.close", `${quiz.name}: Q${s.quiz.index + 1} closed`] };
@@ -723,14 +735,16 @@ export const quizHost: Record<string, Handler> = {
   "quiz.reopen": (s, _a, p, now) => {
     const { quiz } = currentQuestion(s);
     if (s.quiz.phase !== "closed") throw new UserError("Only a closed question can be reopened.");
+    sameStep(s, p);
     const extra = p.seconds === undefined ? 15 : int(p, "seconds", { min: 5, max: MAX_SECONDS, label: "the extra time" });
     s.quiz.phase = "open";
     s.quiz.endsAt = now + extra * 1000;
     return { audit: ["quiz.reopen", `${quiz.name}: Q${s.quiz.index + 1} reopened`] };
   },
 
-  "quiz.reveal": (s, _a, _p, now) => {
+  "quiz.reveal": (s, _a, p, now) => {
     const { quiz, q } = currentQuestion(s);
+    sameStep(s, p);
     if (s.quiz.phase === "open") closeQuestion(s);
     if (s.quiz.phase !== "closed") throw new UserError("That answer is already revealed.");
     s.quiz.phase = "revealed";
