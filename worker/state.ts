@@ -267,6 +267,8 @@ export interface ServerState {
   prize: PrizeView;
   /** True: guests can type their own nickname and join straight away. False: new names wait for the host. */
   openJoin: boolean;
+  /** A rehearsal with test guests: only they're drawn, and ending it clears only what it made. */
+  rehearsal?: { startedAt: number } | null;
   /** Photos from past Friendsmases for the welcome screen. */
   memories: Memory[];
   videos: VideoInfo[];

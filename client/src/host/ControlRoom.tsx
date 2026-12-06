@@ -92,6 +92,7 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
       <ConnectionBanner status={status} />
       <TopBar view={view} run={run} status={status} mode={mode} setMode={setMode} />
       <OtherHost view={view} hostName={hostName} setHostName={setHostName} />
+      {view.rehearsal && <RehearsalBanner view={view} run={run} />}
       <VideoBar view={view} run={run} serverNow={serverNow} />
       {mode === "run" ? (
         <>
@@ -113,6 +114,7 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
       ) : (
         <>
           <ReadinessChecklist view={view} />
+          {!view.rehearsal && <RehearsalPanel view={view} run={run} onStarted={() => setMode("run")} />}
           <ScoringPanel view={view} run={run} notify={notify} serverNow={serverNow} />
           <QuestionnairePanel view={view} run={run} />
           <MissionsPanel view={view} run={run} />
@@ -251,8 +253,9 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
   let onClick: (() => void) | null = null;
   let secondary: ReactNode = null;
 
-  const eligible = roster.filter((p) => p.status === "joined");
-  const notJoined = roster.filter((p) => p.status === "expected");
+  // In a rehearsal only the test guests are drawn.
+  const eligible = roster.filter((p) => p.status === "joined" && !p.house && (!view.rehearsal || p.isTest));
+  const notJoined = view.rehearsal ? [] : roster.filter((p) => p.status === "expected");
 
   if (draw.phase === "draft") {
     const shape = drawShape(eligible.length, draw.oddFallback);
@@ -485,17 +488,11 @@ function GuestsPanel({ view, run }: { view: HostView; run: Run }) {
         </button>
       </form>
 
-      {drafting && (
+      {drafting && tests && !view.rehearsal && (
         <div className="test-guests">
-          <span className="host__muted">Rehearsing?</span>
-          <button className="btn btn--small btn--ghost" onClick={() => run("guest.addTest", { count: 6 }, "Added 6 test guests")}>
-            Add 6 test guests
+          <button className="btn btn--small btn--ghost" onClick={() => run("guest.removeTests", {}, "Removed test guests")}>
+            Remove test guests
           </button>
-          {tests && (
-            <button className="btn btn--small btn--ghost" onClick={() => run("guest.removeTests", {}, "Removed test guests")}>
-              Remove test guests
-            </button>
-          )}
         </div>
       )}
     </section>
@@ -613,8 +610,8 @@ function RosterRow({ player: p, team, run }: { player: HostPlayer; team?: Public
 
 function DrawSetup({ view, run }: { view: HostView; run: Run }) {
   // The hosts (the House) aren't drawn.
-  const eligible = view.roster.filter((p) => p.status === "joined" && !p.house);
-  const notJoined = view.roster.filter((p) => p.status === "expected");
+  const eligible = view.roster.filter((p) => p.status === "joined" && !p.house && (!view.rehearsal || p.isTest));
+  const notJoined = view.rehearsal ? [] : view.roster.filter((p) => p.status === "expected");
   const n = eligible.length;
   const odd = n % 2 === 1;
   const shape = drawShape(n, view.draw.oddFallback);
@@ -757,7 +754,7 @@ function Choice({ name, checked, onChange, title, body }: { name: string; checke
 function TeamsPanel({ view, run }: { view: HostView; run: Run }) {
   const complete = view.draw.phase === "complete";
   const players = useMemo(() => new Map(view.roster.map((p) => [p.id, p])), [view.roster]);
-  const unassigned = view.roster.filter((p) => p.status === "joined" && !p.teamId);
+  const unassigned = view.roster.filter((p) => p.status === "joined" && !p.teamId && !p.house && (!view.rehearsal || p.isTest));
   const [resetOpen, setResetOpen] = useState(false);
   // After the draw the teams rarely change, so they're shown compactly until you ask to edit them.
   const [editing, setEditing] = useState(false);
@@ -1032,6 +1029,64 @@ function ActivityLog({ view }: { view: HostView }) {
 }
 
 // ---------------------------------------------------------------------------
+// Rehearsals: test guests play a full run-through on the TV, without touching
+// real guests. Ending one clears only what it made.
+
+function RehearsalPanel({ view, run, onStarted }: { view: HostView; run: Run; onStarted: () => void }) {
+  const [count, setCount] = useState("6");
+  const canStart = view.draw.phase === "draft" && !view.ledger.some((e) => !e.voided);
+  return (
+    <section className="panel rehearsal" aria-labelledby="rehearsal-h">
+      <header className="panel__head">
+        <h2 id="rehearsal-h" className="panel__title">
+          Rehearse
+        </h2>
+      </header>
+      <p>
+        Try the whole night on the TV with test guests: the draw, quiz rounds, Beat the House and the leaderboard. Real guests aren't drawn, and
+        keep their survey answers, photos and secret missions. When you're done, end the rehearsal and everything it made is cleared.
+      </p>
+      {canStart ? (
+        <form
+          className="inline-form__row"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if ((await run("rehearsal.start", { count: Number(count) }, "Rehearsal started")) !== undefined) onStarted();
+          }}
+        >
+          <label className="field field--inline">
+            <span className="field__label">Test guests</span>
+            <input className="input input--small input--num" type="number" min={2} max={12} value={count} onChange={(e) => setCount(e.target.value)} />
+          </label>
+          <button className="btn btn--primary">Start a rehearsal</button>
+        </form>
+      ) : (
+        <p className="host__muted">A rehearsal can only start before the real draw, with no points awarded.</p>
+      )}
+    </section>
+  );
+}
+
+function RehearsalBanner({ view, run }: { view: HostView; run: Run }) {
+  const tests = view.roster.filter((p) => p.isTest).length;
+  return (
+    <div className="rehearsal-banner" role="status">
+      <span>
+        <strong>🎭 Rehearsal.</strong> {tests} test {tests === 1 ? "guest is" : "guests are"} playing. Real guests aren't drawn or scored.
+      </span>
+      <button
+        className="btn btn--small btn--secondary"
+        onClick={() => {
+          if (confirm("End the rehearsal? The test guests, the draw, teams, every point and the leaderboard are cleared. Real guests and your questions stay.")) {
+            run("rehearsal.end", { confirm: true }, "Rehearsal ended");
+          }
+        }}
+      >
+        End the rehearsal
+      </button>
+    </div>
+  );
+}
 
 /**
  * Two control rooms at once (Jack and Finn): who this one is, how many are

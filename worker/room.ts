@@ -503,9 +503,15 @@ export class EventRoom extends DurableObject<Env> {
       server.close(4001, "unauthorized");
     } else {
       server.serializeAttachment(attachment);
+      server.send(json({ type: "state", view: this.viewFor(attachment) }));
       // A second control room joining: tell the others, so they show "2 control rooms open".
-      if (attachment.role === "host") this.broadcast();
-      else server.send(json({ type: "state", view: this.viewFor(attachment) }));
+      if (attachment.role === "host") {
+        try {
+          this.broadcast();
+        } catch {
+          // the count catches up on the next change
+        }
+      }
     }
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -585,7 +591,12 @@ export class EventRoom extends DurableObject<Env> {
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
-    const wasHost = this.checkedAttachment(ws)?.role === "host";
+    let wasHost = false;
+    try {
+      wasHost = (ws.deserializeAttachment() as Attachment | null)?.role === "host";
+    } catch {
+      // nothing to read
+    }
     try {
       ws.close(code === 1005 ? 1000 : code, "closing");
     } catch {
@@ -654,9 +665,9 @@ export class EventRoom extends DurableObject<Env> {
     let stageWithSpin: string | null = null;
     let host: string | null = null;
     for (const ws of this.ctx.getWebSockets()) {
-      const att = this.checkedAttachment(ws);
-      if (!att) continue;
       try {
+        const att = this.checkedAttachment(ws);
+        if (!att) continue;
         if (att.role === "stage") {
           ws.send(att.token ? (stageWithSpin ??= json({ type: "state", view: stageView(this.state, now, true) })) : stage);
         }
@@ -687,12 +698,18 @@ export class EventRoom extends DurableObject<Env> {
    * or phone, however many times its connection has dropped and come back.
    */
   private hostsOnline(): number {
+    // Only looks: never closes or changes a connection, and a broken one is skipped.
     const tokens = new Set<string>();
     for (const ws of this.ctx.getWebSockets()) {
-      const att = ws.readyState === WebSocket.OPEN ? this.checkedAttachment(ws) : null;
-      if (att?.role === "host") tokens.add(att.token ?? "");
+      try {
+        if (ws.readyState !== WebSocket.OPEN) continue;
+        const att = ws.deserializeAttachment() as Attachment | null;
+        if (att?.role === "host" && att.token && this.state.hostTokens.some((t) => t.token === att.token)) tokens.add(att.token);
+      } catch {
+        // closing; skip it
+      }
     }
-    return tokens.size;
+    return Math.max(1, tokens.size);
   }
 }
 

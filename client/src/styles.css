@@ -6077,3 +6077,19 @@ img.member__emoji {
 .other-host__last strong {
   color: var(--brass);
 }
+
+/* Rehearsals */
+.rehearsal-banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 1rem;
+  border-radius: 10px;
+  border: 1px dashed var(--brass);
+  background: #2b2412;
+}

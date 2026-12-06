@@ -109,6 +109,7 @@ function base(s: ServerState, viewer: Viewer, now: number): PublicView {
     quiz: quizView(s, true),
     poll: pollView(s),
     openJoin: s.openJoin,
+    rehearsal: !!s.rehearsal,
     agenda: s.agenda.map((a) => ({ ...a })),
     video: s.video ? { ...s.video } : null,
     houseReveal: houseRevealView(s),

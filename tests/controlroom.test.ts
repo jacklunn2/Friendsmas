@@ -63,3 +63,49 @@ describe("two control rooms", () => {
     expect(() => runAction(s, HOST, "standings.reveal", { seq: 0 }, T0)).toThrow(/just revealed/);
   });
 });
+
+describe("rehearsals", () => {
+  it("draw only test guests, and ending one clears only what it made", () => {
+    const s = freshState(T0);
+    migrate(s);
+    runAction(s, HOST, "guest.add", { names: "Ava\nBen" }, T0);
+    for (const p of s.players) runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
+    const [ava, ben] = s.players;
+    ava.snaps = { baby: "snap-baby-ava", oldest: "snap-old-ava" };
+    runAction(s, { role: "player", playerId: ava.id }, "player.answers", { dish: "Trifle", category: "dessert", dietary: "", facts: ["x"], screenMinutes: 60 }, T0);
+    for (const text of ["Mission one", "Mission two"]) runAction(s, HOST, "missions.add", { text }, T0);
+    runAction(s, HOST, "missions.handOut", {}, T0);
+    const avaMission = s.missions.assigned[ava.id]?.missionId;
+    expect(avaMission).toBeTruthy();
+
+    runAction(s, HOST, "rehearsal.start", { count: 4 }, T0);
+    expect(() => runAction(s, HOST, "rehearsal.start", {}, T0)).toThrow(/already/);
+    expect(s.players.filter((p) => p.isTest)).toHaveLength(4);
+    expect(hostView(s, [], T0).rehearsal).toBe(true);
+
+    runAction(s, HOST, "draw.lock", {}, T0);
+    let now = T0 + 1000;
+    while (s.draw.phase !== "complete") {
+      runAction(s, HOST, "draw.spin", { expectedStep: s.draw.step }, now);
+      now += SPIN_MS + FINAL_REVEAL_MS;
+    }
+    expect(ava.teamId).toBeNull();
+    expect(ben.teamId).toBeNull();
+    expect(s.players.filter((p) => p.isTest).every((p) => p.teamId)).toBe(true);
+    expect(() => runAction(s, HOST, "team.add", { playerId: ben.id, teamId: "random" }, now)).toThrow(/real guest/);
+    runAction(s, HOST, "score.adjust", { teamId: s.teams[0].id, points: 3, reason: "Rehearsal bonus" }, now);
+
+    expect(() => runAction(s, HOST, "rehearsal.end", {}, now)).toThrow(/Confirm/);
+    runAction(s, HOST, "rehearsal.end", { confirm: true }, now);
+    expect(s.players.map((p) => p.name)).toEqual(["Ava", "Ben"]);
+    expect(s.ledger).toHaveLength(0);
+    expect(s.teams).toHaveLength(0);
+    expect(s.draw.phase).toBe("draft");
+    expect(s.rehearsal).toBeNull();
+    // Real guests keep their answers, photos and missions.
+    expect(ava.answers?.dish).toBe("Trifle");
+    expect(ava.snaps?.baby).toBe("snap-baby-ava");
+    expect(s.missions.assigned[ava.id]?.missionId).toBe(avaMission);
+    expect(s.missions.assigned[ava.id]?.status).toBe("active");
+  });
+});

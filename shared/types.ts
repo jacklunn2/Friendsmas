@@ -323,6 +323,8 @@ export interface PublicView {
   poll: PollView | null;
   /** True: guests can type their own nickname and join straight away, without the host's approval. */
   openJoin: boolean;
+  /** A rehearsal with test guests is running. */
+  rehearsal: boolean;
   /** The day's running order, written by the host, for the welcome screen. */
   agenda: AgendaItem[];
   prize: PrizeView;

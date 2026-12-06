@@ -64,8 +64,8 @@ function nameTaken(s: ServerState, name: string, exceptId?: string): boolean {
 }
 
 export function eligibleForDraw(s: ServerState): ServerPlayer[] {
-  // The hosts are the House: they never go into a team.
-  return s.players.filter((p) => p.status === "joined" && !p.house);
+  // The hosts are the House: they never go into a team. In a rehearsal, only test guests are drawn.
+  return s.players.filter((p) => p.status === "joined" && !p.house && (!s.rehearsal || p.isTest));
 }
 
 /** Who has been revealed so far, from the stage's point of view. */
@@ -262,6 +262,7 @@ function startFresh(s: ServerState, p: Payload): ActionResult {
   s.draw = freshDraw(s.draw.revealMode, null);
   s.naming = { phase: "idle", deadline: null };
   s.intermission = false;
+  s.rehearsal = null;
   clearScores(s);
   clearMissionAssignments(s);
   const detail = clearGuests ? "Started fresh and cleared the guest list" : "Started fresh (guest list kept)";
@@ -325,6 +326,56 @@ const host: Record<string, Handler> = {
     }
     if (!added.length) throw new UserError("Those names are already on the list.");
     return { data: { added: added.length }, audit: ["guest.add", added.join(", ")] };
+  },
+
+  /**
+   * Starts a rehearsal: adds test guests, and only they go into the draw. Real
+   * guests, their survey answers and their secret missions aren't touched.
+   */
+  "rehearsal.start": (s, _a, p, now) => {
+    if (s.rehearsal) throw new UserError("A rehearsal is already running.");
+    requireDraft(s, "Starting a rehearsal");
+    if (s.ledger.some((e) => !e.voided)) throw new UserError("Points have been awarded, so this isn't the time for a rehearsal.");
+    const count = Math.min(12, Math.max(2, Number(p.count) || 6));
+    const existing = s.players.filter((x) => x.isTest).length;
+    for (let i = 1; i <= count; i++) {
+      s.players.push({
+        id: newId(s, "p"), name: `Test guest ${existing + i}`, emoji: pick(AVATARS), status: "joined",
+        teamId: null, isTest: true, token: null, joinedAt: now, rejoinCode: null, rejoinExpires: null, createdAt: now,
+      });
+    }
+    s.rehearsal = { startedAt: now };
+    return { audit: ["rehearsal.start", `Rehearsal started with ${count} test guests`] };
+  },
+
+  /**
+   * Ends a rehearsal: the test guests, the draw, teams, every point, quiz
+   * answers and the leaderboard go. Real guests keep their answers, photos and
+   * secret missions; your questions and games stay as they are.
+   */
+  "rehearsal.end": (s, _a, p) => {
+    if (!s.rehearsal) throw new UserError("There's no rehearsal running.");
+    if (p.confirm !== true) throw new UserError("Confirm to end the rehearsal.");
+    const removed = s.players.filter((pl) => pl.isTest);
+    s.players = s.players.filter((pl) => !pl.isTest);
+    for (const pl of s.players) {
+      pl.teamId = null;
+      if (pl.status === "left") pl.status = pl.token ? "joined" : "expected";
+    }
+    for (const pl of removed) delete s.missions.assigned[pl.id];
+    s.teams = [];
+    s.draw = freshDraw(s.draw.revealMode, null);
+    s.naming = { phase: "idle", deadline: null };
+    s.intermission = false;
+    clearScores(s);
+    // Real guests' missions stay theirs; any completed in the rehearsal go back to in progress.
+    for (const a of Object.values(s.missions.assigned)) {
+      a.status = "active";
+      a.entryId = null;
+      a.noticedAt = null;
+    }
+    s.rehearsal = null;
+    return { audit: ["rehearsal.end", `Rehearsal ended: ${removed.length} test guests and all points cleared`], alarmAt: null, deletePhotos: removed.map((pl) => pl.id) };
   },
 
   "guest.addTest": (s, _a, p, now) => {
@@ -468,6 +519,7 @@ const host: Record<string, Handler> = {
     if (pl.teamId) throw new UserError(`${pl.name} is already on a team.`);
     if (pl.status !== "joined") throw new UserError(`${pl.name} hasn't joined yet.`);
     if (pl.house) throw new UserError(`${pl.name} is one of the hosts (the House). Make them a player first.`);
+    if (s.rehearsal && !pl.isTest) throw new UserError(`${pl.name} is a real guest. Only test guests play in a rehearsal.`);
     let team: ServerTeam;
     if (p.teamId === "random") {
       // The smallest team that keeps them apart from anyone on their keep-apart list.
