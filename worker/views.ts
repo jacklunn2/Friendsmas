@@ -20,7 +20,7 @@ import { foodWarnings, menuView, questionnaireView } from "./guests";
 import { hostMissionsView, missionsRevealView, myMissionView } from "./missions";
 import { hostPollVotes, isMyFact, myPollVote, pollQuestionView, pollView } from "./polls";
 import { hostHouseView, houseRevealView } from "./house";
-import { hostQuizAnswers, isMyFactInQuiz, myQuizAnswer, questionView, quizView } from "./quiz";
+import { hostQuizAnswers, isMyFactInQuiz, liveMatch, myQuizAnswer, questionView, quizView } from "./quiz";
 import { houseTotal, liveEntries, rank, standingsStale, standingsView, totalsFrom } from "./scoring";
 import type { Activity, ServerPlayer, ServerState } from "./state";
 
@@ -259,6 +259,7 @@ export function hostView(s: ServerState, audit: AuditEntry[], now: number, hosts
     standingsStale: standingsStale(s),
     questions: Object.fromEntries(s.activities.filter((a) => a.format === "quiz").map((a) => [a.id, (a.questions ?? []).map(questionView)])),
     quizAnswers: hostQuizAnswers(s),
+    quizMatchKey: liveMatch(s)?.run.items.map((i) => i.playerId) ?? null,
     revealedQuestions: Object.fromEntries(
       s.activities
         .filter((a) => a.format === "quiz")

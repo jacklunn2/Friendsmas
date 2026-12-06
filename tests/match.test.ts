@@ -1,0 +1,125 @@
+// "Who's who?": one team at a time matches other teams' survey answers to names.
+
+import { describe, expect, it } from "vitest";
+import { FINAL_REVEAL_MS, SPIN_MS } from "../shared/types";
+import { runAction, type Actor } from "../worker/logic";
+import { freshState, migrate, type ServerState } from "../worker/state";
+import { hostView, playerView, stageView } from "../worker/views";
+
+const HOST: Actor = { role: "host", playerId: null };
+const T0 = 1_700_000_000_000;
+const player = (id: string): Actor => ({ role: "player", playerId: id });
+const NAMES = ["Ava", "Ben", "Cleo", "Dev", "Eli", "Fran", "Gus", "Hana"];
+
+/** Eight guests with baby photos, facts and screen times, drawn into four teams. */
+function ready(): ServerState {
+  const s = freshState(T0);
+  runAction(s, HOST, "guest.add", { names: NAMES.join("\n") }, T0);
+  for (const p of s.players) {
+    runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
+    p.snaps = { baby: `snap-baby-${p.name}`, oldest: `snap-old-${p.name}` };
+    p.answers = {
+      dish: "x", category: "main", dietary: "", completedAt: T0, updatedAt: T0, screenMinutes: 60 + p.name.length,
+      facts: [{ id: `f-${p.name}-1`, text: `${p.name} fact one` }, { id: `f-${p.name}-2`, text: `${p.name} fact two` }],
+    };
+  }
+  migrate(s);
+  runAction(s, HOST, "draw.lock", {}, T0);
+  let now = T0 + 1000;
+  while (s.draw.phase !== "complete") {
+    runAction(s, HOST, "draw.spin", { expectedStep: s.draw.step }, now);
+    now += SPIN_MS + FINAL_REVEAL_MS;
+  }
+  return s;
+}
+const r1 = (s: ServerState) => s.runSheet![0];
+function addQ(s: ServerState, question: Record<string, unknown>): string {
+  return (runAction(s, HOST, "quiz.question.save", { activityId: r1(s), question }, T0).data as { questionId: string }).questionId;
+}
+const pts = (s: ServerState, qid: string, teamId: string) =>
+  s.ledger.filter((e) => !e.voided && e.questionId === qid && e.teamId === teamId).reduce((n, e) => n + e.points, 0);
+
+describe("Who's who?", () => {
+  it("goes to one team, only shows other teams' guests, and scores each right match", () => {
+    const s = ready();
+    const qid = addQ(s, { type: "match", matchSource: "baby", matchCount: 4, points: 2, bonus: 3 });
+    expect(s.activities.find((a) => a.id === r1(s))!.questions![0].prompt).toBe("Whose baby photo is whose?");
+    runAction(s, HOST, "quiz.start", { activityId: r1(s) }, T0);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0);
+    const team = s.teams[0];
+    const live = stageView(s, T0).quiz!.question!.match!;
+    expect(live.teamId).toBe(team.id);
+    expect(live.items).toHaveLength(4);
+    // Nothing from the answering team, in the pictures or the names.
+    const key = hostView(s, [], T0).quizMatchKey!;
+    expect(key.some((id) => team.memberIds.includes(id))).toBe(false);
+    expect(live.names.some((n) => team.memberIds.includes(n.key))).toBe(false);
+    expect(live.names).toHaveLength(6);
+    // Guests and the TV never see who's who before the reveal.
+    expect(stageView(s, T0).quiz!.reveal).toBeNull();
+    expect(live.items.every((i) => i.imageId?.startsWith("snap-baby-"))).toBe(true);
+    expect(playerView(s, team.memberIds[0], T0).quiz!.question!.match).toEqual(live);
+
+    // Other teams can't answer.
+    const outsider = s.teams[1].memberIds[0];
+    expect(() => runAction(s, player(outsider), "quiz.answer", { questionId: qid, value: key }, T0)).toThrow(/This one's for/);
+    // Names can't repeat or come from the team.
+    expect(() => runAction(s, player(team.memberIds[0]), "quiz.answer", { questionId: qid, value: [key[0], key[0], "", ""] }, T0)).toThrow(/only be used once/);
+    expect(() => runAction(s, player(team.memberIds[0]), "quiz.answer", { questionId: qid, value: [team.memberIds[1], "", "", ""] }, T0)).toThrow(/from the list/);
+
+    // Three of four right: 6 points, no bonus.
+    runAction(s, player(team.memberIds[1]), "quiz.answer", { questionId: qid, value: [key[0], key[1], key[2], ""] }, T0 + 5);
+    runAction(s, HOST, "quiz.reveal", {}, T0 + 10);
+    expect(pts(s, qid, team.id)).toBe(6);
+    const reveal = stageView(s, T0).quiz!.reveal!;
+    expect(reveal.match).toEqual(key);
+    expect(reveal.results).toEqual([expect.objectContaining({ answererId: team.id, value: "3 of 4 right", points: 6 })]);
+  });
+
+  it("gives every team a turn, and shows fresh guests and facts each time", () => {
+    const s = ready();
+    for (let i = 0; i < 4; i++) addQ(s, { type: "match", matchSource: "fact", matchCount: 2 });
+    runAction(s, HOST, "quiz.start", { activityId: r1(s) }, T0);
+    const teams: string[] = [];
+    const shown: string[] = [];
+    const facts: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      runAction(s, HOST, "quiz.open", { index: i }, T0);
+      const live = stageView(s, T0).quiz!.question!.match!;
+      teams.push(live.teamId);
+      shown.push(...hostView(s, [], T0).quizMatchKey!);
+      facts.push(...live.items.map((x) => x.text!));
+      runAction(s, HOST, "quiz.reveal", {}, T0);
+    }
+    expect(new Set(teams).size).toBe(4);
+    // Fresh guests first: at most one repeat across four questions of two.
+    expect(new Set(shown).size).toBeGreaterThanOrEqual(7);
+    expect(new Set(facts).size).toBe(8);
+  });
+
+  it("lets the host give it to another team before anyone answers, and copes with too few answers", () => {
+    const s = ready();
+    addQ(s, { type: "match", matchSource: "screen", matchCount: 6 });
+    runAction(s, HOST, "quiz.start", { activityId: r1(s) }, T0);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0);
+    const other = s.teams[2];
+    runAction(s, HOST, "quiz.matchTeam", { teamId: other.id, at: 0 }, T0);
+    const live = stageView(s, T0).quiz!.question!.match!;
+    expect(live.teamId).toBe(other.id);
+    expect(live.items.every((i) => /a day$/.test(i.text!))).toBe(true);
+    runAction(s, player(other.memberIds[0]), "quiz.answer", { questionId: stageView(s, T0).quiz!.question!.id, value: [live.names[0].key, "", "", "", "", ""] }, T0);
+    expect(() => runAction(s, HOST, "quiz.matchTeam", { teamId: s.teams[0].id, at: 0 }, T0)).toThrow(/already answered/);
+
+    // Only two guests outside the team have a baby photo: it shows two.
+    const s2 = ready();
+    for (const p of s2.players) if (p.teamId !== s2.teams[0].id && p.teamId !== s2.teams[1].id) delete p.snaps;
+    addQ(s2, { type: "match", matchSource: "baby", matchCount: 4 });
+    runAction(s2, HOST, "quiz.start", { activityId: r1(s2) }, T0);
+    runAction(s2, HOST, "quiz.open", { index: 0 }, T0);
+    expect(stageView(s2, T0).quiz!.question!.match!.items).toHaveLength(2);
+    runAction(s2, HOST, "quiz.reveal", {}, T0);
+    for (const p of s2.players) if (p.teamId === s2.teams[1].id) delete p.snaps;
+    // Nobody left outside the team with one: the host is told, and nothing opens.
+    expect(() => runAction(s2, HOST, "quiz.open", { index: 0 }, T0)).toThrow(/Nobody outside .* has a baby photo yet/);
+  });
+});

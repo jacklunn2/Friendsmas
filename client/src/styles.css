@@ -6429,3 +6429,212 @@ img.member__emoji {
   display: grid;
   gap: 0.3rem;
 }
+
+/* "Who's who?" in the control room: who's behind each item */
+.match-key {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.6rem 0;
+}
+.match-key__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.6rem;
+}
+.match-key__list li {
+  display: grid;
+  gap: 0.3rem;
+  align-content: start;
+}
+.match-key__list img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.match-key__text {
+  font-size: 0.9rem;
+}
+
+/* "Who's who?" on the TV */
+.match-board__for {
+  color: var(--team, var(--brass));
+  font-size: 2.2vw;
+}
+.match-board {
+  display: grid;
+  gap: 1.6vw;
+}
+.match-board__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1.4vw;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+}
+.match-board--photos.match-board--1 { --cols: 1; }
+.match-board--photos.match-board--2 { --cols: 2; }
+.match-board--photos.match-board--4 { --cols: 4; }
+.match-board--photos.match-board--5,
+.match-board--photos.match-board--6 { --cols: 3; }
+.match-board--text { --cols: 2; }
+.match-board--text.match-board--1 { --cols: 1; }
+.match-board--text.match-board--3 { --cols: 3; }
+.match-item {
+  position: relative;
+  display: grid;
+  gap: 0.8vw;
+  align-content: start;
+  background: var(--pine-2);
+  border: 0.2vw solid var(--spruce-line);
+  border-radius: 1.2vw;
+  padding: 0.8vw;
+  animation: match-in 500ms both;
+  transition: border-color 400ms, background 400ms;
+}
+@keyframes match-in {
+  from { opacity: 0; transform: translateY(1vw) scale(0.97); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .match-item { animation: none; }
+}
+.match-item__letter {
+  position: absolute;
+  top: 0.4vw;
+  left: 0.4vw;
+  z-index: 1;
+  width: 3vw;
+  height: 3vw;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--brass);
+  color: var(--ink-on-brass);
+  font-weight: 800;
+  font-size: 1.7vw;
+}
+.match-item__photo {
+  width: 100%;
+  height: 30vh;
+  object-fit: cover;
+  border-radius: 0.8vw;
+  background: var(--spruce);
+}
+.match-board--5 .match-item__photo,
+.match-board--6 .match-item__photo {
+  height: 22vh;
+}
+.match-item__text {
+  margin: 0;
+  padding: 0.6vw 0.6vw 0.6vw 4vw;
+  min-height: 3vw;
+  font-family: var(--display);
+  font-style: italic;
+  font-size: 2vw;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.match-item__who {
+  display: flex;
+  align-items: center;
+  gap: 0.7vw;
+  font-size: 1.9vw;
+  animation: match-in 500ms both;
+}
+.match-item__avatar {
+  width: 3vw;
+  height: 3vw;
+  font-size: 1.6vw;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--spruce);
+  display: grid;
+  place-items: center;
+}
+.match-item__mark {
+  margin-left: auto;
+  font-size: 1.4vw;
+  color: var(--mist);
+}
+.match-item.is-right {
+  border-color: #5fd6a0;
+  background: rgba(95, 214, 160, 0.14);
+}
+.match-item.is-right .match-item__mark {
+  color: #5fd6a0;
+  font-size: 2vw;
+}
+.match-item.is-wrong {
+  border-color: rgba(230, 110, 110, 0.6);
+}
+.match-board__names {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6vw 1.4vw;
+  font-size: 1.8vw;
+  font-weight: 600;
+  color: var(--mist);
+}
+
+/* "Who's who?" on a phone */
+.match-phone {
+  display: grid;
+  gap: 0.8rem;
+}
+.match-phone__items,
+.match-phone__answers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.7rem;
+}
+.match-phone__item {
+  position: relative;
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+  padding: 0.5rem;
+  border: 1px solid var(--spruce-line);
+  border-radius: 12px;
+  background: var(--spruce);
+}
+.match-phone__items--photos {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.match-phone__item .quiz-phone__letter {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.35rem;
+  width: 1.7rem;
+  height: 1.7rem;
+}
+.match-phone__item img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.match-phone__item select {
+  min-width: 0;
+  padding-inline: 0.5rem;
+}
+.match-phone__text {
+  margin: 0;
+  padding: 0.2rem 0 0 2.2rem;
+  font-style: italic;
+}
+.match-phone__answers li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.match-phone__watch {
+  display: grid;
+  gap: 0.3rem;
+}

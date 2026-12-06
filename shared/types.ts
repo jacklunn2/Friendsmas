@@ -35,7 +35,30 @@ export const RULES_MAX = 12;
 export const VAPID_PUBLIC_KEY = "BFzgd8nQJhqMQ2yC_yYsZI_SymcfePk4XFxKsEtaEAEiPEZ3IzoKcm-chMyfZb_T2Bp4yFINg1cKdN2MVP6Emw0";
 export const RULE_MAX = 200;
 export type ActivityFormat = "live" | "quiz" | "poll";
-export type QuestionType = "choice" | "truefalse" | "number" | "text" | "poll" | "whowrote" | "facemash";
+export type QuestionType = "choice" | "truefalse" | "number" | "text" | "poll" | "whowrote" | "facemash" | "match";
+/** "Who's who?": what the survey items are. */
+export type MatchSource = "baby" | "oldest" | "fact" | "screen";
+export const MATCH_SOURCES: MatchSource[] = ["baby", "oldest", "fact", "screen"];
+export const MATCH_SOURCE_LABEL: Record<MatchSource, string> = {
+  baby: "Baby photos",
+  oldest: "Oldest camera-roll photos",
+  fact: "Secret facts",
+  screen: "Screen times",
+};
+export const MATCH_SOURCE_PROMPT: Record<MatchSource, string> = {
+  baby: "Whose baby photo is whose?",
+  oldest: "Whose camera roll is this from?",
+  fact: "Who wrote which secret fact?",
+  screen: "Whose daily screen time is whose?",
+};
+/** "Who's who?": the most items one question can show. */
+export const MAX_MATCH_ITEMS = 6;
+
+/** One thing to match on a "Who's who?" question: a photo or a line of text. */
+export interface MatchItemView {
+  imageId: string | null;
+  text: string | null;
+}
 /** Face mash: the most guests a mash can blend. */
 export const MAX_MASH_GUESTS = 4;
 
@@ -176,6 +199,9 @@ export interface QuestionView {
   bonus: number | null;
   /** Polls and "Closest to" in a team round: everyone answers on their own phone. */
   solo: boolean;
+  /** "Who's who?": what's shown, and how many. */
+  matchSource: MatchSource;
+  matchCount: number;
   /** Face mash, older questions: one photo shown at the reveal. New questions use `originals`. */
   answerImageId: string | null;
   /** Face mash: each person's original photo, shown above their name at the reveal. */
@@ -204,6 +230,8 @@ export interface LiveQuestion {
   points: number;
   /** Everyone answers on their own for this question, even in a team round. */
   solo: boolean;
+  /** "Who's who?": the one team answering, the items (other teams' guests, in a random order) and the names to pick from. */
+  match: { teamId: string; source: MatchSource; items: MatchItemView[]; names: PollOptionView[] } | null;
 }
 
 export interface QuizResult {
@@ -242,6 +270,9 @@ export interface QuizView {
     pickNames: string[];
     originals: MashOriginal[];
     answerImageId: string | null;
+    /** "Who's who?": the guest behind each item, in order, and the team's pick for each ("" for none). */
+    match: string[] | null;
+    matchPicks: string[] | null;
   } | null;
 }
 
@@ -788,6 +819,8 @@ export interface HostView extends PublicView {
   questions: Record<string, QuestionView[]>;
   /** Answers to the current quiz question, for the presenter view. */
   quizAnswers: HostQuizAnswer[];
+  /** "Who's who?" on the TV: the guest behind each item, for the host only. */
+  quizMatchKey: string[] | null;
   /** Ids of questions already revealed, by activity. */
   revealedQuestions: Record<string, string[]>;
   /** Every guest's questionnaire answers, by guest id. Missing = not done yet. */
@@ -917,6 +950,7 @@ export function answerText(q: Pick<QuestionView, "type" | "options" | "correctIn
   if (q.type === "poll") return "The most popular answer scores";
   if (q.type === "whowrote") return "Whoever wrote it";
   if (q.type === "facemash") return q.accepted[0] ? `The guests in it + ${q.accepted[0]}` : "The guests in it";
+  if (q.type === "match") return "Picked from the other teams when it opens";
   return q.accepted[0] ?? "";
 }
 
@@ -932,4 +966,5 @@ export const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
   poll: "Poll",
   whowrote: "Who wrote this?",
   facemash: "Face mash",
+  match: "Who's who? (one team)",
 };

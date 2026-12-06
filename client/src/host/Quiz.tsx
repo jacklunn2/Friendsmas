@@ -6,6 +6,11 @@ import {
   ANSWER_MAX,
   MAX_MASH_GUESTS,
   SOLO_TYPES,
+  MATCH_SOURCES,
+  MATCH_SOURCE_LABEL,
+  MATCH_SOURCE_PROMPT,
+  MAX_MATCH_ITEMS,
+  type MatchSource,
   SNAP_KINDS,
   SNAP_LABEL,
   type MashOriginal,
@@ -112,7 +117,14 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
   }
 
   const kind = view.quiz?.question?.id === q?.id ? (view.quiz?.kind ?? a.kind) : a.kind;
-  const total = view.draw.phase === "complete" ? (kind === "team" ? view.teams.length : view.teams.reduce((n, t) => n + t.memberIds.length, 0)) : 0;
+  const total =
+    view.draw.phase === "complete"
+      ? view.quiz?.question?.match
+        ? 1
+        : kind === "team"
+          ? view.teams.length
+          : view.teams.reduce((n, t) => n + t.memberIds.length, 0)
+      : 0;
   const left = live.endsAt ? live.endsAt - serverNow() : null;
 
   return (
@@ -170,6 +182,7 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
               </>
             )}
           </div>
+          {q.type === "match" && <MatchPanel view={view} run={run} />}
           <Answers view={view} activity={a} q={q} players={players} total={total} run={run} phase={live.phase} />
         </div>
       )}
@@ -225,7 +238,94 @@ function NextUp({ q, number }: { q: QuestionView; number: number }) {
   );
 }
 
+/** "Who's who?" while it's on: the team answering (changeable until they answer) and who's behind each item. */
+function MatchPanel({ view, run }: { view: HostView; run: Run }) {
+  const code = useContext(EventCodeContext);
+  const qz = view.quiz;
+  const m = qz?.question?.match;
+  const key = view.quizMatchKey;
+  if (!qz || !m || !key) return null;
+  const name = (id: string) => view.roster.find((p) => p.id === id)?.name ?? "?";
+  const canChange = qz.phase === "open" && !view.quizAnswers.length;
+  return (
+    <div className="match-key">
+      <label className="field field--inline">
+        <span className="field__label">For</span>
+        <select
+          className="input"
+          value={m.teamId}
+          disabled={!canChange}
+          onChange={(e) => run("quiz.matchTeam", { teamId: e.target.value, at: qz.index })}
+        >
+          {view.teams.map((t) => (
+            <option key={t.id} value={t.id}>
+              {teamDisplayName(t)}
+            </option>
+          ))}
+        </select>
+        {canChange && <span className="host__muted">Changing it picks fresh guests.</span>}
+      </label>
+      <ol className="match-key__list">
+        {m.items.map((it, i) => (
+          <li key={i}>
+            <span className="qbody__letter">{OPTION_LETTERS[i]}</span>
+            {it.imageId ? <img src={imageUrl(it.imageId, code)} alt="" /> : <span className="match-key__text">{it.text}</span>}
+            <strong>{name(key[i])}</strong>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 /** A guest's secret fact and who wrote it, for "Who wrote this?" questions. */
+/** How many guests have each kind of survey answer a "Who's who?" can show. */
+export function matchAvailable(view: HostView, source: MatchSource): number {
+  return view.roster.filter((p) => {
+    if (p.isTest || p.status === "pending") return false;
+    if (source === "baby" || source === "oldest") return !!p.snaps[source];
+    const qn = view.questionnaires[p.id];
+    return source === "fact" ? !!qn?.facts.length : qn?.screenMinutes != null;
+  }).length;
+}
+
+function MatchFields(props: {
+  view: HostView;
+  source: MatchSource;
+  setSource: (s: MatchSource) => void;
+  count: string;
+  setCount: (c: string) => void;
+  bonus: string;
+  setBonus: (b: string) => void;
+}) {
+  const { view, source } = props;
+  return (
+    <fieldset className="choice">
+      <legend className="choice__legend">Match up</legend>
+      <div className="segmented" role="radiogroup" aria-label="What to match">
+        {MATCH_SOURCES.map((k) => (
+          <button type="button" key={k} role="radio" aria-checked={source === k} className={source === k ? "is-selected" : ""} onClick={() => props.setSource(k)}>
+            {MATCH_SOURCE_LABEL[k]} ({matchAvailable(view, k)})
+          </button>
+        ))}
+      </div>
+      <label className="field field--inline">
+        <span className="field__label">How many to show</span>
+        <input className="input input--small input--num" type="number" min={1} max={MAX_MATCH_ITEMS} value={props.count} onChange={(e) => props.setCount(e.target.value)} />
+      </label>
+      <label className="field field--inline">
+        <span className="field__label">Bonus for getting them all right</span>
+        <input className="input input--small input--num" type="number" min={0} value={props.bonus} onChange={(e) => props.setBonus(e.target.value)} />
+      </label>
+      <p className="host__muted">
+        Only one team answers each of these: the next team in turn, or the one you pick when it's open. The {MATCH_SOURCE_LABEL[source].toLowerCase()} are picked
+        when it opens, only from guests on the other teams, so nothing gives the answer away. The team matches each one to a name, scoring the
+        question's points for each right match. Add one per team so every team gets a go.
+      </p>
+    </fieldset>
+  );
+}
+
 export function factLookup(view: HostView, factId: string | null) {
   if (!factId) return null;
   for (const [playerId, qn] of Object.entries(view.questionnaires)) {
@@ -250,6 +350,12 @@ function QuestionBody({ q, view, showAnswer }: { q: QuestionView; view: HostView
         {q.type === "whowrote" && showAnswer && fact && (
           <p className="qbody__answer">
             Written by <strong>{fact.writer}</strong>. Their team can't score on this one.
+          </p>
+        )}
+        {q.type === "match" && (
+          <p className="host__muted">
+            {MATCH_SOURCE_LABEL[q.matchSource]}: {q.matchCount} from other teams, for one team to match
+            {q.bonus ? ` · +${q.bonus} for all of them` : ""}
           </p>
         )}
         {q.type === "facemash" && showAnswer && (
@@ -326,8 +432,18 @@ function Answers({
       return ans.value;
     }
   };
+  const matchShown = (ans: HostQuizAnswer) => {
+    try {
+      const picks = JSON.parse(ans.value) as string[];
+      return picks.map((id, i) => `${OPTION_LETTERS[i]}: ${id ? (players.get(id)?.name ?? "?") : "–"}`).join(", ");
+    } catch {
+      return ans.value;
+    }
+  };
   const shown = (ans: HostQuizAnswer) =>
-    q.type === "facemash"
+    q.type === "match"
+      ? `${matchShown(ans)} (${ans.detail}${ans.points ? `, ${ans.points} pts` : ""})`
+      : q.type === "facemash"
       ? `${mashShown(ans)}${ans.detail ? ` (${ans.detail}${ans.points ? `, ${ans.points} pts` : ""})` : ""}`
       : VOTE_TYPES.includes(q.type)
       ? (choices.find((c) => c.key === ans.value)?.label ?? "?")
@@ -341,7 +457,7 @@ function Answers({
   return (
     <div className="answers">
       <p className="answers__count">
-        {answers.length} of {total} {kind === "team" ? "teams" : "players"} answered
+        {total === 1 ? (answers.length ? "The team has answered" : "Waiting for the team") : `${answers.length} of ${total} ${kind === "team" ? "teams" : "players"} answered`}
         {toReview > 0 && <span className="tag tag--warn">{toReview} to check</span>}
       </p>
       {answers.length > 0 && (
@@ -351,9 +467,13 @@ function Answers({
             return (
               <li key={ans.answererId} className={`answers__row answers__row--${ans.correct ? "right" : ans.auto === "close" && ans.override === null ? "close" : "wrong"}`} style={team ? teamStyle(team) : undefined}>
                 <span className="answers__who">{name(ans)}</span>
-                <span className={`answers__value${q.type === "facemash" ? " answers__value--long" : ""}`}>{phase === "open" && q.type !== "text" && q.type !== "number" && q.type !== "facemash" ? "Answered" : shown(ans)}</span>
+                <span className={`answers__value${q.type === "facemash" ? " answers__value--long" : ""}`}>{phase === "open" && q.type !== "text" && q.type !== "number" && q.type !== "facemash" && q.type !== "match" ? "Answered" : shown(ans)}</span>
                 <span className="answers__mark">
-                  {q.type === "facemash"
+                  {q.type === "match"
+                    ? ans.auto === "correct"
+                      ? "All right"
+                      : ""
+                    : q.type === "facemash"
                     ? ans.override !== null
                       ? `Celebrity marked ${ans.override ? "right" : "wrong"}`
                       : ans.auto === "close"
@@ -371,7 +491,8 @@ function Answers({
                           ? "Close: check it"
                           : "Wrong"}
                 </span>
-                <span className="answers__buttons">
+                {q.type !== "match" && (
+<span className="answers__buttons">
                   <button className="btn btn--small btn--ghost" aria-pressed={ans.override === true} onClick={() => run("quiz.mark", { answererId: ans.answererId, correct: true })} aria-label={q.type === "facemash" ? `Mark ${name(ans)}'s celebrity right` : `Mark ${name(ans)} right`}>
                     ✓
                   </button>
@@ -384,6 +505,7 @@ function Answers({
                     </button>
                   )}
                 </span>
+                )}
               </li>
             );
           })}
@@ -489,7 +611,12 @@ function QuestionForm({
 }) {
   const code = useContext(EventCodeContext);
   const [type, setType] = useState<QuestionType>(question?.type ?? "choice");
-  const [prompt, setPrompt] = useState(question?.type === "whowrote" ? "" : (question?.prompt ?? ""));
+  // Default lines (filled in when left empty) show as empty, so they follow the chosen type.
+  const [prompt, setPrompt] = useState(
+    question?.type === "whowrote" || (question?.type === "match" && Object.values(MATCH_SOURCE_PROMPT).includes(question.prompt)) ? "" : (question?.prompt ?? ""),
+  );
+  const [matchSource, setMatchSource] = useState<MatchSource>(question?.matchSource ?? "baby");
+  const [matchCount, setMatchCount] = useState(String(question?.matchCount ?? 4));
   const [options, setOptions] = useState<string[]>(question?.type === "choice" || question?.type === "poll" ? question.options : ["", "", "", ""]);
   const [optionsKind, setOptionsKind] = useState<PollOptionsKind>(question?.optionsKind ?? "custom");
   const [factId, setFactId] = useState<string>(question?.factId ?? "");
@@ -560,6 +687,8 @@ function QuestionForm({
           optionsKind,
           factId: factId || null,
           pickNames,
+          matchSource,
+          matchCount: Number(matchCount) || 4,
           bonus: bonus === "" ? null : Number(bonus),
           answerImageId,
           originals,
@@ -621,9 +750,9 @@ function QuestionForm({
             rows={2}
             maxLength={QUESTION_MAX}
             value={prompt}
-            placeholder={type === "facemash" ? "Who's in this face mash?" : undefined}
+            placeholder={type === "facemash" ? "Who's in this face mash?" : type === "match" ? MATCH_SOURCE_PROMPT[matchSource] : undefined}
             onChange={(e) => setPrompt(e.target.value)}
-            required={type !== "facemash"}
+            required={type !== "facemash" && type !== "match"}
             autoFocus
           />
         </label>
@@ -719,6 +848,10 @@ function QuestionForm({
           <textarea className="input input--area" rows={3} maxLength={ANSWER_MAX * 6} value={accepted} onChange={(e) => setAccepted(e.target.value)} required />
           <span className="host__muted">Case, punctuation and a leading "the" don't matter. Near misses come to you to check.</span>
         </label>
+      )}
+
+      {type === "match" && (
+        <MatchFields view={view} source={matchSource} setSource={setMatchSource} count={matchCount} setCount={setMatchCount} bonus={bonus} setBonus={setBonus} />
       )}
 
       {type === "facemash" && (

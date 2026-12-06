@@ -59,9 +59,10 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
   const correctIndex = revealed ? (qz.reveal!.correctIndex ?? -1) : -1;
   const teamMap = new Map(view.teams.map((t) => [t.id, t]));
 
+  const matchTeam = q.match ? teamMap.get(q.match.teamId) : undefined;
   const answerers =
     qz.kind === "team"
-      ? view.teams.map((t) => ({
+      ? view.teams.filter((t) => !q.match || t.id === q.match.teamId).map((t) => ({
           id: t.id,
           team: t,
           label: teamDisplayName(t),
@@ -86,6 +87,11 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
         {q.imageId && <img className="quiz-q__image" src={imageUrl(q.imageId, view.eventCode)} alt="" />}
         <div className="quiz-q__main">
           {q.type === "whowrote" && <p className="quiz-q__kicker">Who wrote this?</p>}
+          {matchTeam && (
+            <p className="quiz-q__kicker match-board__for" style={teamStyle(matchTeam)}>
+              🎯 Just for {teamDisplayName(matchTeam)}!
+            </p>
+          )}
           {q.solo && (
             <p className="quiz-q__kicker">
               📱 Everyone answers on their own!{" "}
@@ -95,7 +101,9 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
             </p>
           )}
           <h1 className={`quiz-q__prompt${q.type === "whowrote" ? " quiz-q__prompt--fact" : ""}`}>{q.type === "whowrote" ? `“${q.prompt}”` : q.prompt}</h1>
-          {voting ? (
+          {q.match ? (
+            <MatchBoard q={q} view={view} players={players} reveal={revealed ? qz.reveal! : null} />
+          ) : voting ? (
             revealed ? (
               q.type === "whowrote" ? (
                 <Writer player={qz.reveal!.writerId ? players.get(qz.reveal!.writerId) : undefined} />
@@ -265,6 +273,54 @@ function VoteBars({
         );
       })}
     </ol>
+  );
+}
+
+/** "Who's who?": the photos or facts, lettered, then who's who at the reveal. */
+function MatchBoard({
+  q,
+  view,
+  players,
+  reveal,
+}: {
+  q: LiveQuestion;
+  view: StageView;
+  players: Map<string, PublicPlayer>;
+  reveal: NonNullable<StageView["quiz"]>["reveal"] | null;
+}) {
+  const m = q.match!;
+  const photos = m.items.some((i) => i.imageId);
+  return (
+    <div className={`match-board match-board--${photos ? "photos" : "text"} match-board--${m.items.length}`}>
+      <ol className="match-board__items">
+        {m.items.map((it, i) => {
+          const who = reveal?.match?.[i];
+          const pick = reveal?.matchPicks?.[i];
+          const p = who ? players.get(who) : undefined;
+          const right = !!who && pick === who;
+          return (
+            <li key={i} className={`match-item${reveal ? (right ? " is-right" : " is-wrong") : ""}`} style={{ animationDelay: `${i * 120}ms` }}>
+              <span className="match-item__letter">{OPTION_LETTERS[i]}</span>
+              {it.imageId ? <img className="match-item__photo" src={imageUrl(it.imageId, view.eventCode)} alt="" /> : <p className="match-item__text">{it.text}</p>}
+              {reveal && (
+                <span className="match-item__who">
+                  {p && <Avatar player={p} className="match-item__avatar" />}
+                  <strong>{p?.name ?? "?"}</strong>
+                  <span className="match-item__mark">{right ? "✓" : pick ? `✗ said ${players.get(pick)?.name ?? "?"}` : "✗"}</span>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {!reveal && (
+        <p className="match-board__names">
+          {m.names.map((n) => (
+            <span key={n.key}>{n.label}</span>
+          ))}
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -1,4 +1,4 @@
-import { DEFAULT_MASH_NAMES, DEFAULT_RULES, type MashOriginal, type SnapKind } from "../shared/types";
+import { DEFAULT_MASH_NAMES, DEFAULT_RULES, type MashOriginal, type MatchSource, type SnapKind } from "../shared/types";
 import type {
   AgendaItem,
   Memory,
@@ -129,6 +129,9 @@ export interface Question {
   answerImageId?: string | null;
   /** Face mash: each person's original photo, by name. */
   originals?: MashOriginal[];
+  /** "Who's who?": what's shown, and how many. */
+  matchSource?: MatchSource;
+  matchCount?: number;
   points: number | null;
   seconds: number | null;
   notes: string;
@@ -153,6 +156,13 @@ export interface QuizState {
   overrides: Record<string, Record<string, boolean>>;
   /** Questions whose answers have been revealed. */
   revealed: string[];
+  /** "Who's who?" questions: the team answering and the guests picked when it opened. questionId → */
+  matches?: Record<string, MatchRun>;
+}
+
+export interface MatchRun {
+  teamId: string;
+  items: { playerId: string; factId?: string }[];
 }
 
 export function freshQuiz(): QuizState {

@@ -1,7 +1,7 @@
 // The quiz on a guest's phone: answer buttons, a shared team answer, and the result.
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ANSWER_MAX, OPTION_LETTERS, formatNumber, imageUrl, signed, type PlayerView } from "../../../shared/types";
+import { ANSWER_MAX, OPTION_LETTERS, formatNumber, imageUrl, signed, teamDisplayName, type PlayerView } from "../../../shared/types";
 import { useTicker } from "../net";
 import { Avatar, formatClock, playerMap } from "../ui";
 
@@ -37,7 +37,7 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
   const mine = view.myQuizAnswer;
   const partnerName = (id: string) => (id === me.id ? "you" : (view.players.find((p) => p.id === id)?.name ?? "your teammate"));
 
-  const answer = async (value: string | number | { guests: string[]; celebrity: string }) => {
+  const answer = async (value: string | number | string[] | { guests: string[]; celebrity: string }) => {
     if (!q) return;
     setError(null);
     setPending(typeof value === "object" ? "mash" : String(value));
@@ -120,7 +120,19 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
       {myFact && qz.phase !== "revealed" && (
         <p className="poll-phone__mine">🤫 This one's yours! Keep a straight face. Your team can't score on it, so answer anything to keep the secret.</p>
       )}
-      {qz.phase === "revealed" ? (
+      {q.match ? (
+        <PhoneMatch
+          key={q.id}
+          view={view}
+          match={q.match}
+          revealed={qz.phase === "revealed" ? qz.reveal : null}
+          mine={mine}
+          open={open}
+          busy={pending !== null}
+          byName={mine ? partnerName(mine.byPlayerId) : ""}
+          onSubmit={(picks) => answer(picks)}
+        />
+      ) : qz.phase === "revealed" ? (
         <div className={`quiz-phone__result ${result?.correct || teammateClosest ? "is-right" : "is-wrong"}`} role="status">
           <p className="quiz-phone__verdict">
             {result?.correct
@@ -214,7 +226,7 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
         </form>
       )}
 
-      {qz.phase !== "revealed" && (
+      {qz.phase !== "revealed" && !q.match && (
         <p className="quiz-phone__mine" aria-live="polite">
           {mine
             ? `${team ? "Your team's answer" : "Your answer"}: ${shown(mine.value)}${team ? ` (from ${partnerName(mine.byPlayerId)})` : ""}${open ? ". You can change it until time's up." : "."}`
@@ -231,6 +243,121 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
         </p>
       )}
     </article>
+  );
+}
+
+/** "Who's who?": the answering team picks a name for each item; everyone else watches. */
+function PhoneMatch({
+  view,
+  match,
+  revealed,
+  mine,
+  open,
+  busy,
+  byName,
+  onSubmit,
+}: {
+  view: PlayerView;
+  match: NonNullable<NonNullable<PlayerView["quiz"]>["question"]>["match"] & object;
+  revealed: NonNullable<PlayerView["quiz"]>["reveal"] | null;
+  mine: PlayerView["myQuizAnswer"];
+  open: boolean;
+  busy: boolean;
+  byName: string;
+  onSubmit: (picks: string[]) => void;
+}) {
+  const me = view.me!;
+  const ours = me.teamId === match.teamId;
+  const team = view.teams.find((t) => t.id === match.teamId);
+  const teamName = team ? teamDisplayName(team) : "another team";
+  const saved = (() => {
+    try {
+      return mine ? (JSON.parse(mine.value) as string[]) : null;
+    } catch {
+      return null;
+    }
+  })();
+  const [picks, setPicks] = useState<string[]>(() => saved ?? match.items.map(() => ""));
+  // A teammate's answer arrives: show it, unless this phone is part-way through changing it.
+  const lastSaved = useRef(mine?.value);
+  useEffect(() => {
+    if (mine?.value !== lastSaved.current && saved) setPicks(saved);
+    lastSaved.current = mine?.value;
+  }, [mine?.value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const name = (id: string) => view.players.find((p) => p.id === id)?.name ?? "?";
+  const changed = !saved || saved.some((x, i) => x !== picks[i]);
+
+  if (revealed) {
+    const result = revealed.results.find((r) => r.answererId === match.teamId);
+    return (
+      <div className={`quiz-phone__result ${ours ? (result?.points ? "is-right" : "is-wrong") : ""}`} role="status">
+        {ours ? (
+          <p className="quiz-phone__verdict">{result ? `${result.value}! ${result.points ? signed(result.points) : ""}` : "No answer"}</p>
+        ) : (
+          <p className="quiz-phone__verdict">That was {teamName}'s one</p>
+        )}
+        <ol className="match-phone__answers">
+          {(revealed.match ?? []).map((id, i) => {
+            const pick = revealed.matchPicks?.[i];
+            return (
+              <li key={i}>
+                <span className="quiz-phone__letter">{OPTION_LETTERS[i]}</span> <strong>{name(id)}</strong>
+                {pick && pick !== id ? <span className="phone__muted"> (said {name(pick)})</span> : pick ? " ✓" : ""}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    );
+  }
+
+  if (!ours) {
+    return (
+      <div className="match-phone__watch">
+        <p className="quiz-phone__verdict">🎯 This one's just for {teamName}</p>
+        <p className="phone__muted">Watch the TV and see how they do.</p>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="match-phone"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit(picks);
+      }}
+    >
+      <p className="phone__muted">Your team's turn! Pick who each one belongs to. Each name once.</p>
+      <ol className={`match-phone__items${match.items.some((it) => it.imageId) ? " match-phone__items--photos" : ""}`}>
+        {match.items.map((it, i) => (
+          <li key={i} className="match-phone__item">
+            <span className="quiz-phone__letter">{OPTION_LETTERS[i]}</span>
+            {it.imageId ? <img src={imageUrl(it.imageId, view.eventCode)} alt="" /> : <p className="match-phone__text">{it.text}</p>}
+            <select
+              className="input"
+              value={picks[i] ?? ""}
+              disabled={!open}
+              aria-label={`Who is ${OPTION_LETTERS[i]}?`}
+              onChange={(e) => setPicks(picks.map((x, j) => (j === i ? e.target.value : x)))}
+            >
+              <option value="">Who is it?</option>
+              {match.names.map((n) => (
+                <option key={n.key} value={n.key} disabled={picks.includes(n.key) && picks[i] !== n.key}>
+                  {n.label}
+                </option>
+              ))}
+            </select>
+          </li>
+        ))}
+      </ol>
+      <button className="btn btn--primary btn--block" disabled={!open || busy || !picks.some(Boolean) || !changed}>
+        {saved ? (changed ? "Change our answers" : "Answers in") : "Lock in our answers"}
+      </button>
+      <p className="quiz-phone__mine" aria-live="polite">
+        {saved ? `Locked in by ${byName}.${open ? " Either of you can change it until time's up." : ""}` : open ? "No answer from your team yet." : "Answers are closed."}
+      </p>
+    </form>
   );
 }
 

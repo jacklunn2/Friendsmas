@@ -19,6 +19,12 @@ import {
   MASH_NAME_MAX,
   MAX_MASH_GUESTS,
   SOLO_TYPES,
+  MATCH_SOURCES,
+  MATCH_SOURCE_PROMPT,
+  MAX_MATCH_ITEMS,
+  formatMinutes,
+  type MatchItemView,
+  type MatchSource,
   type MashOriginal,
   MAX_MASH_NAMES,
   type HostQuizAnswer,
@@ -32,9 +38,9 @@ import {
 } from "../shared/types";
 import { findPlayer, findTeam, int, requireComplete, UserError, type Actor, type Handler, type Payload } from "./common";
 import { allFacts } from "./guests";
-import { shuffle } from "./random";
+import { pick, shuffle } from "./random";
 import { playClip, startActivityVideo } from "./show";
-import { newId, type Activity, type Question, type QuizAnswer, type ServerState } from "./state";
+import { newId, type Activity, type MatchRun, type Question, type QuizAnswer, type ServerPlayer, type ServerState } from "./state";
 
 const MAX_QUESTIONS = 100;
 const NOTES_MAX = 500;
@@ -66,6 +72,7 @@ function currentQuestion(s: ServerState): { quiz: Activity & { questions: Questi
 
 /** Who answers this question: one answer per team, or everyone on their own. */
 export function answerKind(quiz: Activity, q: Question): "team" | "individual" {
+  if (q.type === "match") return "team";
   return q.solo && SOLO_TYPES.includes(q.type) ? "individual" : quiz.kind === "team" ? "team" : "individual";
 }
 
@@ -78,6 +85,8 @@ export function pointsFor(quiz: Activity, q: Question): number {
 }
 
 export function secondsFor(quiz: Activity, q: Question): number {
+  // Matching several takes longer than one answer: at least a minute unless the host says otherwise.
+  if (q.type === "match" && q.seconds == null) return Math.max(60, quiz.questionSeconds ?? 30);
   return q.seconds ?? quiz.questionSeconds ?? 30;
 }
 
@@ -163,6 +172,102 @@ export function mashMark(q: Question, value: string): { guestsRight: number; cel
 }
 
 // ---------------------------------------------------------------------------
+// "Who's who?": one team at a time matches survey answers to names. The
+// answers only ever come from guests on other teams, picked when the question
+// opens (teams are drawn on the night), so nothing gives the answer away.
+
+function hasSurveyItem(p: ServerPlayer, source: MatchSource): boolean {
+  if (source === "baby" || source === "oldest") return !!p.snaps?.[source];
+  if (source === "fact") return !!p.answers?.facts?.length;
+  return typeof p.answers?.screenMinutes === "number";
+}
+
+/** Guests outside a team with that survey answer: who a "Who's who?" question can show. */
+export function matchPool(s: ServerState, source: MatchSource, teamId: string | null): ServerPlayer[] {
+  return guestsInPlay(s, true).filter((p) => p.teamId !== teamId && hasSurveyItem(p, source));
+}
+
+/** The names a team picks from: everyone in play outside that team. */
+function matchNames(s: ServerState, run: MatchRun): PollOptionView[] {
+  return guestsInPlay(s, true)
+    .filter((p) => p.teamId !== run.teamId)
+    .map((p) => ({ key: p.id, label: p.name }));
+}
+
+/** Other "Who's who?" questions in this quiz that have been played. */
+function otherRuns(s: ServerState, quiz: Activity, q: Question): { q: Question; run: MatchRun }[] {
+  return (quiz.questions ?? [])
+    .filter((x) => x.id !== q.id && x.type === "match" && s.quiz.matches?.[x.id])
+    .map((x) => ({ q: x, run: s.quiz.matches![x.id] }));
+}
+
+/** The team whose turn it is: the one with the fewest "Who's who?" questions so far, in team order. */
+function nextMatchTeam(s: ServerState, quiz: Activity, q: Question): string {
+  const counts = new Map(s.teams.map((t) => [t.id, 0]));
+  for (const { run } of otherRuns(s, quiz, q)) if (counts.has(run.teamId)) counts.set(run.teamId, counts.get(run.teamId)! + 1);
+  const least = Math.min(...counts.values());
+  return s.teams.find((t) => counts.get(t.id) === least)!.id;
+}
+
+/** Picks the guests for a "Who's who?" question, favouring anyone not shown yet. */
+function setupMatch(s: ServerState, quiz: Activity, q: Question, teamId: string): void {
+  const team = findTeam(s, teamId);
+  const source = q.matchSource ?? "baby";
+  const pool = shuffle(matchPool(s, source, teamId));
+  if (!pool.length) {
+    throw new UserError(`Nobody outside ${teamDisplayName(team)} has ${MATCH_WHAT[source]} yet.`);
+  }
+  const others = otherRuns(s, quiz, q);
+  const shown = new Set(others.filter((o) => (o.q.matchSource ?? "baby") === source).flatMap((o) => o.run.items.map((i) => i.playerId)));
+  const picked = [...pool.filter((p) => !shown.has(p.id)), ...pool.filter((p) => shown.has(p.id))].slice(0, q.matchCount ?? 4);
+  // Facts: avoid ones already used, here or in "Who wrote this?".
+  const usedFacts = new Set([
+    ...others.flatMap((o) => o.run.items.map((i) => i.factId).filter(Boolean)),
+    ...s.activities.flatMap((a) => (a.questions ?? []).map((x) => x.factId).filter(Boolean)),
+  ]);
+  const items = shuffle(picked).map((p) => {
+    if (source !== "fact") return { playerId: p.id };
+    const facts = p.answers!.facts;
+    const fresh = facts.filter((f) => !usedFacts.has(f.id));
+    return { playerId: p.id, factId: pick(fresh.length ? fresh : facts).id };
+  });
+  (s.quiz.matches ??= {})[q.id] = { teamId, items };
+}
+
+const MATCH_WHAT: Record<MatchSource, string> = {
+  baby: "a baby photo",
+  oldest: "an oldest camera-roll photo",
+  fact: "a secret fact",
+  screen: "a screen time",
+};
+
+function matchItemView(s: ServerState, source: MatchSource, item: MatchRun["items"][number]): MatchItemView {
+  const p = s.players.find((x) => x.id === item.playerId);
+  if (source === "baby" || source === "oldest") return { imageId: p?.snaps?.[source] ?? null, text: null };
+  if (source === "fact") return { imageId: null, text: p?.answers?.facts.find((f) => f.id === item.factId)?.text ?? "(fact removed)" };
+  const m = p?.answers?.screenMinutes;
+  return { imageId: null, text: typeof m === "number" ? `${formatMinutes(m)} a day` : "?" };
+}
+
+/** Reads a stored "Who's who?" answer: a guest id (or "") for each item. */
+export function parseMatch(value: string): string[] {
+  try {
+    const v = JSON.parse(value);
+    return Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : "")) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The run for the question on the TV, if it's a "Who's who?". */
+export function liveMatch(s: ServerState): { q: Question; run: MatchRun } | null {
+  if (!s.quiz.activityId || s.quiz.phase === "intro") return null;
+  const q = s.activities.find((a) => a.id === s.quiz.activityId)?.questions?.[s.quiz.index];
+  const run = q?.type === "match" ? s.quiz.matches?.[q.id] : undefined;
+  return q && run ? { q, run } : null;
+}
+
+// ---------------------------------------------------------------------------
 // Marking
 
 /** Lower case, no punctuation or accents, no leading "the/a/an". */
@@ -241,6 +346,15 @@ export function markAnswers(s: ServerState, quiz: Activity, q: Question): HostQu
   const base = pointsFor(quiz, q);
   return Object.entries(answers)
     .map(([answererId, a]) => {
+      if (q.type === "match") {
+        const run = s.quiz.matches?.[q.id];
+        const picks = parseMatch(a.value);
+        const total = run?.items.length ?? 0;
+        const right = run ? run.items.filter((it, i) => picks[i] === it.playerId).length : 0;
+        const points = right * base + (total > 0 && right === total ? (q.bonus ?? 0) : 0);
+        const auto: "correct" | "wrong" = total > 0 && right === total ? "correct" : "wrong";
+        return { answererId, value: a.value, byPlayerId: a.by, at: a.at, auto, override: null, correct: points > 0, points, detail: `${right} of ${total} right` };
+      }
       if (q.type === "facemash") {
         // The host's override decides the celebrity; picked guests can't be misspelled.
         const m = mashMark(q, a.value);
@@ -290,7 +404,7 @@ function grade(s: ServerState, quiz: Activity, q: Question, now: number): void {
   }
   const marked = markAnswers(s, quiz, q).filter((m) => m.correct);
   const number = quiz.questions!.indexOf(q) + 1;
-  if (q.type === "facemash") {
+  if (q.type === "facemash" || q.type === "match") {
     for (const m of marked) {
       const target = recipient(s, answerKind(quiz, q), m.answererId);
       if (!target || m.points <= 0) continue;
@@ -370,11 +484,17 @@ function parseNumber(v: unknown): number | null {
 /** Validates a question from the editor or an import. Pass the state to check facts and videos exist. */
 export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id" | "imageId"> {
   const type = p.type as QuestionType;
-  if (!["choice", "truefalse", "number", "text", "poll", "whowrote", "facemash"].includes(type)) throw new UserError("Choose a question type.");
+  if (!["choice", "truefalse", "number", "text", "poll", "whowrote", "facemash", "match"].includes(type)) throw new UserError("Choose a question type.");
   // "Who wrote this?" shows the fact itself, so the question line is optional.
   const prompt =
-    cleanLine(p.prompt, QUESTION_MAX, "The question", type !== "whowrote" && type !== "facemash") ||
-    (type === "whowrote" ? "Who wrote this?" : type === "facemash" ? "Who's in this face mash?" : "");
+    cleanLine(p.prompt, QUESTION_MAX, "The question", type !== "whowrote" && type !== "facemash" && type !== "match") ||
+    (type === "whowrote"
+      ? "Who wrote this?"
+      : type === "facemash"
+        ? "Who's in this face mash?"
+        : type === "match"
+          ? MATCH_SOURCE_PROMPT[MATCH_SOURCES.includes(p.matchSource as MatchSource) ? (p.matchSource as MatchSource) : "baby"]
+          : "");
   let options: string[] = [];
   let correctIndex = 0;
   let numberAnswer: number | null = null;
@@ -385,7 +505,14 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
   let bonus: number | null = null;
   let answerImageId: string | null = null;
   let originals: MashOriginal[] = [];
-  if (type === "facemash") {
+  let matchSource: MatchSource | undefined;
+  let matchCount: number | undefined;
+  if (type === "match") {
+    if (!MATCH_SOURCES.includes(p.matchSource as MatchSource)) throw new UserError("Choose what to match.");
+    matchSource = p.matchSource as MatchSource;
+    matchCount = int(p, "matchCount", { min: 1, max: MAX_MATCH_ITEMS, label: "how many to show" });
+    bonus = p.bonus === null || p.bonus === undefined || p.bonus === "" ? null : int(p, "bonus", { min: 0, max: MAX_POINTS, label: "the bonus" });
+  } else if (type === "facemash") {
     pickNames = [...new Set((Array.isArray(p.pickNames) ? p.pickNames : []).filter((x): x is string => typeof x === "string").map((x) => x.trim()))].filter(Boolean);
     if (!pickNames.length) throw new UserError("Choose who's in the face mash.");
     if (pickNames.length > MAX_MASH_GUESTS) throw new UserError(`A face mash can have up to ${MAX_MASH_GUESTS} people.`);
@@ -447,7 +574,9 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
     videoId = p.videoId;
   }
   const solo = p.solo === true && SOLO_TYPES.includes(type);
-  return { type, prompt, options, correctIndex, numberAnswer, accepted, points, seconds, notes, fact, videoId, optionsKind, factId, pickNames, bonus, answerImageId, originals, solo };
+  const out: Omit<Question, "id" | "imageId"> = { type, prompt, options, correctIndex, numberAnswer, accepted, points, seconds, notes, fact, videoId, optionsKind, factId, pickNames, bonus, answerImageId, originals, solo };
+  if (matchSource) Object.assign(out, { matchSource, matchCount });
+  return out;
 }
 
 /**
@@ -552,9 +681,11 @@ function questionUsed(s: ServerState, quizId: string, qid: string): boolean {
 // ---------------------------------------------------------------------------
 // Opening, closing and revealing
 
-function openQuestion(s: ServerState, quiz: Activity & { questions: Question[] }, index: number, now: number): void {
+function openQuestion(s: ServerState, quiz: Activity & { questions: Question[] }, index: number, now: number, matchTeamId?: unknown): void {
   const q = quiz.questions[index];
   if (!q) throw new UserError("That question doesn't exist.");
+  // "Who's who?": the next team's turn (or the one the host picked), with guests from the other teams.
+  if (q.type === "match") setupMatch(s, quiz, q, typeof matchTeamId === "string" && matchTeamId ? matchTeamId : nextMatchTeam(s, quiz, q));
   if (q.type === "whowrote" && !factFor(s, q)) throw new UserError("That secret fact has been removed. Choose another for this question.");
   if (q.type === "poll" && choicesFor(s, q).length < 2) throw new UserError("There aren't enough choices for this poll yet.");
   // Replaying a question starts it from scratch.
@@ -719,8 +850,20 @@ export const quizHost: Record<string, Handler> = {
       throw new UserError("Reveal the answer before moving on.");
     }
     if (index >= quiz.questions.length) throw new UserError("That was the last question. Show the round results.");
-    openQuestion(s, quiz, index, now);
+    openQuestion(s, quiz, index, now, p.matchTeamId);
     return { audit: ["quiz.open", `${quiz.name}: Q${index + 1} open`] };
+  },
+
+  /** "Who's who?": gives the open question to a different team, with a fresh pick of guests. Only before anyone answers. */
+  "quiz.matchTeam": (s, _a, p) => {
+    const { quiz, q } = currentQuestion(s);
+    sameStep(s, p);
+    if (q.type !== "match") throw new UserError("This question isn't a Who's who?.");
+    if (s.quiz.phase !== "open") throw new UserError("Change the team while the question is open.");
+    if (Object.keys(answersFor(s, quiz.id, q.id)).length) throw new UserError("That team has already answered, so it can't change now.");
+    const team = findTeam(s, p.teamId);
+    setupMatch(s, quiz, q, team.id);
+    return { audit: ["quiz.matchTeam", `${quiz.name}: Q${s.quiz.index + 1} is now for ${teamDisplayName(team)}`] };
   },
 
   "quiz.close": (s, _a, p) => {
@@ -779,7 +922,20 @@ export const quizPlayer: Record<string, Handler> = {
     if (!me.teamId) throw new UserError("You're not on a team yet.");
     findTeam(s, me.teamId);
     let value: string;
-    if (q.type === "facemash") {
+    if (q.type === "match") {
+      const run = s.quiz.matches?.[q.id];
+      if (!run) throw new UserError("That question has closed.");
+      if (me.teamId !== run.teamId) throw new UserError(`This one's for ${teamDisplayName(findTeam(s, run.teamId))}. Watch the TV!`);
+      const allowed = new Set(matchNames(s, run).map((c) => c.key));
+      const raw = Array.isArray(p.value) ? p.value : [];
+      if (raw.length !== run.items.length) throw new UserError("Pick a name for each one.");
+      const picks = raw.map((x) => (typeof x === "string" ? x : ""));
+      if (picks.some((x) => x && !allowed.has(x))) throw new UserError("Pick names from the list.");
+      const named = picks.filter(Boolean);
+      if (!named.length) throw new UserError("Pick at least one name first.");
+      if (new Set(named).size !== named.length) throw new UserError("Each name can only be used once.");
+      value = JSON.stringify(picks);
+    } else if (q.type === "facemash") {
       const v = (p.value ?? {}) as Partial<MashAnswer>;
       const allowed = new Map(mashNames(s).map((n) => [nameKey(n), n]));
       const raw = Array.isArray(v.guests) ? v.guests : [];
@@ -830,12 +986,14 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
   if (revealed) {
     const marked = markAnswers(s, quiz, q);
     const ctx = markContext(s, q, answers);
-    const fastest = quiz.speedBonus && !["number", "poll", "whowrote"].includes(q.type) ? marked.find((m) => m.correct) : undefined;
+    const fastest = quiz.speedBonus && !["number", "poll", "whowrote", "facemash", "match"].includes(q.type) ? marked.find((m) => m.correct) : undefined;
     const results: QuizResult[] = marked.map((m) => ({
       answererId: m.answererId,
       correct: m.correct,
       value:
-        q.type === "number"
+        q.type === "match"
+          ? m.detail
+          : q.type === "number"
           ? formatNumber(Number(m.value))
           : q.type === "text"
             ? m.value
@@ -844,7 +1002,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
               : voting
                 ? label(m.value)
                 : null,
-      points: q.type === "facemash" || q.type === "number" ? m.points : m.correct ? pointsFor(quiz, q) + (fastest === m ? quiz.speedBonus! : 0) : 0,
+      points: q.type === "facemash" || q.type === "match" || q.type === "number" ? m.points : m.correct ? pointsFor(quiz, q) + (fastest === m ? quiz.speedBonus! : 0) : 0,
       fastest: fastest === m,
     }));
     const answer =
@@ -856,7 +1014,9 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
           ? (s.players.find((p) => p.id === ctx.writerId)?.name ?? "A guest")
           : q.type === "facemash"
             ? [...(q.pickNames ?? []), ...(q.accepted[0] ? [q.accepted[0]] : [])].join(" + ")
-            : answerText(q);
+            : q.type === "match"
+              ? (s.quiz.matches?.[q.id]?.items ?? []).map((i) => s.players.find((p) => p.id === i.playerId)?.name ?? "?").join(", ")
+              : answerText(q);
     reveal = {
       answer,
       correctIndex: q.type === "choice" || q.type === "truefalse" ? q.correctIndex : null,
@@ -867,6 +1027,15 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
       pickNames: q.type === "facemash" ? [...(q.pickNames ?? [])] : [],
       originals: q.type === "facemash" ? (q.originals ?? []).map((o) => ({ ...o })) : [],
       answerImageId: q.type === "facemash" ? (q.answerImageId ?? null) : null,
+      match: q.type === "match" ? (s.quiz.matches?.[q.id]?.items ?? []).map((i) => i.playerId) : null,
+      matchPicks:
+        q.type === "match" && s.quiz.matches?.[q.id]
+          ? (() => {
+              const run = s.quiz.matches![q.id];
+              const given = answers[run.teamId] ? parseMatch(answers[run.teamId].value) : [];
+              return run.items.map((_, i) => given[i] ?? "");
+            })()
+          : null,
     };
   }
   return {
@@ -889,6 +1058,12 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
           imageId: q.imageId,
           points: pointsFor(quiz, q),
           solo: answerKind(quiz, q) === "individual" && quiz.kind === "team",
+          match: (() => {
+            const run = q.type === "match" ? s.quiz.matches?.[q.id] : undefined;
+            if (!run) return null;
+            const source = q.matchSource ?? "baby";
+            return { teamId: run.teamId, source, items: run.items.map((i) => matchItemView(s, source, i)), names: matchNames(s, run) };
+          })(),
         }
       : null,
     answeredIds: Object.keys(answers),
@@ -909,6 +1084,8 @@ export function questionView(q: Question): QuestionView {
     answerImageId: q.answerImageId ?? null,
     originals: (q.originals ?? []).map((o) => ({ ...o })),
     solo: !!q.solo && SOLO_TYPES.includes(q.type),
+    matchSource: q.matchSource ?? "baby",
+    matchCount: q.matchCount ?? 4,
   };
 }
 
