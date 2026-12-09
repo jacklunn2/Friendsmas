@@ -349,7 +349,20 @@ export function playsInRehearsal(s: ServerState, pl: ServerPlayer): boolean {
 }
 
 /** Earlier starting rules (6 December 2026), replaced if nobody has edited them. */
+/** The starting rules before the team-answer rules were spelled out (8 Dec 2026). */
+const RULES_BEFORE_TEAM_ANSWERS = [
+  "The TV draws the teams. No swapping, no complaints.",
+  "Four quiz rounds of 10 questions. Answer on your phones: usually one answer per team, sometimes everyone on their own.",
+  "Between the quiz rounds, three Beat the House games. The hosts play too.",
+  "The House matches the lowest team's score in every quiz round, and wins any tie.",
+  "To play, set up Friendsmas on your phone. iPhone: in Safari tap Share, Add to Home Screen, open Friendsmas from there and tap Turn on notifications. Android: tap Turn on notifications.",
+  "The leaderboard is revealed between rounds. Some points stay secret until then.",
+  "If the House finishes top, the House wins Friendsmas. Don't let that happen.",
+  "The hosts' decision is final.",
+];
+
 const OLD_DEFAULT_RULES: string[][] = (() => {
+  const DEFAULT_RULES = RULES_BEFORE_TEAM_ANSWERS;
   const missions = "Everyone has a secret mission on their phone. Pull it off unnoticed for 5 bonus points. Get caught and it fails.";
   const notify =
     "Turn on notifications so your mission reaches you. iPhone: in Safari tap Share, Add to Home Screen, open Friendsmas from there and tap Turn on notifications. Android: just tap it.";
@@ -357,7 +370,7 @@ const OLD_DEFAULT_RULES: string[][] = (() => {
   const without = DEFAULT_RULES.filter((_, i) => i !== setUp);
   const first = [...without.slice(0, setUp), missions, ...without.slice(setUp)];
   const second = [...without.slice(0, setUp), missions, notify, ...without.slice(setUp)];
-  return [first, second];
+  return [first, second, RULES_BEFORE_TEAM_ANSWERS];
 })();
 
 /** Fills in fields added after an event was first created. */

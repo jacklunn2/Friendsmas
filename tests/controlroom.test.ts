@@ -143,9 +143,21 @@ describe("the rules, after notifications were added", () => {
     const missions = "Everyone has a secret mission on their phone. Pull it off unnoticed for 5 bonus points. Get caught and it fails.";
     const notify =
       "Turn on notifications so your mission reaches you. iPhone: in Safari tap Share, Add to Home Screen, open Friendsmas from there and tap Turn on notifications. Android: just tap it.";
-    const at = latest.findIndex((r) => r.startsWith("To play"));
-    const rest = latest.filter((_, i) => i !== at);
+    expect(latest.join(" ")).toMatch(/last tap before time's up counts/);
+    const previous = [
+      "The TV draws the teams. No swapping, no complaints.",
+      "Four quiz rounds of 10 questions. Answer on your phones: usually one answer per team, sometimes everyone on their own.",
+      "Between the quiz rounds, three Beat the House games. The hosts play too.",
+      "The House matches the lowest team's score in every quiz round, and wins any tie.",
+      "To play, set up Friendsmas on your phone. iPhone: in Safari tap Share, Add to Home Screen, open Friendsmas from there and tap Turn on notifications. Android: tap Turn on notifications.",
+      "The leaderboard is revealed between rounds. Some points stay secret until then.",
+      "If the House finishes top, the House wins Friendsmas. Don't let that happen.",
+      "The hosts' decision is final.",
+    ];
+    const at = previous.findIndex((r) => r.startsWith("To play"));
+    const rest = previous.filter((_, i) => i !== at);
     for (const old of [
+      previous,
       [...rest.slice(0, at), missions, ...rest.slice(at)],
       [...rest.slice(0, at), missions, notify, ...rest.slice(at)],
     ]) {
