@@ -40,6 +40,11 @@ export function useRoom<V extends AnyView>({ role, code, getToken, enabled = tru
     let attempt = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let ping: ReturnType<typeof setInterval> | undefined;
+    let probe: ReturnType<typeof setTimeout> | undefined;
+    // When the server was last heard from. Phones often kill a connection
+    // without closing it (locked screen, app in the background, a server
+    // restart), so silence is the only sign: then start a fresh one.
+    let lastHeard = Date.now();
 
     const failAll = (message: string) => {
       for (const p of pending.current.values()) p.reject(new Error(message));
@@ -59,13 +64,17 @@ export function useRoom<V extends AnyView>({ role, code, getToken, enabled = tru
 
       ws.onopen = () => {
         attempt = 0;
+        lastHeard = Date.now();
         setStatus("open");
         ping = setInterval(() => {
+          // The server answers every ping, so a minute of silence means the connection is dead.
+          if (Date.now() - lastHeard > 60_000) return restart();
           if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ a: "ping", rid: "ping" }));
-        }, 25_000);
+        }, 20_000);
       };
 
       ws.onmessage = (ev) => {
+        lastHeard = Date.now();
         let msg: ServerMessage;
         try {
           msg = JSON.parse(ev.data);
@@ -113,13 +122,59 @@ export function useRoom<V extends AnyView>({ role, code, getToken, enabled = tru
       };
     };
 
+    /** Drops the current connection without waiting for it to close, and opens a new one. */
+    const restart = () => {
+      if (stopped) return;
+      const old = wsRef.current;
+      if (old) {
+        old.onclose = null;
+        old.onmessage = null;
+        old.onopen = null;
+        try {
+          old.close();
+        } catch {
+          // already gone
+        }
+      }
+      clearInterval(ping);
+      clearTimeout(retry);
+      clearTimeout(probe);
+      failAll("The connection dropped. Try again in a moment.");
+      attempt = 0;
+      setStatus("reconnecting");
+      connect();
+    };
+
+    /** Back on screen or back online: check the connection still works, and replace it if not. */
+    const check = () => {
+      if (stopped || document.visibilityState !== "visible") return;
+      const ws = wsRef.current;
+      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) return restart();
+      if (ws.readyState !== WebSocket.OPEN) return;
+      const asked = Date.now();
+      ws.send(JSON.stringify({ a: "ping", rid: "ping" }));
+      clearTimeout(probe);
+      probe = setTimeout(() => {
+        if (lastHeard < asked) restart();
+      }, 4000);
+    };
+
     setUnauthorized(null);
     setStatus("connecting");
     connect();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("online", check);
+    window.addEventListener("pageshow", check);
+    window.addEventListener("focus", check);
     return () => {
       stopped = true;
       clearTimeout(retry);
+      clearTimeout(probe);
       clearInterval(ping);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("online", check);
+      window.removeEventListener("pageshow", check);
+      window.removeEventListener("focus", check);
       wsRef.current?.close();
       failAll("Disconnected.");
     };
