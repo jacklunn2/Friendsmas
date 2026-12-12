@@ -6386,6 +6386,14 @@ img.member__emoji {
   font-size: 0.9vw;
   cursor: pointer;
 }
+.stage-sound {
+  top: 1.2vw;
+  left: 1.2vw;
+  right: auto;
+  bottom: auto;
+  font-size: 1.3vw;
+  padding: 0.8vw 1.4vw;
+}
 .rehearsal__form {
   display: grid;
   gap: 0.8rem;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FINAL_REVEAL_MS, SPIN_MS, imageUrl, photoUrl, teamDisplayName, type RevealEventView, type StageView } from "../../../shared/types";
-import { audioOn, enableAudio, sfx } from "../audio";
+import { audioOn, enableAudio, onAudioChange, sfx } from "../audio";
 import { storage, useRoom, useTicker } from "../net";
 import { useUpdateReady } from "../update";
 import { Avatar, ConnectionBanner, EventCodeContext, formatClock, playerMap, TeamCard, teamStyle, Wordmark } from "../ui";
@@ -123,8 +123,32 @@ export function StageApp({ code }: { code: string }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [canSpinNow, started, spinNow]);
 
+  // Sound can switch itself off later (sleep, a new sound output): watch for
+  // it, turn it back on with the next click or key press, and show a button.
+  const [soundOn, setSoundOn] = useState(true);
+  useEffect(() => {
+    if (!started) return;
+    setSoundOn(audioOn());
+    const stop = onAudioChange(setSoundOn);
+    const wake = () => {
+      if (!audioOn()) void enableAudio().then(setSoundOn);
+    };
+    const poll = setInterval(() => setSoundOn(audioOn()), 3000);
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", wake);
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      stop();
+      clearInterval(poll);
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+      document.removeEventListener("visibilitychange", wake);
+    };
+  }, [started]);
+
   const start = async () => {
-    await enableAudio();
+    // A chime straight away, so whoever starts the TV knows the sound works.
+    if (await enableAudio()) sfx.chime();
     try {
       await document.documentElement.requestFullscreen?.();
     } catch {
@@ -163,6 +187,19 @@ export function StageApp({ code }: { code: string }) {
       {updateReady && started && (
         <button className="stage-update" onClick={() => location.reload()}>
           Friendsmas was updated: click to refresh, then Start the stage again
+        </button>
+      )}
+      {started && !soundOn && (
+        <button
+          className="stage-update stage-sound"
+          onClick={() => {
+            void enableAudio().then((on) => {
+              setSoundOn(on);
+              if (on) sfx.chime();
+            });
+          }}
+        >
+          🔇 Sound is off. Click here to turn it back on
         </button>
       )}
       {!started && (

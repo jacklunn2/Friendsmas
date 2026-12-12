@@ -44,6 +44,28 @@ export function audioOn(): boolean {
   return ctx?.state === "running";
 }
 
+/** True once "Start the stage" has turned sound on at least once. */
+export function audioStarted(): boolean {
+  return !!ctx;
+}
+
+/**
+ * Calls back whenever sound turns on or off. Browsers quietly suspend sound
+ * (the screen or laptop sleeps, the sound output changes, e.g. plugging in
+ * HDMI), so the stage watches for it, tries to resume and, if the browser
+ * won't allow that without a click, offers a button.
+ */
+export function onAudioChange(cb: (on: boolean) => void): () => void {
+  if (!ctx) return () => {};
+  const c = ctx;
+  const handler = () => {
+    cb(c.state === "running");
+    if (c.state !== "running" && c.state !== "closed") c.resume().catch(() => {});
+  };
+  c.addEventListener("statechange", handler);
+  return () => c.removeEventListener("statechange", handler);
+}
+
 /** A big hall: decaying stereo noise. */
 function impulse(c: AudioContext, seconds: number, decay: number): AudioBuffer {
   const len = Math.floor(c.sampleRate * seconds);
