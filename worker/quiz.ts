@@ -214,6 +214,41 @@ function nextMatchTeam(s: ServerState, q: Question): string | null {
   return s.teams.find((t) => !(t.id in played))?.id ?? null;
 }
 
+/**
+ * Secret facts are revealed only once every team has answered: a reveal after
+ * each turn would tell the teams still to play whose facts are whose.
+ */
+export function holdsReveal(q: Question): boolean {
+  return q.type === "match" && q.matchSource === "fact";
+}
+
+/** The teams in the order they played this question. */
+function turnOrder(run: MatchRun): string[] {
+  return Object.keys(run.turns ?? { [run.teamId]: run.items });
+}
+
+/** Held reveal: the next team (in playing order) whose answers the TV hasn't shown yet. */
+function nextRevealTeam(run: MatchRun | undefined): string | null {
+  if (!run?.revealed) return null;
+  return turnOrder(run).find((id) => !run.revealed!.includes(id)) ?? null;
+}
+
+/** Puts a team's finished turn back on the TV, to show its answers. */
+function showTurn(run: MatchRun, teamId: string): void {
+  run.teamId = teamId;
+  run.items = run.turns?.[teamId] ?? run.items;
+  (run.revealed ??= []).push(teamId);
+}
+
+/** Starts a team's turn on the open question. */
+function startTurn(s: ServerState, quiz: Activity & { questions: Question[] }, q: Question, teamId: string, now: number): void {
+  setupMatch(s, quiz, q, teamId);
+  s.quiz.phase = "open";
+  s.quiz.openedAt = now;
+  const secs = secondsFor(quiz, q);
+  s.quiz.endsAt = secs > 0 ? now + secs * 1000 : null;
+}
+
 /** Picks a team's set for its turn: guests from other teams, the least-shown first. */
 function setupMatch(s: ServerState, quiz: Activity, q: Question, teamId: string, replaceTurn = false): void {
   const team = findTeam(s, teamId);
@@ -247,7 +282,7 @@ function setupMatch(s: ServerState, quiz: Activity, q: Question, teamId: string,
   const turns = { ...(prev?.turns ?? {}) };
   if (prev && replaceTurn) delete turns[prev.teamId];
   turns[teamId] = items;
-  (s.quiz.matches ??= {})[q.id] = { teamId, items, turns };
+  (s.quiz.matches ??= {})[q.id] = { teamId, items, turns, ...(prev?.revealed ? { revealed: prev.revealed } : {}) };
 }
 
 const MATCH_WHAT: Record<MatchSource, string> = {
@@ -873,19 +908,33 @@ export const quizHost: Record<string, Handler> = {
     if (s.quiz.phase === "open") throw new UserError("Close the current question first.");
     if (p.index === undefined) sameStep(s, p);
     const index = p.index === undefined ? s.quiz.index + 1 : int(p, "index", { min: 0, max: quiz.questions.length - 1, label: "the question" });
+    const cur = quiz.questions[s.quiz.index];
+    const pickedTeam = typeof p.matchTeamId === "string" && p.matchTeamId ? p.matchTeamId : null;
+    // Secret facts: a closed turn goes straight to the next team, answers unrevealed.
+    if (p.index === undefined && cur && holdsReveal(cur) && s.quiz.phase === "closed") {
+      const next = nextMatchTeam(s, cur);
+      if (next) {
+        startTurn(s, quiz, cur, pickedTeam ?? next, now);
+        const team = findTeam(s, s.quiz.matches![cur.id].teamId);
+        return { audit: ["quiz.open", `${quiz.name}: Q${s.quiz.index + 1}, ${teamDisplayName(team)}'s turn (answers held until every team has played)`] };
+      }
+    }
     if (p.index === undefined && s.quiz.phase !== "revealed" && s.quiz.phase !== "intro") {
       throw new UserError("Reveal the answer before moving on.");
     }
     // "Who's who?": every team takes a turn before the quiz moves on.
-    const cur = quiz.questions[s.quiz.index];
     if (p.index === undefined && cur?.type === "match" && s.quiz.phase === "revealed") {
+      // Secret facts: show the next team's answers before anything else.
+      const run = s.quiz.matches?.[cur.id];
+      const toShow = nextRevealTeam(run);
+      if (run && toShow) {
+        showTurn(run, toShow);
+        const team = findTeam(s, toShow);
+        return { audit: ["quiz.open", `${quiz.name}: Q${s.quiz.index + 1}, ${teamDisplayName(team)}'s answers revealed`] };
+      }
       const next = nextMatchTeam(s, cur);
       if (next) {
-        setupMatch(s, quiz, cur, typeof p.matchTeamId === "string" && p.matchTeamId ? p.matchTeamId : next);
-        s.quiz.phase = "open";
-        s.quiz.openedAt = now;
-        const secs = secondsFor(quiz, cur);
-        s.quiz.endsAt = secs > 0 ? now + secs * 1000 : null;
+        startTurn(s, quiz, cur, pickedTeam ?? next, now);
         const team = findTeam(s, s.quiz.matches![cur.id].teamId);
         return { audit: ["quiz.open", `${quiz.name}: Q${s.quiz.index + 1}, ${teamDisplayName(team)}'s turn`] };
       }
@@ -936,6 +985,13 @@ export const quizHost: Record<string, Handler> = {
     s.quiz.phase = "revealed";
     if (!s.quiz.revealed.includes(q.id)) s.quiz.revealed.push(q.id);
     if (q.videoId && s.video?.videoId === q.videoId) s.video = null;
+    // Secret facts: every team has played, so the TV shows the answers team by team, from the first.
+    const run = holdsReveal(q) ? s.quiz.matches?.[q.id] : undefined;
+    if (run) {
+      run.revealed ??= [];
+      const first = nextRevealTeam(run);
+      if (first) showTurn(run, first);
+    }
     grade(s, quiz, q, now);
     return { audit: ["quiz.reveal", `${quiz.name}: Q${s.quiz.index + 1} answer revealed`] };
   },
@@ -1030,7 +1086,9 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
     const marked = markAnswers(s, quiz, q);
     const ctx = markContext(s, q, answers);
     const fastest = quiz.speedBonus && !["number", "poll", "whowrote", "facemash", "match"].includes(q.type) ? marked.find((m) => m.correct) : undefined;
-    const results: QuizResult[] = marked.map((m) => ({
+    // Secret facts: only the teams whose answers the TV has shown so far.
+    const shownRun = holdsReveal(q) ? s.quiz.matches?.[q.id] : undefined;
+    const results: QuizResult[] = marked.filter((m) => !shownRun?.revealed || shownRun.revealed.includes(m.answererId)).map((m) => ({
       answererId: m.answererId,
       correct: m.correct,
       value:
@@ -1105,16 +1163,18 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
             const run = q.type === "match" ? s.quiz.matches?.[q.id] : undefined;
             if (!run) return null;
             const source = q.matchSource ?? "baby";
-            const played = Object.keys(run.turns ?? { [run.teamId]: run.items });
+            const played = turnOrder(run);
             return {
               teamId: run.teamId,
               source,
               items: run.items.map((i) => matchItemView(s, source, i)),
               names: matchNames(s, run),
-              turn: played.length,
+              turn: played.indexOf(run.teamId) + 1 || played.length,
               turns: Math.max(played.length, s.teams.length),
               nextTeamId: nextMatchTeam(s, q),
               playedTeamIds: played,
+              held: holdsReveal(q),
+              nextRevealTeamId: s.quiz.phase === "revealed" ? nextRevealTeam(run) : null,
             };
           })(),
         }

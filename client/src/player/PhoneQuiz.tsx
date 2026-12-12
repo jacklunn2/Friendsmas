@@ -321,7 +321,9 @@ function PhoneMatch({
         <p className="quiz-phone__verdict">🎯 {teamName}'s turn</p>
         <p className="phone__muted">
           {me.teamId && match.playedTeamIds.includes(me.teamId)
-            ? "Your team has had its turn. Watch the TV and see how they do."
+            ? match.held
+              ? "Your answers are locked in. They're revealed once every team has had its turn."
+              : "Your team has had its turn. Watch the TV and see how they do."
             : "Your team gets its own set soon. Watch the TV for now."}
         </p>
       </div>

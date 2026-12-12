@@ -78,13 +78,12 @@ describe("Who's who?", () => {
 
   it("gives every team a turn on one question, each with its own set, before the quiz moves on", () => {
     const s = ready();
-    const qid = addQ(s, { type: "match", matchSource: "fact", matchCount: 2, points: 1 });
+    const qid = addQ(s, { type: "match", matchSource: "oldest", matchCount: 2, points: 1 });
     addQ(s, { type: "truefalse", prompt: "Next?", correctIndex: 0 });
     runAction(s, HOST, "quiz.start", { activityId: r1(s) }, T0);
     runAction(s, HOST, "quiz.open", { at: -1 }, T0);
     const teams: string[] = [];
     const shown: string[] = [];
-    const facts: string[] = [];
     for (let turn = 1; turn <= 4; turn++) {
       const live = stageView(s, T0).quiz!.question!.match!;
       expect(live.turn).toBe(turn);
@@ -93,7 +92,6 @@ describe("Who's who?", () => {
       const key = hostView(s, [], T0).quizMatchKey!;
       expect(key.some((id) => s.teams.find((t) => t.id === live.teamId)!.memberIds.includes(id))).toBe(false);
       shown.push(...key);
-      facts.push(...live.items.map((x) => x.text!));
       // Each team gets the first one right.
       const member = s.teams.find((t) => t.id === live.teamId)!.memberIds[0];
       runAction(s, player(member), "quiz.answer", { questionId: qid, value: [key[0], ""] }, T0);
@@ -106,7 +104,6 @@ describe("Who's who?", () => {
     }
     expect(teams).toEqual(s.teams.map((t) => t.id));
     expect(new Set(shown).size).toBe(8);
-    expect(new Set(facts).size).toBe(8);
     // Every team scored for its own turn, and the quiz moved on to question 2.
     for (const t of s.teams) expect(pts(s, qid, t.id)).toBe(1);
     expect(stageView(s, T0).quiz!.question!.type).toBe("truefalse");
@@ -138,5 +135,48 @@ describe("Who's who?", () => {
     // Next turn: nobody outside that team has one left, so the host is told and nothing opens.
     expect(() => runAction(s2, HOST, "quiz.open", { at: 0 }, T0)).toThrow(/Nobody outside .* has a baby photo yet/);
     expect(s2.quiz.phase).toBe("revealed");
+  });
+
+  it("secret facts: no answers or points come out until every team has played, then the reveal goes team by team", () => {
+    const s = ready();
+    const qid = addQ(s, { type: "match", matchSource: "fact", matchCount: 2, points: 1 });
+    addQ(s, { type: "truefalse", prompt: "Next?", correctIndex: 0 });
+    runAction(s, HOST, "quiz.start", { activityId: r1(s) }, T0);
+    runAction(s, HOST, "quiz.open", { at: -1 }, T0);
+    const facts: string[] = [];
+    const keys: Record<string, string[]> = {};
+    for (let turn = 1; turn <= 4; turn++) {
+      const live = stageView(s, T0).quiz!.question!.match!;
+      expect(live.held).toBe(true);
+      expect(live.turn).toBe(turn);
+      facts.push(...live.items.map((x) => x.text!));
+      const key = hostView(s, [], T0).quizMatchKey!;
+      keys[live.teamId] = key;
+      const member = s.teams.find((t) => t.id === live.teamId)!.memberIds[0];
+      runAction(s, player(member), "quiz.answer", { questionId: qid, value: [key[0], ""] }, T0);
+      runAction(s, HOST, "quiz.close", { at: 0 }, T0);
+      // Nothing revealed, no points, and the next step is the next team's turn.
+      expect(s.quiz.phase).toBe("closed");
+      expect(stageView(s, T0).quiz!.reveal).toBeNull();
+      expect(playerView(s, member, T0).quiz!.reveal).toBeNull();
+      expect(s.ledger.filter((e) => e.questionId === qid)).toHaveLength(0);
+      const nextTeam = stageView(s, T0).quiz!.question!.match!.nextTeamId;
+      expect(nextTeam === null).toBe(turn === 4);
+      if (turn < 4) runAction(s, HOST, "quiz.open", { at: 0 }, T0);
+    }
+    expect(new Set(facts).size).toBe(8);
+    // Every team has played: the reveal starts with the first team's answers, and only theirs.
+    runAction(s, HOST, "quiz.reveal", { at: 0 }, T0);
+    for (const t of s.teams) expect(pts(s, qid, t.id)).toBe(1);
+    for (const [i, team] of s.teams.entries()) {
+      const view = stageView(s, T0).quiz!;
+      expect(view.question!.match!.teamId).toBe(team.id);
+      expect(view.reveal!.match).toEqual(keys[team.id]);
+      expect(view.reveal!.results.map((r) => r.answererId)).toEqual(s.teams.slice(0, i + 1).map((t) => t.id));
+      expect(view.question!.match!.nextRevealTeamId).toBe(s.teams[i + 1]?.id ?? null);
+      runAction(s, HOST, "quiz.open", { at: 0 }, T0);
+    }
+    // Then the quiz moves on.
+    expect(stageView(s, T0).quiz!.question!.type).toBe("truefalse");
   });
 });

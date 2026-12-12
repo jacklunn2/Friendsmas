@@ -171,10 +171,22 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
                 Close answers now
               </button>
             )}
+            {live.phase === "closed" && view.quiz?.question?.match?.held && view.quiz.question.match.nextTeamId && (
+              <button className="btn btn--primary" onClick={() => run("quiz.open", { at: live.index })}>
+                Next: {teamName(view, view.quiz.question.match.nextTeamId)}'s turn (answers stay hidden)
+              </button>
+            )}
             {live.phase === "closed" && (
               <>
-                <button className="btn btn--primary" onClick={() => run("quiz.reveal", { at: live.index })}>
-                  Reveal the answer
+                <button
+                  className={`btn ${view.quiz?.question?.match?.held && view.quiz.question.match.nextTeamId ? "btn--ghost" : "btn--primary"}`}
+                  onClick={() => run("quiz.reveal", { at: live.index })}
+                >
+                  {view.quiz?.question?.match?.held
+                    ? view.quiz.question.match.nextTeamId
+                      ? "Reveal now (before every team has played)"
+                      : "Reveal everyone's answers"
+                    : "Reveal the answer"}
                 </button>
                 <button className="btn btn--ghost" onClick={() => run("quiz.reopen", { seconds: 15, at: live.index })}>
                   Reopen for 15 seconds
@@ -189,7 +201,11 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
 
       {live.phase === "revealed" && q && (
         <div className="presenter__actions">
-          {view.quiz?.question?.match?.nextTeamId ? (
+          {view.quiz?.question?.match?.nextRevealTeamId ? (
+            <button className="btn btn--primary" onClick={() => run("quiz.open", { at: live.index })}>
+              Show {teamName(view, view.quiz.question.match.nextRevealTeamId)}'s answers
+            </button>
+          ) : view.quiz?.question?.match?.nextTeamId ? (
             <button className="btn btn--primary" onClick={() => run("quiz.open", { at: live.index })}>
               Next: {teamName(view, view.quiz.question.match.nextTeamId)}'s turn
             </button>
@@ -204,7 +220,7 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
           )}
         </div>
       )}
-      {live.phase === "revealed" && next && !view.quiz?.question?.match?.nextTeamId && <NextUp q={next} number={live.index + 2} />}
+      {live.phase === "revealed" && next && !view.quiz?.question?.match?.nextTeamId && !view.quiz?.question?.match?.nextRevealTeamId && <NextUp q={next} number={live.index + 2} />}
 
       <details className="presenter__list">
         <summary>All questions</summary>
@@ -332,7 +348,8 @@ function MatchFields(props: {
       <p className="host__muted">
         Every team takes a turn on this one question, one after another, each with its own set: {MATCH_SOURCE_LABEL[source].toLowerCase()} from guests
         on the other teams only, picked at the start of the turn, so nothing gives the answer away. The team matches each one to a name, scoring the
-        question's points for each right match. After each reveal, the next team goes; then the quiz moves on.
+        question's points for each right match. After each reveal, the next team goes; then the quiz moves on. Secret facts are different: nothing
+        is revealed until every team has played (or later teams would know whose facts are whose), then the answers are shown team by team.
       </p>
     </fieldset>
   );

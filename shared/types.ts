@@ -24,7 +24,7 @@ export const DEFAULT_RULES = [
   "Four quiz rounds of 10 questions, answered on your phones.",
   "Most questions take one answer per team. It shows on both your phones and either of you can change it: the last tap before time's up counts. Talk it over, then one of you taps.",
   "Some questions are every person for themselves. Polls: everyone in the majority scores for their team. Closest guess: if either of you is closest, your team scores.",
-  "Who's who? goes team by team. Each team gets its own set of photos or facts from people on the other teams, and matches each one to a name.",
+  "Who's who? goes team by team. Each team gets its own set of photos or facts from people on the other teams, and matches each one to a name. For secret facts, nothing is revealed until every team has had its turn.",
   "Between the quiz rounds, three Beat the House games. The hosts play too.",
   "The House matches the lowest team's score in every quiz round, and wins any tie.",
   "To play, set up Friendsmas on your phone. iPhone: in Safari tap Share, Add to Home Screen, open Friendsmas from there and tap Turn on notifications. Android: tap Turn on notifications.",
@@ -245,6 +245,10 @@ export interface LiveQuestion {
     nextTeamId: string | null;
     /** Teams that have had their turn, this one included. */
     playedTeamIds: string[];
+    /** Secret facts: nothing is revealed until every team has answered, then the answers go team by team. */
+    held: boolean;
+    /** After the reveal of a held question: the next team whose answers the TV will show (null when all are shown). */
+    nextRevealTeamId: string | null;
   } | null;
 }
 
