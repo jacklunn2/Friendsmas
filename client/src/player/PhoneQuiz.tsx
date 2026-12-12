@@ -324,7 +324,14 @@ function PhoneMatch({
             ? match.held
               ? "Your answers are locked in. They're revealed once every team has had its turn."
               : "Your team has had its turn. Watch the TV and see how they do."
-            : "Your team gets its own set soon. Watch the TV for now."}
+            : (() => {
+                // Teams go in team order; count the ones still to play before us.
+                const waiting = view.teams.filter((t) => !match.playedTeamIds.includes(t.id));
+                const ahead = waiting.findIndex((t) => t.id === me.teamId);
+                return ahead <= 0
+                  ? "Your team is up next, with its own set to match. Watch the TV for now."
+                  : `Your team gets its own set after ${ahead} more ${ahead === 1 ? "team" : "teams"}. Watch the TV for now.`;
+              })()}
         </p>
       </div>
     );

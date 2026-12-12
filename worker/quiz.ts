@@ -816,7 +816,8 @@ export const quizHost: Record<string, Handler> = {
   "quiz.question.save": (s, _a, p, now) => {
     const quiz = findQuiz(s, p.activityId);
     const fields = questionFields((p.question ?? {}) as Payload, s);
-    const imageId = typeof (p.question as Payload)?.imageId === "string" ? ((p.question as Payload).imageId as string) : null;
+    // Who's who? shows the guests' own photos, never a picture of its own.
+    const imageId = fields.type !== "match" && typeof (p.question as Payload)?.imageId === "string" ? ((p.question as Payload).imageId as string) : null;
     if (p.questionId) {
       const q = quiz.questions.find((x) => x.id === p.questionId);
       if (!q) throw new UserError("That question no longer exists.");
@@ -1157,7 +1158,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
           choices,
           optionsKind: q.type === "poll" ? (q.optionsKind ?? "custom") : q.type === "whowrote" ? "players" : null,
           mash: q.type === "facemash" ? { guests: q.pickNames?.length ?? 0, names: [...mashNames(s)], celebrity: q.accepted.length > 0 } : null,
-          imageId: q.imageId,
+          imageId: q.type === "match" ? null : q.imageId,
           points: pointsFor(quiz, q),
           solo: answerKind(quiz, q) === "individual" && quiz.kind === "team",
           match: (() => {

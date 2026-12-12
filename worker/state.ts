@@ -465,6 +465,8 @@ export function migrate(s: ServerState): ServerState {
   s.rules ??= [...DEFAULT_RULES];
   // Rules nobody has edited yet pick up the latest starting set.
   if (OLD_DEFAULT_RULES.some((old) => JSON.stringify(old) === JSON.stringify(s.rules))) s.rules = [...DEFAULT_RULES];
+  // Who's who? questions never have a picture of their own (one could be picked before).
+  for (const a of s.activities) for (const q of a.questions ?? []) if (q.type === "match" && q.imageId) q.imageId = null;
   // Test guests from before they filled in the survey.
   for (const pl of s.players) fillTestSurvey(pl, Date.now());
   s.rulesShown ??= 0;

@@ -966,7 +966,8 @@ function QuestionForm({
         </fieldset>
       )}
 
-      <div className="qform__picture">
+      {/* Who's who? shows the guests' own photos: the question has no picture of its own. */}
+      {type !== "match" && <div className="qform__picture">
         {imageId ? (
           <>
             <img src={imageUrl(imageId, code)} alt="" />
@@ -999,7 +1000,7 @@ function QuestionForm({
         )}
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files?.[0])} />
         {uploadError && <p className="form-error">{uploadError}</p>}
-      </div>
+      </div>}
       <label className="field field--inline video-pick">
         <span className="field__label">Video clip (plays on the TV when the question opens; the timer starts after it)</span>
         <select className="input input--small" value={videoId} onChange={(e) => setVideoId(e.target.value)}>
