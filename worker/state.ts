@@ -367,6 +367,26 @@ const RULES_BEFORE_TEAM_ANSWERS = [
   "The hosts' decision is final.",
 ];
 
+/** The 11 starting rules before they were cut to 8 so they fit on the TV (12 Dec 2026). */
+const RULES_BEFORE_EIGHT = [
+  "The TV draws the teams. No swapping, no complaints.",
+  "Four quiz rounds of 10 questions, answered on your phones.",
+  "Most questions take one answer per team. It shows on both your phones and either of you can change it: the last tap before time's up counts. Talk it over, then one of you taps.",
+  "Some questions are every person for themselves. Polls: everyone in the majority scores for their team. Closest guess: if either of you is closest, your team scores.",
+  "Who's who? goes team by team. Each team gets its own set of photos or facts from people on the other teams, and matches each one to a name.",
+  "Between the quiz rounds, three Beat the House games. The hosts play too.",
+  "The House matches the lowest team's score in every quiz round, and wins any tie.",
+  "To play, set up Friendsmas on your phone. iPhone: in Safari tap Share, Add to Home Screen, open Friendsmas from there and tap Turn on notifications. Android: tap Turn on notifications.",
+  "The leaderboard is revealed between rounds. Some points stay secret until then.",
+  "If the House finishes top, the House wins Friendsmas. Don't let that happen.",
+  "The hosts' decision is final.",
+];
+const WHOS_WHO = RULES_BEFORE_EIGHT.findIndex((r) => r.startsWith("Who's who?"));
+/** The same, with the two wordings the Who's who? rule had for a few hours on 12 Dec 2026. */
+const RULES_BEFORE_EIGHT_VARIANTS = [" For secret facts, nothing is revealed until every team has had its turn.", " Nothing is revealed until every team has had its turn."].map((extra) =>
+  RULES_BEFORE_EIGHT.map((r, i) => (i === WHOS_WHO ? r + extra : r)),
+);
+
 const OLD_DEFAULT_RULES: string[][] = (() => {
   const DEFAULT_RULES = RULES_BEFORE_TEAM_ANSWERS;
   const missions = "Everyone has a secret mission on their phone. Pull it off unnoticed for 5 bonus points. Get caught and it fails.";
@@ -376,7 +396,7 @@ const OLD_DEFAULT_RULES: string[][] = (() => {
   const without = DEFAULT_RULES.filter((_, i) => i !== setUp);
   const first = [...without.slice(0, setUp), missions, ...without.slice(setUp)];
   const second = [...without.slice(0, setUp), missions, notify, ...without.slice(setUp)];
-  return [first, second, RULES_BEFORE_TEAM_ANSWERS];
+  return [first, second, RULES_BEFORE_TEAM_ANSWERS, RULES_BEFORE_EIGHT, ...RULES_BEFORE_EIGHT_VARIANTS];
 })();
 
 /** Fills in fields added after an event was first created. */
@@ -393,6 +413,8 @@ export function migrate(s: ServerState): ServerState {
   // Rules nobody has edited yet pick up the latest starting set.
   if (OLD_DEFAULT_RULES.some((old) => JSON.stringify(old) === JSON.stringify(s.rules))) s.rules = [...DEFAULT_RULES];
   s.rulesShown ??= 0;
+  // Fewer rules than the TV had reached (the rules were cut): stop at the last one.
+  if (s.rulesShown > s.rules.length) s.rulesShown = s.rules.length;
   s.missions ??= freshMissions(s);
   s.prize ??= { trophyImageId: null, pastWinners: [] };
   s.openJoin ??= true;

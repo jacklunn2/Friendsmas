@@ -21,18 +21,15 @@ export type StageScreen = "teams" | "activity" | "quiz" | "results" | "standings
 /** The rules of the evening, shown on the TV one at a time before the draw. The host can rewrite them. */
 export const DEFAULT_RULES = [
   "The TV draws the teams. No swapping, no complaints.",
-  "Four quiz rounds of 10 questions, answered on your phones.",
-  "Most questions take one answer per team. It shows on both your phones and either of you can change it: the last tap before time's up counts. Talk it over, then one of you taps.",
-  "Some questions are every person for themselves. Polls: everyone in the majority scores for their team. Closest guess: if either of you is closest, your team scores.",
-  "Who's who? goes team by team. Each team gets its own set of photos or facts from people on the other teams, and matches each one to a name. Nothing is revealed until every team has had its turn.",
-  "Between the quiz rounds, three Beat the House games. The hosts play too.",
-  "The House matches the lowest team's score in every quiz round, and wins any tie.",
-  "To play, set up Friendsmas on your phone. iPhone: in Safari tap Share, Add to Home Screen, open Friendsmas from there and tap Turn on notifications. Android: tap Turn on notifications.",
-  "The leaderboard is revealed between rounds. Some points stay secret until then.",
-  "If the House finishes top, the House wins Friendsmas. Don't let that happen.",
+  "Four quiz rounds, answered on your phones. Most questions take one answer per team: talk it over, and the last tap before time's up counts.",
+  "Some questions are every person for themselves. Polls: everyone in the majority scores. Closest guess: closest scores for their team.",
+  "Who's who? goes team by team, matching photos or facts from the other teams to names. Nothing is revealed until every team has had a go.",
+  "Between rounds, three Beat the House games. The hosts play too. The House scores the same as the lowest team in each quiz round, and wins any tie.",
+  "The leaderboard is revealed between rounds. If the House finishes top, the House wins Friendsmas. Don't let that happen.",
+  "Set up Friendsmas on your phone and turn on notifications. iPhone: in Safari tap Share, Add to Home Screen, and open it from there.",
   "The hosts' decision is final.",
 ];
-export const RULES_MAX = 12;
+export const RULES_MAX = 8;
 
 /** The public half of the event's notification key. The private half is the VAPID_PRIVATE_KEY secret. */
 export const VAPID_PUBLIC_KEY = "BFzgd8nQJhqMQ2yC_yYsZI_SymcfePk4XFxKsEtaEAEiPEZ3IzoKcm-chMyfZb_T2Bp4yFINg1cKdN2MVP6Emw0";

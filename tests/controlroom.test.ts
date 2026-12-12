@@ -128,7 +128,7 @@ describe("the rules of the evening", () => {
     for (const p of s.players) runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
     runAction(s, HOST, "draw.lock", {}, T0);
     expect(s.stage.screen).toBe("teams");
-    expect(() => runAction(s, HOST, "rules.save", { items: Array.from({ length: 13 }, (_, i) => `Rule ${i}`) }, T0)).toThrow(/Up to/);
+    expect(() => runAction(s, HOST, "rules.save", { items: Array.from({ length: 9 }, (_, i) => `Rule ${i}`) }, T0)).toThrow(/Up to/);
   });
 });
 
@@ -137,7 +137,8 @@ describe("the rules, after notifications were added", () => {
     const s = freshState(T0);
     migrate(s);
     const latest = [...s.rules!];
-    expect(latest.some((r) => r.startsWith("To play, set up Friendsmas"))).toBe(true);
+    expect(latest.some((r) => r.startsWith("Set up Friendsmas on your phone"))).toBe(true);
+    expect(latest.length).toBeLessThanOrEqual(8);
     // Guests don't know about secret missions until one arrives.
     expect(latest.join(" ")).not.toMatch(/mission/i);
     const missions = "Everyone has a secret mission on their phone. Pull it off unnoticed for 5 bonus points. Get caught and it fails.";
@@ -165,6 +166,25 @@ describe("the rules, after notifications were added", () => {
       migrate(s);
       expect(s.rules).toEqual(latest);
     }
+    // The 11 rules from before they were cut to 8, even mid-way through showing them.
+    s.rules = [
+
+  "The TV draws the teams. No swapping, no complaints.",
+  "Four quiz rounds of 10 questions, answered on your phones.",
+  "Most questions take one answer per team. It shows on both your phones and either of you can change it: the last tap before time's up counts. Talk it over, then one of you taps.",
+  "Some questions are every person for themselves. Polls: everyone in the majority scores for their team. Closest guess: if either of you is closest, your team scores.",
+  "Who's who? goes team by team. Each team gets its own set of photos or facts from people on the other teams, and matches each one to a name.",
+  "Between the quiz rounds, three Beat the House games. The hosts play too.",
+  "The House matches the lowest team's score in every quiz round, and wins any tie.",
+  "To play, set up Friendsmas on your phone. iPhone: in Safari tap Share, Add to Home Screen, open Friendsmas from there and tap Turn on notifications. Android: tap Turn on notifications.",
+  "The leaderboard is revealed between rounds. Some points stay secret until then.",
+  "If the House finishes top, the House wins Friendsmas. Don't let that happen.",
+  "The hosts' decision is final.",
+    ];
+    s.rulesShown = 11;
+    migrate(s);
+    expect(s.rules).toEqual(latest);
+    expect(s.rulesShown).toBe(latest.length);
     s.rules = ["Our own rule"];
     migrate(s);
     expect(s.rules).toEqual(["Our own rule"]);
