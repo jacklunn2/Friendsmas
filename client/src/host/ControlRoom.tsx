@@ -364,12 +364,12 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
         : `Question ${qz.index + 1} of ${qz.total}: ${view.quizAnswers.length} of ${total} answered${left}`;
       onClick = () => act("quiz.close", { at: qz.index });
     } else if (qz.phase === "closed" && qz.question?.match?.held && qz.question.match.nextTeamId) {
-      // Secret facts: no reveal between turns, or later teams would know whose facts are whose.
+      // Who's who?: no reveal between turns, or later teams would know who's who.
       const m = qz.question.match;
       const t = view.teams.find((x) => x.id === m.nextTeamId);
       const left = m.turns - m.turn;
       label = `Next: ${t ? teamDisplayName(t) : "the next team"}'s turn`;
-      hint = `Secret facts: answers stay hidden until every team has played. ${left} more ${left === 1 ? "team" : "teams"} to go.`;
+      hint = `Who's who?: answers stay hidden until every team has played. ${left} more ${left === 1 ? "team" : "teams"} to go.`;
       onClick = () => act("quiz.open", { at: qz.index });
     } else if (qz.phase === "closed") {
       const toCheck = view.quizAnswers.filter((x) => x.auto === "close" && x.override === null).length;
@@ -383,7 +383,7 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
     } else if (qz.question?.match?.nextRevealTeamId) {
       const t = view.teams.find((x) => x.id === qz.question!.match!.nextRevealTeamId);
       label = `Show ${t ? teamDisplayName(t) : "the next team"}'s answers`;
-      hint = "Secret facts: revealing the answers team by team.";
+      hint = "Who's who?: revealing the answers team by team.";
       onClick = () => act("quiz.open", { at: qz.index });
     } else if (qz.question?.match?.nextTeamId) {
       const t = view.teams.find((x) => x.id === qz.question!.match!.nextTeamId);

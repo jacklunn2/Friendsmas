@@ -170,9 +170,9 @@ export interface MatchRun {
   /** Every team's set so far, this turn included. */
   turns?: Record<string, MatchItem[]>;
   /**
-   * Secret facts: teams whose answers the TV has shown. Fact turns aren't
-   * revealed one by one (that would give away whose fact is whose to the teams
-   * still to play); once every team has answered, the reveal goes team by team.
+   * Teams whose answers the TV has shown. Turns aren't revealed one by one
+   * (that would give away who's who to the teams still to play); once every
+   * team has answered, the reveal goes team by team.
    */
   revealed?: string[];
 }

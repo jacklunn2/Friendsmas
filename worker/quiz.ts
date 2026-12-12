@@ -215,11 +215,12 @@ function nextMatchTeam(s: ServerState, q: Question): string | null {
 }
 
 /**
- * Secret facts are revealed only once every team has answered: a reveal after
- * each turn would tell the teams still to play whose facts are whose.
+ * "Who's who?" is revealed only once every team has answered: a reveal after
+ * each turn would tell the teams still to play who's who (the same photo,
+ * screen time or person can come up again in a later team's set).
  */
 export function holdsReveal(q: Question): boolean {
-  return q.type === "match" && q.matchSource === "fact";
+  return q.type === "match";
 }
 
 /** The teams in the order they played this question. */
@@ -910,7 +911,7 @@ export const quizHost: Record<string, Handler> = {
     const index = p.index === undefined ? s.quiz.index + 1 : int(p, "index", { min: 0, max: quiz.questions.length - 1, label: "the question" });
     const cur = quiz.questions[s.quiz.index];
     const pickedTeam = typeof p.matchTeamId === "string" && p.matchTeamId ? p.matchTeamId : null;
-    // Secret facts: a closed turn goes straight to the next team, answers unrevealed.
+    // Who's who?: a closed turn goes straight to the next team, answers unrevealed.
     if (p.index === undefined && cur && holdsReveal(cur) && s.quiz.phase === "closed") {
       const next = nextMatchTeam(s, cur);
       if (next) {
@@ -924,7 +925,7 @@ export const quizHost: Record<string, Handler> = {
     }
     // "Who's who?": every team takes a turn before the quiz moves on.
     if (p.index === undefined && cur?.type === "match" && s.quiz.phase === "revealed") {
-      // Secret facts: show the next team's answers before anything else.
+      // Who's who?: show the next team's answers before anything else.
       const run = s.quiz.matches?.[cur.id];
       const toShow = nextRevealTeam(run);
       if (run && toShow) {
@@ -985,7 +986,7 @@ export const quizHost: Record<string, Handler> = {
     s.quiz.phase = "revealed";
     if (!s.quiz.revealed.includes(q.id)) s.quiz.revealed.push(q.id);
     if (q.videoId && s.video?.videoId === q.videoId) s.video = null;
-    // Secret facts: every team has played, so the TV shows the answers team by team, from the first.
+    // Who's who?: every team has played, so the TV shows the answers team by team, from the first.
     const run = holdsReveal(q) ? s.quiz.matches?.[q.id] : undefined;
     if (run) {
       run.revealed ??= [];
@@ -1086,7 +1087,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
     const marked = markAnswers(s, quiz, q);
     const ctx = markContext(s, q, answers);
     const fastest = quiz.speedBonus && !["number", "poll", "whowrote", "facemash", "match"].includes(q.type) ? marked.find((m) => m.correct) : undefined;
-    // Secret facts: only the teams whose answers the TV has shown so far.
+    // Who's who?: only the teams whose answers the TV has shown so far.
     const shownRun = holdsReveal(q) ? s.quiz.matches?.[q.id] : undefined;
     const results: QuizResult[] = marked.filter((m) => !shownRun?.revealed || shownRun.revealed.includes(m.answererId)).map((m) => ({
       answererId: m.answererId,

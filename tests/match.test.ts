@@ -137,7 +137,7 @@ describe("Who's who?", () => {
     expect(s2.quiz.phase).toBe("revealed");
   });
 
-  it("secret facts: no answers or points come out until every team has played, then the reveal goes team by team", () => {
+  it("no answers or points come out until every team has played, then the reveal goes team by team", () => {
     const s = ready();
     const qid = addQ(s, { type: "match", matchSource: "fact", matchCount: 2, points: 1 });
     addQ(s, { type: "truefalse", prompt: "Next?", correctIndex: 0 });

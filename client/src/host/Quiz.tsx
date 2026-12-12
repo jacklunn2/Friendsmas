@@ -348,8 +348,8 @@ function MatchFields(props: {
       <p className="host__muted">
         Every team takes a turn on this one question, one after another, each with its own set: {MATCH_SOURCE_LABEL[source].toLowerCase()} from guests
         on the other teams only, picked at the start of the turn, so nothing gives the answer away. The team matches each one to a name, scoring the
-        question's points for each right match. After each reveal, the next team goes; then the quiz moves on. Secret facts are different: nothing
-        is revealed until every team has played (or later teams would know whose facts are whose), then the answers are shown team by team.
+        question's points for each right match. Nothing is revealed until every team has played (or later teams would know who's who), then the
+        answers are shown team by team before the quiz moves on.
       </p>
     </fieldset>
   );
