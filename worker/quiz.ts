@@ -187,11 +187,11 @@ export function matchPool(s: ServerState, source: MatchSource, teamId: string | 
   return guestsInPlay(s, true).filter((p) => p.teamId !== teamId && hasSurveyItem(p, source));
 }
 
-/** The names a team picks from: everyone in play outside that team. */
-function matchNames(s: ServerState, run: MatchRun): PollOptionView[] {
+/** The names a team picks from: everyone playing (the set itself only ever comes from the other teams). */
+function matchNames(s: ServerState, _run: MatchRun): PollOptionView[] {
   return guestsInPlay(s, true)
-    .filter((p) => p.teamId !== run.teamId)
-    .map((p) => ({ key: p.id, label: p.name }));
+    .map((p) => ({ key: p.id, label: p.name }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /** Every team's set so far, in every "Who's who?" of this quiz (this turn's set left out). */
@@ -1033,7 +1033,7 @@ export const quizPlayer: Record<string, Handler> = {
       const picks = raw.map((x) => (typeof x === "string" ? x : ""));
       if (picks.some((x) => x && !allowed.has(x))) throw new UserError("Pick names from the list.");
       const named = picks.filter(Boolean);
-      if (!named.length) throw new UserError("Pick at least one name first.");
+      if (named.length !== run.items.length) throw new UserError("Pick a name for each one before locking in.");
       if (new Set(named).size !== named.length) throw new UserError("Each name can only be used once.");
       value = JSON.stringify(picks);
     } else if (q.type === "facemash") {
@@ -1064,6 +1064,11 @@ export const quizPlayer: Record<string, Handler> = {
     const prev = byQuestion[answererId];
     // The time of the first answer counts for the speed bonus, unless it changes.
     byQuestion[answererId] = { value, by: me.id, at: prev && prev.value === value ? prev.at : now };
+    // Who's who?: locking in is final and ends the team's turn.
+    if (q.type === "match") {
+      closeQuestion(s);
+      return { audit: ["quiz.answer", `${quiz.name}: Q${s.quiz.index + 1}, ${teamDisplayName(findTeam(s, me.teamId))} locked in their answers`] };
+    }
     return {};
   },
 };

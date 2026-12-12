@@ -289,7 +289,6 @@ function PhoneMatch({
     if (ours && open) navigator.vibrate?.(120);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const name = (id: string) => view.players.find((p) => p.id === id)?.name ?? "?";
-  const changed = !saved || saved.some((x, i) => x !== picks[i]);
 
   if (revealed) {
     const result = revealed.results.find((r) => r.answererId === match.teamId);
@@ -345,7 +344,7 @@ function PhoneMatch({
         onSubmit(picks);
       }}
     >
-      <p className="phone__muted">Your team's turn! Pick who each one belongs to. Each name once.</p>
+      <p className="phone__muted">{saved ? "Your answers are locked in." : "Your team's turn! Pick a name for each one (each name once), then lock in. Either of you can do it, and it's final."}</p>
       <ol className={`match-phone__items${match.items.some((it) => it.imageId) ? " match-phone__items--photos" : ""}`}>
         {match.items.map((it, i) => (
           <li key={i} className="match-phone__item">
@@ -354,7 +353,7 @@ function PhoneMatch({
             <select
               className="input"
               value={picks[i] ?? ""}
-              disabled={!open}
+              disabled={!open || !!saved}
               aria-label={`Who is ${OPTION_LETTERS[i]}?`}
               onChange={(e) => setPicks(picks.map((x, j) => (j === i ? e.target.value : x)))}
             >
@@ -368,11 +367,17 @@ function PhoneMatch({
           </li>
         ))}
       </ol>
-      <button className="btn btn--primary btn--block" disabled={!open || busy || !picks.some(Boolean) || !changed}>
-        {saved ? (changed ? "Change our answers" : "Answers in") : "Lock in our answers"}
-      </button>
+      {!saved && (
+        <button className="btn btn--primary btn--block" disabled={!open || busy || picks.some((x) => !x)}>
+          {picks.some((x) => !x) ? `Pick ${picks.filter((x) => !x).length} more` : "Lock in our answers"}
+        </button>
+      )}
       <p className="quiz-phone__mine" aria-live="polite">
-        {saved ? `Locked in by ${byName}.${open ? " Either of you can change it until time's up." : ""}` : open ? "No answer from your team yet." : "Answers are closed."}
+        {saved
+          ? `🔒 Locked in by ${byName}. The correct answers are revealed at the end, once every team has had its turn.`
+          : open
+            ? "No answer from your team yet."
+            : "Time's up for your team."}
       </p>
     </form>
   );

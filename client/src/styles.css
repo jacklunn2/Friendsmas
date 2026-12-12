@@ -6588,14 +6588,17 @@ img.member__emoji {
 .match-item.is-wrong {
   border-color: rgba(230, 110, 110, 0.6);
 }
-.match-board__names {
+.match-board__locked {
   margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6vw 1.4vw;
-  font-size: 1.8vw;
-  font-weight: 600;
+  padding: 1vw 1.6vw;
+  border-radius: 0.8vw;
+  border: 1px solid var(--brass);
+  background: rgba(20, 30, 25, 0.6);
+  font-size: 1.9vw;
+  font-weight: 700;
   color: var(--mist);
+  text-align: center;
+  animation: pop-in 0.4s ease both;
 }
 
 /* "Who's who?" on a phone */

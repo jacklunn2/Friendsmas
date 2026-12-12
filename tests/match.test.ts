@@ -40,7 +40,7 @@ const pts = (s: ServerState, qid: string, teamId: string) =>
   s.ledger.filter((e) => !e.voided && e.questionId === qid && e.teamId === teamId).reduce((n, e) => n + e.points, 0);
 
 describe("Who's who?", () => {
-  it("goes to one team, only shows other teams' guests, and scores each right match", () => {
+  it("goes to one team, only shows other teams' guests (names list everyone), and scores each right match", () => {
     const s = ready();
     const qid = addQ(s, { type: "match", matchSource: "baby", matchCount: 4, points: 2, bonus: 3 });
     expect(s.activities.find((a) => a.id === r1(s))!.questions![0].prompt).toBe("Whose baby photo is whose?");
@@ -53,8 +53,7 @@ describe("Who's who?", () => {
     // Nothing from the answering team, in the pictures or the names.
     const key = hostView(s, [], T0).quizMatchKey!;
     expect(key.some((id) => team.memberIds.includes(id))).toBe(false);
-    expect(live.names.some((n) => team.memberIds.includes(n.key))).toBe(false);
-    expect(live.names).toHaveLength(6);
+    expect(live.names).toHaveLength(8);
     // Guests and the TV never see who's who before the reveal.
     expect(stageView(s, T0).quiz!.reveal).toBeNull();
     expect(live.items.every((i) => i.imageId?.startsWith("snap-baby-"))).toBe(true);
@@ -63,12 +62,15 @@ describe("Who's who?", () => {
     // Other teams can't answer.
     const outsider = s.teams[1].memberIds[0];
     expect(() => runAction(s, player(outsider), "quiz.answer", { questionId: qid, value: key }, T0)).toThrow(/This one's for/);
-    // Names can't repeat or come from the team.
-    expect(() => runAction(s, player(team.memberIds[0]), "quiz.answer", { questionId: qid, value: [key[0], key[0], "", ""] }, T0)).toThrow(/only be used once/);
-    expect(() => runAction(s, player(team.memberIds[0]), "quiz.answer", { questionId: qid, value: [team.memberIds[1], "", "", ""] }, T0)).toThrow(/from the list/);
+    // Every one needs a name, names can't repeat, and they come from the list.
+    expect(() => runAction(s, player(team.memberIds[0]), "quiz.answer", { questionId: qid, value: [key[0], "", "", ""] }, T0)).toThrow(/a name for each one/);
+    expect(() => runAction(s, player(team.memberIds[0]), "quiz.answer", { questionId: qid, value: [key[0], key[0], key[1], key[2]] }, T0)).toThrow(/only be used once/);
+    expect(() => runAction(s, player(team.memberIds[0]), "quiz.answer", { questionId: qid, value: ["nobody", key[1], key[2], key[3]] }, T0)).toThrow(/from the list/);
 
-    // Three of four right: 6 points, no bonus.
-    runAction(s, player(team.memberIds[1]), "quiz.answer", { questionId: qid, value: [key[0], key[1], key[2], ""] }, T0 + 5);
+    // Three of four right (the fourth is someone not in the set): 6 points, no bonus. Locking in ends the turn.
+    const other = live.names.find((n) => !key.includes(n.key))!.key;
+    runAction(s, player(team.memberIds[1]), "quiz.answer", { questionId: qid, value: [key[0], key[1], key[2], other] }, T0 + 5);
+    expect(s.quiz.phase).toBe("closed");
     runAction(s, HOST, "quiz.reveal", {}, T0 + 10);
     expect(pts(s, qid, team.id)).toBe(6);
     const reveal = stageView(s, T0).quiz!.reveal!;
@@ -92,12 +94,13 @@ describe("Who's who?", () => {
       const key = hostView(s, [], T0).quizMatchKey!;
       expect(key.some((id) => s.teams.find((t) => t.id === live.teamId)!.memberIds.includes(id))).toBe(false);
       shown.push(...key);
+      // Teams that have had their turn (or are waiting) can't answer.
+      const other = s.teams.find((t) => t.id !== live.teamId)!.memberIds[0];
+      const wrong = live.names.find((n) => !key.includes(n.key))!.key;
+      expect(() => runAction(s, player(other), "quiz.answer", { questionId: qid, value: [key[0], wrong] }, T0)).toThrow(/This one's for/);
       // Each team gets the first one right.
       const member = s.teams.find((t) => t.id === live.teamId)!.memberIds[0];
-      runAction(s, player(member), "quiz.answer", { questionId: qid, value: [key[0], ""] }, T0);
-      // Teams that have had their turn (or are waiting) can't answer now.
-      const other = s.teams.find((t) => t.id !== live.teamId)!.memberIds[0];
-      expect(() => runAction(s, player(other), "quiz.answer", { questionId: qid, value: [key[0], ""] }, T0)).toThrow(/This one's for/);
+      runAction(s, player(member), "quiz.answer", { questionId: qid, value: [key[0], wrong] }, T0);
       runAction(s, HOST, "quiz.reveal", { at: 0 }, T0);
       expect(live.nextTeamId === null).toBe(turn === 4);
       runAction(s, HOST, "quiz.open", { at: 0 }, T0);
@@ -120,8 +123,8 @@ describe("Who's who?", () => {
     const live = stageView(s, T0).quiz!.question!.match!;
     expect(live.teamId).toBe(other.id);
     expect(live.items.every((i) => /a day$/.test(i.text!))).toBe(true);
-    runAction(s, player(other.memberIds[0]), "quiz.answer", { questionId: stageView(s, T0).quiz!.question!.id, value: [live.names[0].key, "", "", "", "", ""] }, T0);
-    expect(() => runAction(s, HOST, "quiz.matchTeam", { teamId: s.teams[0].id, at: 0 }, T0)).toThrow(/already answered/);
+    runAction(s, player(other.memberIds[0]), "quiz.answer", { questionId: stageView(s, T0).quiz!.question!.id, value: hostView(s, [], T0).quizMatchKey! }, T0);
+    expect(() => runAction(s, HOST, "quiz.matchTeam", { teamId: s.teams[0].id, at: 0 }, T0)).toThrow(/while the question is open|already answered/);
 
     // Only two guests outside the team have a baby photo: it shows two.
     const s2 = ready();
@@ -153,8 +156,9 @@ describe("Who's who?", () => {
       const key = hostView(s, [], T0).quizMatchKey!;
       keys[live.teamId] = key;
       const member = s.teams.find((t) => t.id === live.teamId)!.memberIds[0];
-      runAction(s, player(member), "quiz.answer", { questionId: qid, value: [key[0], ""] }, T0);
-      runAction(s, HOST, "quiz.close", { at: 0 }, T0);
+      const wrong = live.names.find((n) => !key.includes(n.key))!.key;
+      runAction(s, player(member), "quiz.answer", { questionId: qid, value: [key[0], wrong] }, T0);
+      // Locking in ends the turn: the TV says the answers are locked in.
       // Nothing revealed, no points, and the next step is the next team's turn.
       expect(s.quiz.phase).toBe("closed");
       expect(stageView(s, T0).quiz!.reveal).toBeNull();

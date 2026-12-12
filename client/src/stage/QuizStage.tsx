@@ -102,7 +102,14 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
           )}
           <h1 className={`quiz-q__prompt${q.type === "whowrote" ? " quiz-q__prompt--fact" : ""}`}>{q.type === "whowrote" ? `“${q.prompt}”` : q.prompt}</h1>
           {q.match ? (
-            <MatchBoard key={q.match.teamId} q={q} view={view} players={players} reveal={revealed ? qz.reveal! : null} />
+            <MatchBoard
+              key={q.match.teamId}
+              q={q}
+              view={view}
+              players={players}
+              reveal={revealed ? qz.reveal! : null}
+              locked={qz.phase === "closed" || qz.answeredIds.includes(q.match.teamId)}
+            />
           ) : voting ? (
             revealed ? (
               q.type === "whowrote" ? (
@@ -168,7 +175,8 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
           )}
         </div>
       </div>
-      <ul className={`quiz-status${qz.kind === "individual" ? " quiz-status--players" : ""}`}>
+      {/* Who's who?: just the set while a team plays; the team's score shows at the reveal. */}
+      {(!q.match || revealed) && <ul className={`quiz-status${qz.kind === "individual" ? " quiz-status--players" : ""}`}>
         {answerers.map((x) => {
           const r = results.get(x.id);
           const state = revealed ? (r?.correct ? "right" : "wrong") : answered.has(x.id) ? "in" : "waiting";
@@ -189,7 +197,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
             </li>
           );
         })}
-      </ul>
+      </ul>}
     </section>
   );
 }
@@ -282,11 +290,13 @@ function MatchBoard({
   view,
   players,
   reveal,
+  locked,
 }: {
   q: LiveQuestion;
   view: StageView;
   players: Map<string, PublicPlayer>;
   reveal: NonNullable<StageView["quiz"]>["reveal"] | null;
+  locked: boolean;
 }) {
   const m = q.match!;
   const photos = m.items.some((i) => i.imageId);
@@ -313,11 +323,9 @@ function MatchBoard({
           );
         })}
       </ol>
-      {!reveal && (
-        <p className="match-board__names">
-          {m.names.map((n) => (
-            <span key={n.key}>{n.label}</span>
-          ))}
+      {!reveal && locked && (
+        <p className="match-board__locked" role="status">
+          🔒 Answers locked in. The correct answers are revealed at the end, once every team has had its turn.
         </p>
       )}
     </div>
