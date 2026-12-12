@@ -188,7 +188,7 @@ export function VideosPanel({ view, run }: { view: HostView; run: Run }) {
         the activity goes on the TV, or link clips that you play with a button when you reach that point. They play full screen, with sound.
       </p>
       <div className="row__actions">
-        <input ref={input} type="file" accept="video/mp4,video/webm,video/quicktime,.mov" hidden onChange={(e) => choose(e.target.files?.[0]).then(() => (e.target.value = ""))} />
+        <input ref={input} type="file" accept="video/*,.mp4,.m4v,.mov,.webm" hidden onChange={(e) => choose(e.target.files?.[0]).then(() => (e.target.value = ""))} />
         <button className="btn btn--small btn--secondary" disabled={progress !== null} onClick={() => input.current?.click()}>
           {progress !== null ? `Uploading… ${Math.round(progress * 100)}%` : "Upload a video"}
         </button>

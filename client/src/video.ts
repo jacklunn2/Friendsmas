@@ -21,8 +21,24 @@ function probeDuration(file: File): Promise<number | null> {
   });
 }
 
+/**
+ * The file's type, from its extension first: computers and phones often report
+ * a blank or unusual type for perfectly good MP4s (video/x-m4v, video/mp4v-es…).
+ */
+function videoType(file: File): string {
+  const ext = file.name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] ?? "";
+  if (ext === "mp4" || ext === "m4v") return "video/mp4";
+  if (ext === "mov" || ext === "qt") return "video/quicktime";
+  if (ext === "webm") return "video/webm";
+  const t = file.type.toLowerCase();
+  if (/mp4|m4v/.test(t)) return "video/mp4";
+  if (/quicktime/.test(t)) return "video/quicktime";
+  if (/webm/.test(t)) return "video/webm";
+  return t;
+}
+
 export async function uploadVideo(file: File, onProgress: (fraction: number) => void): Promise<string> {
-  const type = file.type || (file.name.toLowerCase().endsWith(".mov") ? "video/quicktime" : "");
+  const type = videoType(file);
   if (!(VIDEO_TYPES as readonly string[]).includes(type)) throw new Error("Videos must be MP4, WebM or MOV files.");
   if (file.size > VIDEO_MAX_BYTES) throw new Error(`Videos can be up to ${Math.round(VIDEO_MAX_BYTES / 1024 / 1024)} MB. Trim it or lower its quality first.`);
   const token = storage("fm.hostToken").get() ?? "";
