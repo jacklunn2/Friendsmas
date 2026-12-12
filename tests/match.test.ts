@@ -180,3 +180,34 @@ describe("Who's who?", () => {
     expect(stageView(s, T0).quiz!.question!.type).toBe("truefalse");
   });
 });
+
+describe("test guests in a rehearsal", () => {
+  it("come with baby and oldest photos, secret facts and screen times, so every Who's who? can run", () => {
+    const s = freshState(T0);
+    migrate(s);
+    runAction(s, HOST, "rehearsal.start", { count: 6 }, T0);
+    const tests = s.players.filter((p) => p.isTest);
+    expect(tests).toHaveLength(6);
+    for (const p of tests) {
+      expect(p.snaps?.baby).toBe(`test-baby-${p.id}`);
+      expect(p.snaps?.oldest).toBe(`test-oldest-${p.id}`);
+      expect(p.answers?.facts).toHaveLength(2);
+      expect(typeof p.answers?.screenMinutes).toBe("number");
+    }
+    // Their made-up dishes stay off the menu.
+    expect(stageView(s, T0).menu).toEqual([]);
+    runAction(s, HOST, "draw.lock", {}, T0);
+    let now = T0 + 1000;
+    while (s.draw.phase !== "complete") {
+      runAction(s, HOST, "draw.spin", { expectedStep: s.draw.step }, now);
+      now += SPIN_MS + FINAL_REVEAL_MS;
+    }
+    for (const source of ["baby", "oldest", "fact", "screen"]) addQ(s, { type: "match", matchSource: source, matchCount: 4 });
+    runAction(s, HOST, "quiz.start", { activityId: r1(s) }, now);
+    for (let i = 0; i < 4; i++) {
+      runAction(s, HOST, "quiz.open", { index: i }, now);
+      expect(stageView(s, now).quiz!.question!.match!.items.length).toBe(4);
+      runAction(s, HOST, "quiz.close", { at: i }, now);
+    }
+  });
+});

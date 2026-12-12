@@ -266,6 +266,13 @@ export class EventRoom extends DurableObject<Env> {
 
   private serveImage(id: string, url: URL): Response {
     if (url.searchParams.get("c") !== this.state.eventCode) return new Response("Not found", { status: 404 });
+    // Test guests' survey photos are drawn here, not stored.
+    const test = id.match(/^test-(baby|oldest)-([A-Za-z0-9_-]+)$/);
+    if (test) {
+      return new Response(testPhoto(test[1] as "baby" | "oldest", test[2]), {
+        headers: { "content-type": "image/svg+xml", "cache-control": "private, max-age=86400", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" },
+      });
+    }
     const row = this.ctx.storage.sql
       .exec<{ type: string; data: ArrayBuffer }>("SELECT type, data FROM images WHERE id = ?", id)
       .toArray()[0];
@@ -805,4 +812,26 @@ async function safeEqual(a: string, b: string): Promise<boolean> {
   let diff = 0;
   for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
   return diff === 0;
+}
+
+/**
+ * A made-up survey photo for a test guest: a tall picture (to check nothing
+ * gets cropped) with a big emoji and a number, never the guest's name, so a
+ * Who's who? can't be read off the picture.
+ */
+function testPhoto(kind: "baby" | "oldest", playerId: string): string {
+  let h = 2166136261;
+  for (const ch of kind + playerId) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+  const hue = h % 360;
+  const emoji = kind === "baby" ? ["👶", "🍼", "🧸", "🐣"][h % 4] : ["📷", "🏖️", "🎂", "🐶", "🚲", "🎄"][h % 6];
+  const label = kind === "baby" ? "Baby photo" : "Oldest photo";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">
+<rect width="600" height="800" fill="hsl(${hue},45%,72%)"/>
+<rect x="24" y="24" width="552" height="752" rx="28" fill="none" stroke="hsl(${hue},40%,35%)" stroke-width="10" stroke-dasharray="26 18"/>
+<text x="300" y="120" font-family="sans-serif" font-size="44" font-weight="700" text-anchor="middle" fill="hsl(${hue},40%,25%)">TOP OF PHOTO</text>
+<text x="300" y="470" font-size="260" text-anchor="middle">${emoji}</text>
+<text x="300" y="610" font-family="sans-serif" font-size="56" font-weight="800" text-anchor="middle" fill="hsl(${hue},40%,20%)">${label} #${(h % 90) + 10}</text>
+<text x="300" y="740" font-family="sans-serif" font-size="44" font-weight="700" text-anchor="middle" fill="hsl(${hue},40%,25%)">BOTTOM OF PHOTO</text>
+</svg>`;
 }

@@ -141,7 +141,8 @@ export function questionnaireView(q: Questionnaire | null | undefined, s?: Serve
 
 /** Guests who count for the menu and the questionnaire list. */
 function guestsWithAnswers(s: ServerState): (ServerPlayer & { answers: Questionnaire })[] {
-  return s.players.filter((p): p is ServerPlayer & { answers: Questionnaire } => !!p.answers && p.status !== "pending");
+  // Test guests' made-up answers stay out of the food list, the menu and the survey counts.
+  return s.players.filter((p): p is ServerPlayer & { answers: Questionnaire } => !!p.answers && p.status !== "pending" && !p.isTest);
 }
 
 /** The food list for the TV: dish, category and notes only. Never facts. A dish brought by two people appears once. */

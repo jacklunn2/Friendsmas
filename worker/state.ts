@@ -349,6 +349,59 @@ export function freshStage(): StageState {
   return { screen: "teams", activityId: null, timer: null };
 }
 
+// ---------------------------------------------------------------------------
+// Test guests fill in the survey too, so a rehearsal can try every question
+// type: made-up baby and oldest photos (drawn by the server, ids start
+// "test-"), two secret facts and a screen time each.
+
+const TEST_FACTS = [
+  "Once got lost in IKEA for over an hour.",
+  "Has never seen a single Star Wars film.",
+  "Can recite the alphabet backwards in under ten seconds.",
+  "Was in a school musical as a talking tree.",
+  "Has eaten a whole Christmas pudding alone.",
+  "Once met a famous cricketer at a petrol station.",
+  "Is secretly scared of seagulls.",
+  "Has been to five countries in one week.",
+  "Can't whistle at all.",
+  "Won a pie-eating contest at age twelve.",
+  "Still has their first ever phone.",
+  "Once fell asleep at a concert, front row.",
+  "Has a tattoo nobody here has seen.",
+  "Learned to drive in a paddock.",
+  "Has never been on a plane.",
+  "Once sang the national anthem at a footy game.",
+];
+
+/** A small number from a string, so a test guest's made-up answers stay the same. */
+function seed(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Gives a test guest survey answers and photos, if they don't have them yet. */
+export function fillTestSurvey(pl: ServerPlayer, now: number): void {
+  if (!pl.isTest) return;
+  pl.snaps ??= { baby: `test-baby-${pl.id}`, oldest: `test-oldest-${pl.id}` };
+  if (pl.answers) return;
+  const n = seed(pl.id);
+  const a = TEST_FACTS[n % TEST_FACTS.length];
+  const b = TEST_FACTS[(n >>> 8) % TEST_FACTS.length] === a ? TEST_FACTS[(n + 1) % TEST_FACTS.length] : TEST_FACTS[(n >>> 8) % TEST_FACTS.length];
+  pl.answers = {
+    dish: "Test dish",
+    category: "other",
+    dietary: "",
+    facts: [
+      { id: `${pl.id}-f1`, text: a },
+      { id: `${pl.id}-f2`, text: b },
+    ],
+    completedAt: now,
+    updatedAt: now,
+    screenMinutes: 20 + (n % 400),
+  };
+}
+
 /** In a rehearsal: test guests, plus the real guests picked to play (hosts play as players then). */
 export function playsInRehearsal(s: ServerState, pl: ServerPlayer): boolean {
   return !!s.rehearsal && (pl.isTest || !!s.rehearsal.playerIds?.includes(pl.id));
@@ -412,6 +465,8 @@ export function migrate(s: ServerState): ServerState {
   s.rules ??= [...DEFAULT_RULES];
   // Rules nobody has edited yet pick up the latest starting set.
   if (OLD_DEFAULT_RULES.some((old) => JSON.stringify(old) === JSON.stringify(s.rules))) s.rules = [...DEFAULT_RULES];
+  // Test guests from before they filled in the survey.
+  for (const pl of s.players) fillTestSurvey(pl, Date.now());
   s.rulesShown ??= 0;
   // Fewer rules than the TV had reached (the rules were cut): stop at the last one.
   if (s.rulesShown > s.rules.length) s.rulesShown = s.rules.length;

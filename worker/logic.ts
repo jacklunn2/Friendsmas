@@ -31,7 +31,7 @@ import { autoAssignMission, clearMissionAssignments, missionsHost, missionsPlaye
 import { quizAlarm, quizHost, quizPlayer } from "./quiz";
 import { scoringHost } from "./scoring";
 import { showHost, videoAlarm, videoEndsAt } from "./show";
-import { freshDraw, freshQuiz, freshStage, newId, playsInRehearsal, type RevealEvent, type ServerPlayer, type ServerState, type ServerTeam } from "./state";
+import { fillTestSurvey, freshDraw, freshQuiz, freshStage, newId, playsInRehearsal, type RevealEvent, type ServerPlayer, type ServerState, type ServerTeam } from "./state";
 
 export { UserError, findPlayer, findTeam };
 export type { Actor, ActionResult };
@@ -365,6 +365,7 @@ const host: Record<string, Handler> = {
         id: newId(s, "p"), name: `Test guest ${existing + i}`, emoji: pick(AVATARS), status: "joined",
         teamId: null, isTest: true, token: null, joinedAt: now, rejoinCode: null, rejoinExpires: null, createdAt: now,
       });
+      fillTestSurvey(s.players[s.players.length - 1], now);
     }
     s.rehearsal = { startedAt: now, playerIds: real.map((pl) => pl.id), missionsBefore: structuredClone(s.missions.assigned) };
     const who = [count ? `${count} test guests` : "", ...real.map((pl) => pl.name)].filter(Boolean).join(", ");
@@ -417,6 +418,7 @@ const host: Record<string, Handler> = {
         id: newId(s, "p"), name: `Test guest ${existing + i}`, emoji: pick(AVATARS), status: "joined",
         teamId: null, isTest: true, token: null, joinedAt: now, rejoinCode: null, rejoinExpires: null, createdAt: now,
       });
+      fillTestSurvey(s.players[s.players.length - 1], now);
     }
     return { audit: ["guest.addTest", `Added ${count} test guests`] };
   },
