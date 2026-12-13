@@ -1,11 +1,12 @@
 // The quiz on the TV.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { OPTION_LETTERS, imageUrl, signed, teamDisplayName, videoUrl, type LiveQuestion, type PublicPlayer, type PublicTeam, type StageView } from "../../../shared/types";
+import { OPTION_LETTERS, imageUrl, signed, teamDisplayName, type LiveQuestion, type PublicPlayer, type PublicTeam, type StageView } from "../../../shared/types";
 import { audioOn, sfx } from "../audio";
 import { useTicker } from "../net";
 import { Avatar, formatClock, playerMap, teamStyle } from "../ui";
 import { HouseCall } from "./HouseCall";
+import { clipSrc } from "./videoCache";
 
 export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () => number }) {
   const qz = view.quiz!;
@@ -362,6 +363,8 @@ function ClipGrid({ q, code, revealed, correctIndex }: { q: LiveQuestion; code: 
   const pauseAt = clips.pauseAt;
   const revealedRef = useRef(revealed);
   revealedRef.current = revealed;
+  // Fixed for this question: switching to a downloaded copy mid-play would restart a clip.
+  const [srcs] = useState(() => clips.ids.map((id) => (id ? clipSrc(id, code) : "")));
   // Clips that have played to the end: only those dim at the reveal, so everyone watches the rest finish.
   const [ended, setEnded] = useState<boolean[]>([]);
 
@@ -414,7 +417,7 @@ function ClipGrid({ q, code, revealed, correctIndex }: { q: LiveQuestion; code: 
                 refs.current[i] = el;
               }}
               className="clip-tile__video"
-              src={videoUrl(clips.ids[i], code)}
+              src={srcs[i]}
               muted
               playsInline
               preload="auto"

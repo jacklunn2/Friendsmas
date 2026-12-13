@@ -179,7 +179,42 @@ function resultsView(s: ServerState): ResultsView | null {
 }
 
 export function stageView(s: ServerState, now: number, canSpin = false): StageView {
-  return { ...base(s, { role: "stage" }, now), role: "stage", canSpin, menu: menuView(s), missionsReveal: missionsRevealView(s), memories: s.memories.map((m) => ({ ...m })) };
+  return {
+    ...base(s, { role: "stage" }, now),
+    role: "stage",
+    canSpin,
+    menu: menuView(s),
+    missionsReveal: missionsRevealView(s),
+    memories: s.memories.map((m) => ({ ...m })),
+    preloadVideos: preloadVideos(s),
+  };
+}
+
+/**
+ * The clips the TV should have downloaded before they're needed: everything
+ * used by the activity on now (opening clip, linked clips, question clips) and
+ * by the next one in the running order, plus whatever is playing.
+ */
+function preloadVideos(s: ServerState): string[] {
+  const order = s.runSheet ?? [];
+  const nowId = s.quiz.activityId ?? s.stage.activityId ?? null;
+  const at = nowId ? order.indexOf(nowId) : -1;
+  // Before anything has started, the first activity's clips.
+  const ids = nowId ? [nowId, ...(at >= 0 && order[at + 1] ? [order[at + 1]] : [])] : order.slice(0, 1);
+  const out: string[] = [];
+  const add = (id: string | null | undefined) => id && s.videos.some((v) => v.id === id) && !out.includes(id) && out.push(id);
+  add(s.video?.videoId);
+  for (const id of ids) {
+    const a = s.activities.find((x) => x.id === id);
+    if (!a) continue;
+    add(a.videoId);
+    for (const c of a.clips ?? []) add(c);
+    for (const q of a.questions ?? []) {
+      add(q.videoId);
+      for (const c of q.optionClips ?? []) add(c);
+    }
+  }
+  return out;
 }
 
 export function playerView(s: ServerState, playerId: string | null, now: number): PlayerView {

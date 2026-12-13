@@ -1,9 +1,12 @@
 // A clip playing full screen on the TV, with sound (Block 4). The control room
-// drives it: play, pause, restart and skip. The TV keeps itself within half a
-// second of where the server says the clip should be.
+// drives it: play, pause, restart and skip. A clip starts from the beginning
+// (or where it was paused) once it's ready, and plays through smoothly: it
+// never jumps ahead to make up for loading time. Only a TV that reloads in the
+// middle of a clip picks it up where the control room says it should be.
 
 import { useEffect, useRef, useState } from "react";
-import { videoUrl, type StageView, type VideoPlayback } from "../../../shared/types";
+import { type StageView, type VideoPlayback } from "../../../shared/types";
+import { clipSrc } from "./videoCache";
 
 export function VideoOverlay({ view, serverNow }: { view: StageView; serverNow: () => number }) {
   const pb = view.video!;
@@ -14,18 +17,19 @@ function Player({ pb, code, serverNow }: { pb: VideoPlayback; code: string; serv
   const ref = useRef<HTMLVideoElement>(null);
   const [blocked, setBlocked] = useState(false);
   const [ended, setEnded] = useState(false);
+  // Fixed for this playback: switching to the downloaded copy mid-play would restart it.
+  const [src] = useState(() => clipSrc(pb.videoId, code));
 
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
-    const target = () => (pb.playing ? pb.positionMs + (serverNow() - pb.since) : pb.positionMs) / 1000;
-    const sync = () => {
-      const t = target();
-      if (Number.isFinite(v.duration) && t >= v.duration) return;
-      if (Math.abs(v.currentTime - t) > 0.5) v.currentTime = Math.max(0, t);
-    };
+    // Where to start: where it was paused or restarted, unless this TV has come in well after it started (a reload).
+    const elapsed = pb.playing ? serverNow() - pb.since : 0;
+    const from = (elapsed > 8000 ? pb.positionMs + elapsed : pb.positionMs) / 1000;
     const start = () => {
-      sync();
+      if (!Number.isFinite(v.duration) || from < v.duration) {
+        if (Math.abs(v.currentTime - from) > 0.3) v.currentTime = Math.max(0, from);
+      }
       if (pb.playing) {
         v.play().then(
           () => setBlocked(false),
@@ -33,18 +37,25 @@ function Player({ pb, code, serverNow }: { pb: VideoPlayback; code: string; serv
         );
       } else v.pause();
     };
-    if (v.readyState >= 1) start();
-    else v.addEventListener("loadedmetadata", start, { once: true });
-    const t = setInterval(() => pb.playing && !v.paused && sync(), 2000);
+    // Start once enough has loaded to play smoothly (or after 3 seconds, whatever's there).
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      start();
+    };
+    if (v.readyState >= 3) go();
+    else v.addEventListener("canplay", go, { once: true });
+    const fallback = setTimeout(go, 3000);
     return () => {
-      clearInterval(t);
-      v.removeEventListener("loadedmetadata", start);
+      clearTimeout(fallback);
+      v.removeEventListener("canplay", go);
     };
   }, [pb.playing, pb.positionMs, pb.since, serverNow]);
 
   return (
     <div className="video-overlay">
-      <video ref={ref} className="video-overlay__video" src={videoUrl(pb.videoId, code)} playsInline preload="auto" onEnded={() => setEnded(true)} />
+      <video ref={ref} className="video-overlay__video" src={src} playsInline preload="auto" onEnded={() => setEnded(true)} />
       {blocked && (
         <button className="video-overlay__blocked" onClick={() => ref.current?.play().then(() => setBlocked(false), () => {})}>
           ▶ Click to play the video with sound

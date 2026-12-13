@@ -7,6 +7,7 @@ import { Avatar, ConnectionBanner, EventCodeContext, formatClock, playerMap, Tea
 import { HouseFaceOff } from "./HouseFaceOff";
 import { MissionsReveal } from "./MissionsReveal";
 import { PollStage } from "./PollStage";
+import { preloadClips } from "./videoCache";
 import { GrandPrize } from "./Prize";
 import { QuizStage } from "./QuizStage";
 import { Rules } from "./Rules";
@@ -29,6 +30,12 @@ export function StageApp({ code }: { code: string }) {
   // the wheel itself be clicked to spin. Guests' browsers don't have it.
   const getToken = useCallback(() => storage("fm.hostToken").get(), []);
   const { view, status, unauthorized, serverNow, send } = useRoom<StageView>({ role: "stage", code, getToken });
+  // Download the clips coming up, so they start smoothly.
+  const preload = view?.preloadVideos.join(",") ?? "";
+  useEffect(() => {
+    if (view && preload) preloadClips(view.preloadVideos, view.eventCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preload]);
   const [started, setStarted] = useState(false);
   // A newer Friendsmas is live: reload by itself until the stage is started
   // (a reload turns off sound and full screen), then just offer it.

@@ -776,6 +776,8 @@ export interface StageView extends PublicView {
   menu: MenuItem[];
   /** True when this stage was opened from a signed-in control room, so clicking the wheel spins it. */
   canSpin: boolean;
+  /** Clips the TV should download ahead: those of the activity on now and the next one, so they start smoothly. */
+  preloadVideos: string[];
 }
 
 export interface HostPlayer extends PublicPlayer {
