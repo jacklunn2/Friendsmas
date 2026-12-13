@@ -9,6 +9,7 @@ import {
   ANSWER_MAX,
   MAX_OPTIONS,
   MAX_POINTS,
+  OPTION_LETTERS,
   OPTION_MAX,
   QUESTION_MAX,
   answerText,
@@ -634,7 +635,25 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
     videoId = p.videoId;
   }
   const solo = p.solo === true && SOLO_TYPES.includes(type);
+  // Multiple choice: a clip for each option, played side by side, optionally frozen a few seconds in.
+  let optionClips: string[] = [];
+  let clipPause: number | null = null;
+  if (type === "choice" && Array.isArray(p.optionClips)) {
+    optionClips = options.map((_, i) => {
+      const id = (p.optionClips as unknown[])[i];
+      if (id === null || id === undefined || id === "") return "";
+      if (typeof id !== "string" || (s && !s.videos.some((v) => v.id === id))) throw new UserError(`The clip for option ${OPTION_LETTERS[i]} no longer exists.`);
+      return id;
+    });
+    if (!optionClips.some(Boolean)) optionClips = [];
+    if (optionClips.length && p.clipPause !== null && p.clipPause !== undefined && p.clipPause !== "") {
+      const n = Number(p.clipPause);
+      if (!Number.isFinite(n) || n < 0.5 || n > 120) throw new UserError("Pause the clips between 0.5 and 120 seconds in, or leave it blank to let them play.");
+      clipPause = Math.round(n * 10) / 10;
+    }
+  }
   const out: Omit<Question, "id" | "imageId"> = { type, prompt, options, correctIndex, numberAnswer, accepted, points, seconds, notes, fact, videoId, optionsKind, factId, pickNames, bonus, answerImageId, originals, solo };
+  if (optionClips.length) Object.assign(out, { optionClips, clipPause });
   if (matchSource) Object.assign(out, { matchSource, matchCount });
   return out;
 }
@@ -1262,6 +1281,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
           optionsKind: q.type === "poll" ? (q.optionsKind ?? "custom") : q.type === "whowrote" ? "players" : null,
           mash: q.type === "facemash" ? { guests: q.pickNames?.length ?? 0, names: [...mashNames(s)], celebrity: q.accepted.length > 0 } : null,
           imageId: q.type === "match" ? null : q.imageId,
+          clips: q.type === "choice" && q.optionClips?.some(Boolean) ? { ids: [...q.optionClips], pauseAt: q.clipPause ?? null } : null,
           points: pointsFor(quiz, q),
           solo: answerKind(quiz, q) === "individual" && quiz.kind === "team",
           match: (() => {
@@ -1295,6 +1315,8 @@ export function questionView(q: Question): QuestionView {
     options: q.options.slice(),
     accepted: q.accepted.slice(),
     videoId: q.videoId ?? null,
+    optionClips: [...(q.optionClips ?? [])],
+    clipPause: q.clipPause ?? null,
     optionsKind: q.optionsKind ?? "custom",
     factId: q.factId ?? null,
     pickNames: [...(q.pickNames ?? [])],

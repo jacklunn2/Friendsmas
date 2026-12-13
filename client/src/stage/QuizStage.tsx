@@ -1,7 +1,7 @@
 // The quiz on the TV.
 
-import { useEffect, useMemo, useRef, type CSSProperties } from "react";
-import { OPTION_LETTERS, imageUrl, signed, teamDisplayName, type LiveQuestion, type PublicPlayer, type PublicTeam, type StageView } from "../../../shared/types";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { OPTION_LETTERS, imageUrl, signed, teamDisplayName, videoUrl, type LiveQuestion, type PublicPlayer, type PublicTeam, type StageView } from "../../../shared/types";
 import { audioOn, sfx } from "../audio";
 import { useTicker } from "../net";
 import { Avatar, formatClock, playerMap, teamStyle } from "../ui";
@@ -156,6 +156,8 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
                 {mash.celebrity ? " and type the celebrity" : ""}. A point for each one you get, plus a bonus for all of them.
               </p>
             )
+          ) : q.clips ? (
+            <ClipGrid key={q.id} q={q} code={view.eventCode} revealed={!!revealed} correctIndex={correctIndex ?? null} />
           ) : choices ? (
             <ol className={`quiz-options quiz-options--${q.options.length}`}>
               {q.options.map((o, i) => (
@@ -346,5 +348,87 @@ function Writer({ player }: { player: PublicPlayer | undefined }) {
       {player ? <Avatar player={player} className="unmask__photo" /> : <span className="unmask__photo">?</span>}
       <p className="unmask__name">It was {player?.name ?? "a mystery"}!</p>
     </div>
+  );
+}
+
+/**
+ * Multiple choice with a clip for each option: all of them side by side,
+ * muted, started together once they've loaded. With a pause time they freeze
+ * there while teams answer, then play on to the end at the reveal.
+ */
+function ClipGrid({ q, code, revealed, correctIndex }: { q: LiveQuestion; code: string; revealed: boolean; correctIndex: number | null }) {
+  const clips = q.clips!;
+  const refs = useRef<(HTMLVideoElement | null)[]>([]);
+  const pauseAt = clips.pauseAt;
+  const revealedRef = useRef(revealed);
+  revealedRef.current = revealed;
+  // Clips that have played to the end: only those dim at the reveal, so everyone watches the rest finish.
+  const [ended, setEnded] = useState<boolean[]>([]);
+
+  // Start them all together once loaded (or after 5 seconds, whatever's ready), then hold at the pause point.
+  useEffect(() => {
+    const vids = refs.current.filter((v): v is HTMLVideoElement => !!v);
+    let cancelled = false;
+    let frame = 0;
+    const hold = () => {
+      if (cancelled) return;
+      if (pauseAt !== null && !revealedRef.current) {
+        for (const v of vids) {
+          if (!v.paused && v.currentTime >= pauseAt) {
+            v.pause();
+            v.currentTime = pauseAt;
+          }
+        }
+      }
+      frame = requestAnimationFrame(hold);
+    };
+    const ready = Promise.all(vids.map((v) => (v.readyState >= 3 ? Promise.resolve() : new Promise<void>((r) => v.addEventListener("canplay", () => r(), { once: true })))));
+    void Promise.race([ready, new Promise((r) => setTimeout(r, 5000))]).then(() => {
+      if (cancelled) return;
+      for (const v of vids) {
+        // Opened straight onto the reveal (the TV reloaded): carry on from the pause point.
+        v.currentTime = revealedRef.current && pauseAt !== null ? pauseAt : 0;
+        v.play().catch(() => {});
+      }
+      frame = requestAnimationFrame(hold);
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [q.id, pauseAt]);
+
+  // The reveal: everyone watches them play on to the end.
+  useEffect(() => {
+    if (!revealed) return;
+    for (const v of refs.current) if (v && v.paused && !v.ended) v.play().catch(() => {});
+  }, [revealed]);
+
+  return (
+    <ol className={`clip-grid clip-grid--${clips.ids.length}`}>
+      {q.options.map((o, i) => (
+        <li key={i} className={`clip-tile${revealed ? (i === correctIndex ? " is-correct" : ended[i] ? " is-dim" : "") : ""}`}>
+          {clips.ids[i] ? (
+            <video
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              className="clip-tile__video"
+              src={videoUrl(clips.ids[i], code)}
+              muted
+              playsInline
+              preload="auto"
+              loop={pauseAt === null && !revealed}
+              onEnded={() => setEnded((e) => Object.assign([...e], { [i]: true }))}
+            />
+          ) : (
+            <div className="clip-tile__video clip-tile__none" />
+          )}
+          <span className="clip-tile__label">
+            <span className="quiz-option__letter">{OPTION_LETTERS[i]}</span> {o}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }

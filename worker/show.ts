@@ -168,7 +168,10 @@ export const showHost: Record<string, Handler> = {
     for (const a of s.activities) {
       if (a.videoId === v.id) a.videoId = null;
       if (a.clips) a.clips = a.clips.filter((id) => id !== v.id);
-      for (const q of a.questions ?? []) if (q.videoId === v.id) q.videoId = null;
+      for (const q of a.questions ?? []) {
+        if (q.videoId === v.id) q.videoId = null;
+        if (q.optionClips?.includes(v.id)) q.optionClips = q.optionClips.map((id) => (id === v.id ? "" : id));
+      }
     }
     s.videos = s.videos.filter((x) => x !== v);
     return { audit: ["video.delete", v.name], deleteVideos: [v.id] };

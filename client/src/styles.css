@@ -6903,3 +6903,57 @@ img.member__emoji {
   display: inline-flex;
   gap: 0.3vw;
 }
+
+/* Multiple choice with a clip for each option, side by side on the TV */
+.clip-grid {
+  list-style: none;
+  margin: 1.5vw 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.2vw;
+}
+.clip-grid--1,
+.clip-grid--2,
+.clip-grid--3 {
+  grid-template-columns: repeat(var(--clip-cols, 2), 1fr);
+}
+.clip-grid--3 {
+  --clip-cols: 3;
+}
+.clip-tile {
+  position: relative;
+  border-radius: 1vw;
+  overflow: hidden;
+  border: 0.3vw solid rgba(255, 255, 255, 0.15);
+  background: #000;
+  transition: opacity 0.4s ease, border-color 0.4s ease, transform 0.4s ease;
+}
+.clip-tile__video {
+  display: block;
+  width: 100%;
+  height: 26vh;
+  object-fit: contain;
+  background: #000;
+}
+.clip-tile__label {
+  position: absolute;
+  left: 0.8vw;
+  bottom: 0.8vw;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6vw;
+  padding: 0.4vw 1vw 0.4vw 0.4vw;
+  border-radius: 999px;
+  background: rgba(10, 20, 16, 0.8);
+  font-size: 1.8vw;
+  font-weight: 800;
+  color: var(--snow);
+}
+.clip-tile.is-correct {
+  border-color: #5fd38d;
+  transform: scale(1.02);
+}
+.clip-tile.is-dim {
+  opacity: 0.55;
+}

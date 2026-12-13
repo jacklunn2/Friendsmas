@@ -189,6 +189,10 @@ export interface QuestionView {
   imageId: string | null;
   /** A clip that plays on the TV when the question opens. */
   videoId: string | null;
+  /** Multiple choice: a clip for each option ("" for none), all playing side by side on the TV. */
+  optionClips: string[];
+  /** Multiple choice with clips: freeze them all this many seconds in (null = play on); they play on at the reveal. */
+  clipPause: number | null;
   /** Poll: what teams vote between. */
   optionsKind: PollOptionsKind;
   /** "Who wrote this?": the guest's secret fact it uses. */
@@ -227,6 +231,8 @@ export interface LiveQuestion {
   /** Face mash: how many names to pick, the names to pick from, and whether there's a celebrity to type. */
   mash: { guests: number; names: string[]; celebrity: boolean } | null;
   imageId: string | null;
+  /** Multiple choice: a clip for each option, side by side on the TV (null when there are none). */
+  clips: { ids: string[]; pauseAt: number | null } | null;
   points: number;
   /** Everyone answers on their own for this question, even in a team round. */
   solo: boolean;

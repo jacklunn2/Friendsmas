@@ -286,3 +286,36 @@ describe("the House in quiz rounds", () => {
     expect(st.rows.every((r) => r.rank === 2)).toBe(true);
   });
 });
+
+describe("multiple choice with a clip for each option", () => {
+  it("sends the clips and pause time to the TV, refuses a missing clip, and forgets a deleted one", () => {
+    const s = ready();
+    for (const n of ["Jack rides", "Ava rides", "Ben rides", "Cleo rides"]) {
+      registerVideo(s, { id: n.split(" ")[0].toLowerCase(), name: n, size: 1000, type: "video/mp4", durationMs: 9000, createdAt: T0 });
+    }
+    const q = {
+      type: "choice",
+      prompt: "Who lasted the longest?",
+      options: ["Jack", "Ava", "Ben", "Cleo"],
+      correctIndex: 2,
+      optionClips: ["jack", "ava", "ben", "cleo"],
+      clipPause: 2,
+    };
+    expect(() => addQ(s, round(s, 1), { ...q, optionClips: ["jack", "nope", "", ""] })).toThrow(/option B no longer exists/);
+    expect(() => addQ(s, round(s, 1), { ...q, clipPause: 0 })).toThrow(/between 0.5 and 120/);
+    const qid = addQ(s, round(s, 1), q);
+    const saved = hostView(s, [], T0).questions[round(s, 1)].find((x) => x.id === qid)!;
+    expect(saved).toMatchObject({ optionClips: ["jack", "ava", "ben", "cleo"], clipPause: 2 });
+    runAction(s, HOST, "quiz.start", { activityId: round(s, 1) }, T0);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0);
+    expect(stageView(s, T0).quiz!.question!.clips).toEqual({ ids: ["jack", "ava", "ben", "cleo"], pauseAt: 2 });
+    // Phones answer with the options as usual.
+    expect(playerView(s, s.players[0].id, T0).quiz!.question!.options).toEqual(["Jack", "Ava", "Ben", "Cleo"]);
+    // Deleting a clip leaves a gap, not a broken question.
+    runAction(s, HOST, "video.delete", { id: "ben" }, T0);
+    expect(s.activities.find((a) => a.id === round(s, 1))!.questions![0].optionClips).toEqual(["jack", "ava", "", "cleo"]);
+    // Without any clips, it's an ordinary multiple choice question.
+    const plain = addQ(s, round(s, 1), { ...q, optionClips: ["", "", "", ""] });
+    expect(hostView(s, [], T0).questions[round(s, 1)].find((x) => x.id === plain)!.optionClips).toEqual([]);
+  });
+});

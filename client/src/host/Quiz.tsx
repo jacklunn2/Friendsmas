@@ -657,6 +657,13 @@ function QuestionForm({
   const [originals, setOriginals] = useState<MashOriginal[]>(question?.originals ?? []);
   const [originalFor, setOriginalFor] = useState<string | null>(null);
   const [correct, setCorrect] = useState(question?.correctIndex ?? 0);
+  // Multiple choice: a clip for each option, played side by side on the TV.
+  const [clips, setClips] = useState<string[]>(() => {
+    const c = question?.optionClips ?? [];
+    return (question?.type === "choice" ? question.options : ["", "", "", ""]).map((_, i) => c[i] ?? "");
+  });
+  const [withClips, setWithClips] = useState(!!question?.optionClips?.some(Boolean));
+  const [clipPause, setClipPause] = useState(question?.clipPause != null ? String(question.clipPause) : "");
   const [numberAnswer, setNumberAnswer] = useState(question?.numberAnswer !== null && question?.numberAnswer !== undefined ? String(question.numberAnswer) : "");
   const [accepted, setAccepted] = useState((question?.accepted ?? []).join("\n"));
   const [imageId, setImageId] = useState<string | null>(question?.imageId ?? null);
@@ -713,6 +720,9 @@ function QuestionForm({
           accepted: accepted.split("\n"),
           imageId,
           videoId: videoId || null,
+          // Each kept option's clip, in order.
+          optionClips: type === "choice" && withClips ? options.map((o, i) => (o.trim() ? (clips[i] ?? "") : null)).filter((x) => x !== null) : [],
+          clipPause: type === "choice" && withClips && clipPause !== "" ? Number(clipPause) : null,
           optionsKind,
           factId: factId || null,
           pickNames,
@@ -833,6 +843,21 @@ function QuestionForm({
               <input type="radio" name="correct" checked={correct === i} onChange={() => setCorrect(i)} aria-label={`Option ${OPTION_LETTERS[i]} is right`} />
               <span className="qbody__letter">{OPTION_LETTERS[i]}</span>
               <input className="input input--small" value={o} maxLength={OPTION_MAX} onChange={(e) => setOptions(options.map((x, j) => (j === i ? e.target.value : x)))} />
+              {withClips && (
+                <select
+                  className="input input--small"
+                  aria-label={`Clip for option ${OPTION_LETTERS[i]}`}
+                  value={clips[i] ?? ""}
+                  onChange={(e) => setClips(options.map((_, j) => (j === i ? e.target.value : (clips[j] ?? ""))))}
+                >
+                  <option value="">No clip</option>
+                  {view.videos.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      🎬 {v.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               {options.length > 2 && (
                 <button
                   type="button"
@@ -840,6 +865,7 @@ function QuestionForm({
                   aria-label={`Remove option ${OPTION_LETTERS[i]}`}
                   onClick={() => {
                     setOptions(options.filter((_, j) => j !== i));
+                    setClips(clips.filter((_, j) => j !== i));
                     if (correct >= i && correct > 0) setCorrect(correct - 1);
                   }}
                 >
@@ -849,9 +875,39 @@ function QuestionForm({
             </div>
           ))}
           {options.length < MAX_OPTIONS && (
-            <button type="button" className="btn btn--small btn--ghost" onClick={() => setOptions([...options, ""])}>
+            <button
+              type="button"
+              className="btn btn--small btn--ghost"
+              onClick={() => {
+                setOptions([...options, ""]);
+                setClips([...clips, ""]);
+              }}
+            >
               Add an option
             </button>
+          )}
+          <label className="switch">
+            <input type="checkbox" checked={withClips} disabled={!view.videos.length && !withClips} onChange={(e) => setWithClips(e.target.checked)} />
+            <span>Play a clip for each option, side by side on the TV{view.videos.length ? "" : " (upload the clips under Videos first)"}</span>
+          </label>
+          {withClips && (
+            <label className="field">
+              <span className="field__label">Freeze them after (seconds)</span>
+              <input
+                className="input input--small"
+                type="number"
+                min={0.5}
+                max={120}
+                step={0.5}
+                placeholder="Play through"
+                value={clipPause}
+                onChange={(e) => setClipPause(e.target.value)}
+              />
+              <span className="host__muted">
+                All the clips start together, muted, and freeze here while teams answer. At the reveal they play on to the end. Leave blank to let
+                them loop. Keep clips short and small: four at once is hard work for a TV.
+              </span>
+            </label>
           )}
         </fieldset>
       )}
