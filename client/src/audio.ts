@@ -735,7 +735,7 @@ function say(text: string, pitch: number, rate: number): Promise<void> {
 /** "Can you beat… THE HOUSE!" in a deep announcer voice, over a brass hit. */
 export async function announceHouse(): Promise<void> {
   if (!audioOn()) return;
-  // The recorded announcement (public/sounds/house-call.mp3: a deep voice, drumroll and brass hit),
+  // The recorded announcement (public/sounds/house-call.mp3: tense music, then the voice on its own, then a brass hit),
   // which every TV can play. The browser's own voice is only a fallback.
   const url = await fileClip("house-call");
   if (url) {
