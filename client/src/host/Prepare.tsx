@@ -76,14 +76,16 @@ export function readiness(view: HostView): Item[] {
     optional: true,
   });
 
+  // One mission per team: teams of two (an odd guest makes one team of three or plays solo).
   const missions = view.missions.list.length;
+  const teamsNeeded = Math.max(1, Math.floor(players.length / 2));
   items.push({
     key: "missions",
-    done: players.length > 0 && missions >= players.length,
+    done: players.length > 0 && missions >= teamsNeeded,
     text:
-      missions >= players.length
-        ? `Secret missions: ${missions} written for ${players.length} players`
-        : `Secret missions: ${missions} written, ${players.length - missions} more needed (one each for ${players.length} players)`,
+      missions >= teamsNeeded
+        ? `Secret missions: ${missions} written, one for each of about ${teamsNeeded} teams`
+        : `Secret missions: ${missions} written, ${teamsNeeded - missions} more needed (one per team, about ${teamsNeeded} teams)`,
     go: { panel: "missions-h" },
   });
 

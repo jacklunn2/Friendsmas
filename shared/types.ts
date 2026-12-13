@@ -737,11 +737,12 @@ export interface MyMissionView {
 }
 
 export interface MissionAssignmentView {
-  playerId: string;
+  teamId: string;
   missionId: string;
   text: string;
   status: MissionStatus;
-  seen: boolean;
+  /** Which of the team have opened it on their phone. */
+  seenBy: string[];
   /** The +5 in the ledger, while completed. */
   entryId: string | null;
 }
@@ -754,7 +755,7 @@ export interface HostMissionsView {
 
 /** The finale reveal of every mission. */
 export interface MissionRevealRow {
-  playerId: string;
+  teamId: string;
   text: string;
   status: MissionStatus;
 }

@@ -6864,3 +6864,42 @@ img.member__emoji {
   font-weight: 700;
   color: var(--brass);
 }
+
+/* Team secret missions in the control room */
+.mission-team {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+}
+.mission-team__members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.7rem;
+  font-size: 0.85rem;
+}
+.mission-team__member {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.mission-team__seen {
+  color: #5fd38d;
+  font-weight: 800;
+}
+.mission-team__unseen {
+  color: var(--mist);
+}
+.mission-seen {
+  font-size: 0.85rem;
+  color: #5fd38d;
+}
+.mission-card__photos {
+  display: flex;
+  gap: 1.5vw;
+  justify-content: center;
+}
+.dossier__photos {
+  display: inline-flex;
+  gap: 0.3vw;
+}

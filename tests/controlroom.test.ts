@@ -74,9 +74,6 @@ describe("rehearsals", () => {
     ava.snaps = { baby: "snap-baby-ava", oldest: "snap-old-ava" };
     runAction(s, { role: "player", playerId: ava.id }, "player.answers", { dish: "Trifle", category: "dessert", dietary: "", facts: ["x"], screenMinutes: 60 }, T0);
     for (const text of ["Mission one", "Mission two"]) runAction(s, HOST, "missions.add", { text }, T0);
-    runAction(s, HOST, "missions.handOut", {}, T0);
-    const avaMission = s.missions.assigned[ava.id]?.missionId;
-    expect(avaMission).toBeTruthy();
 
     runAction(s, HOST, "rehearsal.start", { count: 4 }, T0);
     expect(() => runAction(s, HOST, "rehearsal.start", {}, T0)).toThrow(/already/);
@@ -94,6 +91,8 @@ describe("rehearsals", () => {
     expect(s.players.filter((p) => p.isTest).every((p) => p.teamId)).toBe(true);
     expect(() => runAction(s, HOST, "team.add", { playerId: ben.id, teamId: "random" }, now)).toThrow(/isn.t playing in this rehearsal/);
     runAction(s, HOST, "score.adjust", { teamId: s.teams[0].id, points: 3, reason: "Rehearsal bonus" }, now);
+    runAction(s, HOST, "missions.handOut", {}, now);
+    expect(Object.keys(s.missions.assigned)).toHaveLength(2);
 
     expect(() => runAction(s, HOST, "rehearsal.end", {}, now)).toThrow(/Confirm/);
     runAction(s, HOST, "rehearsal.end", { confirm: true }, now);
@@ -102,11 +101,10 @@ describe("rehearsals", () => {
     expect(s.teams).toHaveLength(0);
     expect(s.draw.phase).toBe("draft");
     expect(s.rehearsal).toBeNull();
-    // Real guests keep their answers, photos and missions.
+    // Real guests keep their answers and photos; the rehearsal's teams, and so their missions, are gone.
     expect(ava.answers?.dish).toBe("Trifle");
     expect(ava.snaps?.baby).toBe("snap-baby-ava");
-    expect(s.missions.assigned[ava.id]?.missionId).toBe(avaMission);
-    expect(s.missions.assigned[ava.id]?.status).toBe("active");
+    expect(s.missions.assigned).toEqual({});
   });
 });
 
@@ -206,7 +204,7 @@ describe("the rules during the draw", () => {
 });
 
 describe("rehearsals with real phones", () => {
-  it("let picked guests and hosts play, leave everyone else out, and put missions back afterwards", () => {
+  it("let picked guests and hosts play, leave everyone else out, and clear the rehearsal's missions afterwards", () => {
     const s = freshState(T0);
     migrate(s);
     runAction(s, HOST, "guest.add", { names: "Jack\nAva\nBen\nCleo" }, T0);
@@ -214,16 +212,10 @@ describe("rehearsals with real phones", () => {
     const [jack, ava, ben, cleo] = s.players;
     runAction(s, HOST, "guest.house", { id: jack.id, on: true }, T0);
     for (const text of ["One", "Two", "Three", "Four"]) runAction(s, HOST, "missions.add", { text }, T0);
-    runAction(s, HOST, "missions.assign", { playerId: cleo.id, missionId: s.missions.list[0].id }, T0);
 
     expect(() => runAction(s, HOST, "rehearsal.start", { count: 0, playerIds: [jack.id] }, T0)).toThrow(/at least two/);
     runAction(s, HOST, "rehearsal.start", { count: 0, playerIds: [jack.id, ava.id] }, T0 + 1);
     expect(playerView(s, jack.id, T0).rehearsalIds).toEqual([jack.id, ava.id]);
-
-    // Missions in a rehearsal only go to the people playing in it, hosts included.
-    runAction(s, HOST, "missions.handOut", {}, T0 + 2);
-    expect(Object.keys(s.missions.assigned).sort()).toEqual([jack.id, ava.id, cleo.id].sort());
-    expect(s.missions.assigned[ben.id]).toBeUndefined();
 
     runAction(s, HOST, "draw.lock", {}, T0 + 3);
     let now = T0 + 1000;
@@ -236,10 +228,13 @@ describe("rehearsals with real phones", () => {
     expect(ben.teamId).toBeNull();
     expect(cleo.teamId).toBeNull();
     expect(() => runAction(s, HOST, "team.add", { playerId: ben.id, teamId: "random" }, now)).toThrow(/isn.t playing/);
+    // Missions go to the rehearsal's team (Jack and Ava).
+    runAction(s, HOST, "missions.handOut", {}, now);
+    expect(Object.keys(s.missions.assigned)).toEqual([jack.teamId]);
 
     runAction(s, HOST, "rehearsal.end", { confirm: true }, now);
-    // Back to how things were: only Cleo's mission from before, and Jack is a host again with no team.
-    expect(Object.keys(s.missions.assigned)).toEqual([cleo.id]);
+    // Back to how things were: no teams, so no missions, and Jack is a host again with no team.
+    expect(s.missions.assigned).toEqual({});
     expect(jack.teamId).toBeNull();
     expect(jack.house).toBe(true);
     expect(s.teams).toHaveLength(0);

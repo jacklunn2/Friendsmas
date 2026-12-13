@@ -22,6 +22,7 @@ function setup(n: number) {
 }
 
 const as = (s: ServerState, i: number): Actor => ({ role: "player", playerId: s.players[i].id });
+const player = (id: string): Actor => ({ role: "player", playerId: id });
 
 /** Everything every phone and the TV are sent, as one string (minus each guest's own answers, which they wrote). */
 function publicJson(s: ServerState) {
@@ -180,9 +181,10 @@ describe("the hosts are the House", () => {
     expect(stageView(s, T0).menu.some((m) => m.dish === "Ham")).toBe(true);
     // Players still need a fact.
     expect(() => runAction(s, as(s, 2), "player.answers", { screenMinutes: 150, dish: "Pie", category: "dessert", dietary: "", facts: [] }, T0)).toThrow(/secret fact/);
-    runAction(s, HOST, "missions.handOut", {}, T0);
-    expect(Object.keys(s.missions.assigned).sort()).toEqual(s.players.slice(2).map((p) => p.id).sort());
     drawTeams(s);
+    // Missions go to teams, and the hosts aren't on one.
+    runAction(s, HOST, "missions.handOut", {}, T0);
+    expect(Object.keys(s.missions.assigned).sort()).toEqual(s.teams.map((t) => t.id).sort());
     expect(finn.teamId).toBeNull();
     expect(jack.teamId).toBeNull();
     expect(s.players.slice(2).every((p) => p.teamId)).toBe(true);
@@ -280,89 +282,108 @@ describe("secret missions", () => {
     expect(after).toHaveLength(list.length);
   });
 
-  it("hands every guest a different mission, seen only on their own phone", () => {
+  it("hands every team a different mission once the teams are drawn, on both their phones and nobody else's", () => {
     const s = setup(6);
+    expect(() => runAction(s, HOST, "missions.handOut", {}, T0)).toThrow(/team draw/);
+    drawTeams(s);
     runAction(s, HOST, "missions.handOut", {}, T0);
     const assigned = hostView(s, [], T0).missions.assignments;
-    expect(assigned).toHaveLength(6);
-    expect(new Set(assigned.map((a) => a.missionId)).size).toBe(6);
-    const mine = playerView(s, s.players[0].id, T0).myMission!;
-    expect(mine.seen).toBe(false);
-    const theirs = assigned.find((a) => a.playerId === s.players[0].id)!;
-    expect(mine.text).toBe(theirs.text);
-    // Nobody else gets it: not the TV, not another phone.
-    const others = JSON.stringify([stageView(s, T0), playerView(s, s.players[1].id, T0), playerView(s, null, T0)]);
+    expect(assigned).toHaveLength(3);
+    expect(new Set(assigned.map((a) => a.missionId)).size).toBe(3);
+    const team = s.teams[0];
+    const [a, b] = team.memberIds;
+    const mine = playerView(s, a, T0).myMission!;
+    expect(mine.text).toBe(assigned.find((x) => x.teamId === team.id)!.text);
+    expect(playerView(s, b, T0).myMission!.text).toBe(mine.text);
+    // Nobody else gets it: not the TV, not another team's phone.
+    const other = s.teams[1].memberIds[0];
+    const others = JSON.stringify([stageView(s, T0), playerView(s, other, T0), playerView(s, null, T0)]);
     expect(others).not.toContain(mine.text);
-    runAction(s, as(s, 0), "mission.seen", {}, T0);
-    expect(playerView(s, s.players[0].id, T0).myMission!.seen).toBe(true);
   });
 
-  it("sends missions to one guest at a time", () => {
+  it("shows the host which teammates have seen their mission", () => {
     const s = setup(4);
-    const [a, b] = s.players;
-    runAction(s, HOST, "missions.redraw", { playerId: a.id }, T0);
-    expect(Object.keys(s.missions.assigned)).toEqual([a.id]);
-    expect(playerView(s, a.id, T0).myMission!.seen).toBe(false);
-    expect(playerView(s, b.id, T0).myMission).toBeNull();
-    const pickFor = hostView(s, [], T0).missions.list.find((m) => m.id !== s.missions.assigned[a.id].missionId)!;
-    runAction(s, HOST, "missions.assign", { playerId: b.id, missionId: pickFor.id }, T0);
-    expect(playerView(s, b.id, T0).myMission!.text).toBe(pickFor.text);
-    expect(Object.keys(s.missions.assigned)).toHaveLength(2);
-    // "Send to everyone waiting" then only reaches the other two.
-    expect(runAction(s, HOST, "missions.handOut", {}, T0).data).toEqual({ given: 2, short: 0 });
+    drawTeams(s);
+    runAction(s, HOST, "missions.handOut", {}, T0);
+    const team = s.teams[0];
+    const [a, b] = team.memberIds;
+    const seenBy = () => hostView(s, [], T0).missions.assignments.find((x) => x.teamId === team.id)!.seenBy;
+    expect(seenBy()).toEqual([]);
+    runAction(s, player(a), "mission.seen", {}, T0);
+    expect(seenBy()).toEqual([a]);
+    expect(playerView(s, a, T0).myMission!.seen).toBe(true);
+    // The teammate hasn't opened it yet, so it still pops up on their phone.
+    expect(playerView(s, b, T0).myMission!.seen).toBe(false);
+    runAction(s, player(b), "mission.seen", {}, T0);
+    expect(seenBy()).toEqual([a, b]);
+  });
+
+  it("sends missions to one team at a time, and the host can choose one", () => {
+    const s = setup(6);
+    drawTeams(s);
+    const [t1, t2] = s.teams;
+    runAction(s, HOST, "missions.redraw", { teamId: t1.id }, T0);
+    expect(Object.keys(s.missions.assigned)).toEqual([t1.id]);
+    expect(playerView(s, t2.memberIds[0], T0).myMission).toBeNull();
+    const pickFor = hostView(s, [], T0).missions.list.find((m) => m.id !== s.missions.assigned[t1.id].missionId)!;
+    runAction(s, HOST, "missions.assign", { teamId: t2.id, missionId: pickFor.id }, T0);
+    expect(playerView(s, t2.memberIds[1], T0).myMission!.text).toBe(pickFor.text);
+    // "Send to every team" then only reaches the last one.
+    expect(runAction(s, HOST, "missions.handOut", {}, T0).data).toEqual({ given: 1, short: 0 });
+    expect(() => runAction(s, HOST, "missions.handOut", {}, T0)).toThrow(/already has a mission/);
   });
 
   it("says when there aren't enough missions, and never repeats one", () => {
-    const s = setup(8);
+    const s = setup(16);
+    drawTeams(s);
     const r = runAction(s, HOST, "missions.handOut", {}, T0);
     expect(r.data).toEqual({ given: 6, short: 2 });
-    expect(() => runAction(s, HOST, "missions.redraw", { playerId: s.players[0].id }, T0)).toThrow(/no unused missions/);
+    expect(() => runAction(s, HOST, "missions.redraw", { teamId: s.teams[0].id }, T0)).toThrow(/no unused missions/);
     runAction(s, HOST, "missions.add", { text: "Mission seven" }, T0);
     runAction(s, HOST, "missions.add", { text: "Mission eight" }, T0);
     runAction(s, HOST, "missions.handOut", {}, T0);
     expect(new Set(Object.values(s.missions.assigned).map((a) => a.missionId)).size).toBe(8);
-    expect(() => runAction(s, HOST, "missions.handOut", {}, T0)).toThrow(/already has a mission/);
   });
 
-  it("can hand missions out as guests join", () => {
-    const s = freshState(T0);
+  it("can hand missions out by themselves the moment the teams are drawn", () => {
+    const s = setup(4);
     runAction(s, HOST, "missions.auto", { on: true }, T0);
-    runAction(s, HOST, "guest.add", { names: "Zed" }, T0);
-    runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: s.players[0].id, emoji: "🎅" }, T0);
-    expect(playerView(s, s.players[0].id, T0).myMission).not.toBeNull();
+    expect(s.missions.assigned).toEqual({});
+    drawTeams(s);
+    expect(Object.keys(s.missions.assigned).sort()).toEqual(s.teams.map((t) => t.id).sort());
   });
 
-  it("lets the host choose or redraw a mission, but not one someone else has", () => {
-    const s = setup(2);
+  it("lets the host choose or redraw a mission, but not one another team has", () => {
+    const s = setup(4);
+    drawTeams(s);
     runAction(s, HOST, "missions.handOut", {}, T0);
     const [a, b] = hostView(s, [], T0).missions.assignments;
-    expect(() => runAction(s, HOST, "missions.assign", { playerId: a.playerId, missionId: b.missionId }, T0)).toThrow(/already has/);
+    expect(() => runAction(s, HOST, "missions.assign", { teamId: a.teamId, missionId: b.missionId }, T0)).toThrow(/already has/);
     expect(() => runAction(s, HOST, "missions.delete", { id: a.missionId }, T0)).toThrow(/Redraw/);
-    runAction(s, HOST, "missions.redraw", { playerId: a.playerId }, T0);
-    const now = s.missions.assigned[a.playerId];
+    runAction(s, HOST, "missions.redraw", { teamId: a.teamId }, T0);
+    const now = s.missions.assigned[a.teamId];
     expect(now.missionId).not.toBe(a.missionId);
     expect(now.missionId).not.toBe(b.missionId);
-    runAction(s, HOST, "missions.assign", { playerId: a.playerId, missionId: a.missionId }, T0);
-    expect(s.missions.assigned[a.playerId].missionId).toBe(a.missionId);
+    runAction(s, HOST, "missions.assign", { teamId: a.teamId, missionId: a.missionId }, T0);
+    expect(s.missions.assigned[a.teamId].missionId).toBe(a.missionId);
   });
 
   it("gives +5 to the team for a completed mission, kept off the leaderboard until the finale, and voids it if noticed", () => {
     const s = setup(4);
     drawTeams(s);
     runAction(s, HOST, "missions.handOut", {}, T0);
-    const pid = s.players[0].id;
-    const team = s.players[0].teamId!;
-    runAction(s, HOST, "missions.complete", { playerId: pid }, T0);
+    const team = s.teams[0].id;
+    const pid = s.teams[0].memberIds[0];
+    runAction(s, HOST, "missions.complete", { teamId: team }, T0);
     expect(hostView(s, [], T0).liveTotals[team]).toBe(5);
     const entry = s.ledger.at(-1)!;
-    expect(entry).toMatchObject({ playerId: pid, teamId: team, points: 5, revealed: false });
-    // Still a secret: not on the TV, and the guest's phone doesn't say "completed" yet.
+    expect(entry).toMatchObject({ playerId: null, teamId: team, points: 5, revealed: false });
+    // Still a secret: not on the TV, and the team's phones don't say "completed" yet.
     expect(stageView(s, T0).standings).toBeNull();
     expect(playerView(s, pid, T0).myMission!.status).toBe("active");
     // An ordinary leaderboard leaves it out, so it can't be spotted (and there's nothing else to show yet).
     expect(() => runAction(s, HOST, "standings.reveal", {}, T0 + 1)).toThrow(/Award some points/);
     expect(hostView(s, [], T0).standingsStale).toBe(false);
-    expect(playerView(s, pid, T0).myMission!.status).toBe("active");
     // The finale's "But wait…": the missions are revealed, and the final results count the +5.
     runAction(s, HOST, "stage.show", { screen: "missions" }, T0 + 1);
     expect(playerView(s, pid, T0).myMission!.status).toBe("completed");
@@ -371,42 +392,33 @@ describe("secret missions", () => {
     const row = stageView(s, T0).standings!.rows.find((r) => r.teamId === team)!;
     expect(row).toMatchObject({ points: 5, missionPoints: 5 });
     // Noticed after all: the +5 is voided, not deleted.
-    runAction(s, HOST, "missions.notice", { playerId: pid }, T0 + 2);
+    runAction(s, HOST, "missions.notice", { teamId: team }, T0 + 2);
     expect(s.ledger.find((e) => e.id === entry.id)!.voided).toBe(true);
     expect(hostView(s, [], T0).liveTotals[team]).toBe(0);
     expect(playerView(s, pid, T0).myMission).toMatchObject({ status: "noticed", noticedAt: T0 + 2 });
     // And back again.
-    runAction(s, HOST, "missions.complete", { playerId: pid }, T0 + 3);
+    runAction(s, HOST, "missions.complete", { teamId: team }, T0 + 3);
     expect(hostView(s, [], T0).liveTotals[team]).toBe(5);
     expect(s.ledger.filter((e) => e.reason === "Secret mission")).toHaveLength(2);
   });
 
-  it("needs the teams drawn before a mission can score", () => {
-    const s = setup(2);
-    runAction(s, HOST, "missions.handOut", {}, T0);
-    expect(() => runAction(s, HOST, "missions.complete", { playerId: s.players[0].id }, T0)).toThrow(/team draw/);
-  });
-
-  it("reveals every mission on the TV only when the host chooses", () => {
-    const s = setup(4);
+  it("reveals every team's mission on the TV only when the host chooses, in team order", () => {
+    const s = setup(6);
     drawTeams(s);
     expect(() => runAction(s, HOST, "stage.show", { screen: "missions" }, T0)).toThrow(/Hand out/);
     runAction(s, HOST, "missions.handOut", {}, T0);
-    runAction(s, HOST, "missions.complete", { playerId: s.players[1].id }, T0);
-    runAction(s, HOST, "missions.notice", { playerId: s.players[2].id }, T0);
+    runAction(s, HOST, "missions.complete", { teamId: s.teams[1].id }, T0);
+    runAction(s, HOST, "missions.notice", { teamId: s.teams[2].id }, T0);
     expect(stageView(s, T0).missionsReveal).toBeNull();
     runAction(s, HOST, "stage.show", { screen: "missions" }, T0);
     const rows = stageView(s, T0).missionsReveal!;
-    expect(rows).toHaveLength(4);
-    // Team by team, in team order.
-    const teamIndex = (pid: string) => s.teams.findIndex((t) => t.memberIds.includes(pid));
-    expect(rows.map((r) => teamIndex(r.playerId))).toEqual([...rows.map((r) => teamIndex(r.playerId))].sort((a, b) => a - b));
-    expect(rows.find((r) => r.playerId === s.players[1].id)).toMatchObject({ status: "completed" });
-    expect(rows.find((r) => r.playerId === s.players[2].id)).toMatchObject({ status: "noticed" });
+    expect(rows.map((r) => r.teamId)).toEqual(s.teams.map((t) => t.id));
+    expect(rows.map((r) => r.status)).toEqual(["active", "completed", "noticed"]);
   });
 
-  it("forgets who had which mission when starting fresh, but keeps the list", () => {
-    const s = setup(2);
+  it("forgets which team had which mission when starting fresh, but keeps the list", () => {
+    const s = setup(4);
+    drawTeams(s);
     runAction(s, HOST, "missions.handOut", {}, T0);
     const n = s.missions.list.length;
     runAction(s, HOST, "event.startFresh", { confirm: "START FRESH" }, T0);

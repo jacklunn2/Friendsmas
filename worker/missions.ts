@@ -1,21 +1,23 @@
-// Secret missions (Block 4): one per guest, drawn at random from the host's
-// list, never repeated. A mission lives only on its guest's phone and in the
-// control room until the optional finale reveal. "Completed" adds +5 to the
-// guest's team (off the leaderboard until the finale's "But wait…" reveal); "Noticed" fails it
-// and voids that +5 if it was already given. Nothing is ever deleted.
+// Secret missions (Block 4): one per team, drawn at random from the host's
+// list, never repeated, so the two of them can work together. Missions go out
+// once the teams are drawn. A mission lives only on its team's phones and in
+// the control room until the finale reveal. "Completed" adds +5 to the team
+// (off the leaderboard until the finale's "But wait…" reveal); "Noticed" fails
+// it and voids that +5 if it was already given. Nothing is ever deleted.
 
 import {
   MAX_MISSIONS,
   MISSION_MAX,
   MISSION_POINTS,
+  teamDisplayName,
   type HostMissionsView,
   type MissionRevealRow,
   type MyMissionView,
 } from "../shared/types";
-import { findPlayer, requireComplete, str, UserError, type Handler } from "./common";
+import { findPlayer, findTeam, requireComplete, str, UserError, type Handler } from "./common";
 import { pick } from "./random";
 import { award } from "./scoring";
-import { newId, playsInRehearsal, type MissionAssignment, type ServerPlayer, type ServerState } from "./state";
+import { newId, type MissionAssignment, type ServerState, type ServerTeam } from "./state";
 
 function findMission(s: ServerState, id: unknown) {
   const m = s.missions.list.find((x) => x.id === id);
@@ -23,26 +25,26 @@ function findMission(s: ServerState, id: unknown) {
   return m;
 }
 
-function heldBy(s: ServerState, missionId: string): string | null {
-  for (const [pid, a] of Object.entries(s.missions.assigned)) if (a.missionId === missionId && s.players.some((p) => p.id === pid)) return pid;
-  return null;
+/** Assignments for teams that still exist (a reset draw leaves old ones behind). */
+function live(s: ServerState): [string, MissionAssignment][] {
+  return Object.entries(s.missions.assigned).filter(([teamId]) => s.teams.some((t) => t.id === teamId));
 }
 
-/** Missions nobody holds. */
+function heldBy(s: ServerState, missionId: string): string | null {
+  return live(s).find(([, a]) => a.missionId === missionId)?.[0] ?? null;
+}
+
+/** Missions no team holds. */
 function unused(s: ServerState) {
-  const taken = new Set(
-    Object.entries(s.missions.assigned)
-      .filter(([pid]) => s.players.some((p) => p.id === pid))
-      .map(([, a]) => a.missionId),
-  );
+  const taken = new Set(live(s).map(([, a]) => a.missionId));
   return s.missions.list.filter((m) => !taken.has(m.id));
 }
 
-function assignmentFor(s: ServerState, playerId: unknown): { pl: ServerPlayer; a: MissionAssignment } {
-  const pl = findPlayer(s, playerId);
-  const a = s.missions.assigned[pl.id];
-  if (!a) throw new UserError(`${pl.name} doesn't have a mission yet.`);
-  return { pl, a };
+function assignmentFor(s: ServerState, teamId: unknown): { team: ServerTeam; a: MissionAssignment } {
+  const team = findTeam(s, teamId);
+  const a = s.missions.assigned[team.id];
+  if (!a) throw new UserError(`${teamDisplayName(team)} doesn't have a mission yet.`);
+  return { team, a };
 }
 
 /** Voids the mission's +5, if it has one. */
@@ -55,71 +57,79 @@ function voidBonus(s: ServerState, a: MissionAssignment, now: number) {
   a.entryId = null;
 }
 
-function give(s: ServerState, pl: ServerPlayer, missionId: string, now: number) {
-  const old = s.missions.assigned[pl.id];
+function give(s: ServerState, team: ServerTeam, missionId: string, now: number) {
+  const old = s.missions.assigned[team.id];
   if (old) voidBonus(s, old, now);
-  s.missions.assigned[pl.id] = { missionId, status: "active", seen: false, entryId: null, assignedAt: now };
+  s.missions.assigned[team.id] = { missionId, status: "active", seen: false, seenBy: [], entryId: null, assignedAt: now };
 }
 
-/** Who can be handed a mission. In a rehearsal, only the people playing in it (hosts included). */
-const eligible = (s: ServerState, pl: ServerPlayer) => pl.status === "joined" && (s.rehearsal ? playsInRehearsal(s, pl) : !pl.house);
-
-/** Hands a mission to a guest who has just joined, if the host turned that on. */
-export function autoAssignMission(s: ServerState, pl: ServerPlayer, now: number): void {
-  if (!s.missions.autoOnJoin || !eligible(s, pl) || s.missions.assigned[pl.id]) return;
-  const free = unused(s);
-  if (free.length) give(s, pl, pick(free).id, now);
+/** Gives every team without a mission a random unused one. Returns how many got one and how many are still waiting. */
+function handOut(s: ServerState, now: number): { given: number; short: number } {
+  const waiting = s.teams.filter((t) => !s.missions.assigned[t.id]);
+  let given = 0;
+  for (const t of waiting) {
+    const free = unused(s);
+    if (!free.length) break;
+    give(s, t, pick(free).id, now);
+    given++;
+  }
+  return { given, short: waiting.length - given };
 }
 
-/** Forgets every guest's mission (used when starting fresh). The list stays. */
+/** When the teams have just been drawn: hand out the missions, if the host turned that on. */
+export function autoAssignMissions(s: ServerState, now: number): void {
+  if (s.missions.autoOnJoin && s.draw.phase === "complete") handOut(s, now);
+}
+
+/** Forgets every team's mission (used when starting fresh). The list stays. */
 export function clearMissionAssignments(s: ServerState): void {
   s.missions.assigned = {};
   s.missions.revealedAt = null;
+}
+
+/** Drops missions held by teams that no longer exist (after a draw is reset or a rehearsal ends). */
+export function tidyMissions(s: ServerState): void {
+  s.missions.assigned = Object.fromEntries(live(s));
 }
 
 // ---------------------------------------------------------------------------
 // Views
 
 export function myMissionView(s: ServerState, playerId: string | null): MyMissionView | null {
-  const a = playerId ? s.missions.assigned[playerId] : undefined;
+  const pl = playerId ? s.players.find((p) => p.id === playerId) : undefined;
+  const a = pl?.teamId ? s.missions.assigned[pl.teamId] : undefined;
   const m = a && s.missions.list.find((x) => x.id === a.missionId);
-  if (!a || !m) return null;
-  // The +5 stays a secret, even from the guest, until the finale's missions reveal (or the final results).
+  if (!pl || !a || !m) return null;
+  // The +5 stays a secret, even from the team, until the finale's missions reveal (or the final results).
   const entry = a.entryId ? s.ledger.find((e) => e.id === a.entryId) : null;
   const status = a.status === "completed" && !entry?.revealed && !s.missions.revealedAt ? "active" : a.status;
-  return { text: m.text, status, seen: a.seen, noticedAt: a.status === "noticed" ? (a.noticedAt ?? null) : null };
+  return { text: m.text, status, seen: a.seenBy.includes(pl.id), noticedAt: a.status === "noticed" ? (a.noticedAt ?? null) : null };
 }
 
 export function hostMissionsView(s: ServerState): HostMissionsView {
   return {
     list: s.missions.list.map((m) => ({ ...m })),
     autoOnJoin: s.missions.autoOnJoin,
-    assignments: Object.entries(s.missions.assigned)
-      .filter(([pid]) => s.players.some((p) => p.id === pid))
-      .map(([playerId, a]) => ({
-        playerId,
-        missionId: a.missionId,
-        text: s.missions.list.find((m) => m.id === a.missionId)?.text ?? "(deleted mission)",
-        status: a.status,
-        seen: a.seen,
-        entryId: a.entryId,
-      })),
+    assignments: live(s).map(([teamId, a]) => ({
+      teamId,
+      missionId: a.missionId,
+      text: s.missions.list.find((m) => m.id === a.missionId)?.text ?? "(deleted mission)",
+      status: a.status,
+      seenBy: [...a.seenBy],
+      entryId: a.entryId,
+    })),
   };
 }
 
-/** Only while the finale reveal is on the TV. */
-/** The finale reveal: every guest's mission, team by team (in team order), so the room can tally as it goes. */
+/** The finale reveal, only while it's on the TV: every team's mission, in team order. */
 export function missionsRevealView(s: ServerState): MissionRevealRow[] | null {
   if (s.stage.screen !== "missions") return null;
-  const teamOrder = (pid: string) => {
-    const teamId = s.players.find((p) => p.id === pid)?.teamId;
-    const i = s.teams.findIndex((t) => t.id === teamId);
-    return i === -1 ? s.teams.length : i;
-  };
-  return Object.entries(s.missions.assigned)
-    .filter(([pid]) => s.players.some((p) => p.id === pid && p.status !== "pending"))
-    .map(([playerId, a]) => ({ playerId, text: s.missions.list.find((m) => m.id === a.missionId)?.text ?? "", status: a.status }))
-    .sort((x, y) => teamOrder(x.playerId) - teamOrder(y.playerId));
+  return s.teams
+    .filter((t) => s.missions.assigned[t.id])
+    .map((t) => {
+      const a = s.missions.assigned[t.id];
+      return { teamId: t.id, text: s.missions.list.find((m) => m.id === a.missionId)?.text ?? "", status: a.status };
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -142,72 +152,67 @@ export const missionsHost: Record<string, Handler> = {
   "missions.delete": (s, _a, p) => {
     const m = findMission(s, p.id);
     const holder = heldBy(s, m.id);
-    if (holder) throw new UserError(`${findPlayer(s, holder).name} has this mission. Redraw theirs first.`);
+    if (holder) throw new UserError(`${teamDisplayName(findTeam(s, holder))} has this mission. Redraw theirs first.`);
     s.missions.list = s.missions.list.filter((x) => x.id !== m.id);
     return { audit: ["missions.delete", m.text] };
   },
 
+  /** Hand the missions out by themselves the moment the teams are drawn. */
   "missions.auto": (s, _a, p, now) => {
     s.missions.autoOnJoin = p.on === true;
-    if (s.missions.autoOnJoin) for (const pl of s.players) autoAssignMission(s, pl, now);
-    return { audit: ["missions.auto", s.missions.autoOnJoin ? "Missions handed out as guests join" : "Missions handed out by the host"] };
+    autoAssignMissions(s, now);
+    return { audit: ["missions.auto", s.missions.autoOnJoin ? "Missions handed out when the teams are drawn" : "Missions handed out by the host"] };
   },
 
-  /** Gives every guest who's here, and hasn't got one, a random unused mission. */
+  /** Gives every team that hasn't got one a random unused mission. */
   "missions.handOut": (s, _a, _p, now) => {
-    const waiting = s.players.filter((pl) => eligible(s, pl) && !s.missions.assigned[pl.id]);
-    if (!waiting.length) throw new UserError("Everyone who's here already has a mission.");
-    let given = 0;
-    for (const pl of waiting) {
-      const free = unused(s);
-      if (!free.length) break;
-      give(s, pl, pick(free).id, now);
-      given++;
-    }
-    const short = waiting.length - given;
+    requireComplete(s);
+    if (s.teams.every((t) => s.missions.assigned[t.id])) throw new UserError("Every team already has a mission.");
+    const { given, short } = handOut(s, now);
     if (!given) throw new UserError(`Every mission is taken. Add ${short} more.`);
     return {
       data: { given, short },
-      audit: ["missions.handOut", `Handed out ${given} missions${short ? `; ${short} guests need more missions` : ""}`],
+      audit: ["missions.handOut", `Handed out ${given} team missions${short ? `; ${short} teams need more missions` : ""}`],
     };
   },
 
-  /** A new random mission for one guest. */
+  /** A new random mission for one team. */
   "missions.redraw": (s, _a, p, now) => {
-    const pl = findPlayer(s, p.playerId);
-    const current = s.missions.assigned[pl.id]?.missionId;
+    requireComplete(s);
+    const team = findTeam(s, p.teamId);
+    const current = s.missions.assigned[team.id]?.missionId;
     const free = unused(s).filter((m) => m.id !== current);
     if (!free.length) throw new UserError("There are no unused missions left. Add another first.");
-    give(s, pl, pick(free).id, now);
-    return { audit: ["missions.redraw", `New mission for ${pl.name}`] };
+    give(s, team, pick(free).id, now);
+    return { audit: ["missions.redraw", `New mission for ${teamDisplayName(team)}`] };
   },
 
-  /** The host chooses a guest's mission. */
+  /** The host chooses a team's mission. */
   "missions.assign": (s, _a, p, now) => {
-    const pl = findPlayer(s, p.playerId);
+    requireComplete(s);
+    const team = findTeam(s, p.teamId);
     const m = findMission(s, p.missionId);
     const holder = heldBy(s, m.id);
-    if (holder === pl.id) return { noChange: true };
-    if (holder) throw new UserError(`${findPlayer(s, holder).name} already has that mission.`);
-    give(s, pl, m.id, now);
-    return { audit: ["missions.assign", `${pl.name}'s mission changed`] };
+    if (holder === team.id) return { noChange: true };
+    if (holder) throw new UserError(`${teamDisplayName(findTeam(s, holder))} already has that mission.`);
+    give(s, team, m.id, now);
+    return { audit: ["missions.assign", `${teamDisplayName(team)}'s mission changed`] };
   },
 
   "missions.remove": (s, _a, p, now) => {
-    const { pl, a } = assignmentFor(s, p.playerId);
+    const { team, a } = assignmentFor(s, p.teamId);
     voidBonus(s, a, now);
-    delete s.missions.assigned[pl.id];
-    return { audit: ["missions.remove", `Took back ${pl.name}'s mission`] };
+    delete s.missions.assigned[team.id];
+    return { audit: ["missions.remove", `Took back ${teamDisplayName(team)}'s mission`] };
   },
 
   "missions.complete": (s, _a, p, now) => {
     requireComplete(s);
-    const { pl, a } = assignmentFor(s, p.playerId);
+    const { team, a } = assignmentFor(s, p.teamId);
     if (a.status === "completed") return { noChange: true };
-    if (!pl.teamId || !s.teams.some((t) => t.id === pl.teamId)) throw new UserError(`${pl.name} isn't on a team yet.`);
     const e = award(s, now, {
-      teamId: pl.teamId,
-      playerId: pl.id,
+      teamId: team.id,
+      playerId: null,
       activityId: null,
       points: MISSION_POINTS,
       reason: "Secret mission",
@@ -216,34 +221,37 @@ export const missionsHost: Record<string, Handler> = {
     });
     a.status = "completed";
     a.entryId = e.id;
-    return { data: { entryId: e.id }, audit: ["missions.complete", `${pl.name} completed their mission (+${MISSION_POINTS}, hidden until the finale)`] };
+    return { data: { entryId: e.id }, audit: ["missions.complete", `${teamDisplayName(team)} completed their mission (+${MISSION_POINTS}, hidden until the finale)`] };
   },
 
   "missions.notice": (s, _a, p, now) => {
-    const { pl, a } = assignmentFor(s, p.playerId);
+    const { team, a } = assignmentFor(s, p.teamId);
     if (a.status === "noticed") return { noChange: true };
     voidBonus(s, a, now);
     a.status = "noticed";
     a.noticedAt = now;
-    return { audit: ["missions.notice", `${pl.name}'s mission was noticed`] };
+    return { audit: ["missions.notice", `${teamDisplayName(team)}'s mission was noticed`] };
   },
 
   /** Back to "in progress", voiding any +5. */
   "missions.reset": (s, _a, p, now) => {
-    const { pl, a } = assignmentFor(s, p.playerId);
+    const { team, a } = assignmentFor(s, p.teamId);
     if (a.status === "active") return { noChange: true };
     voidBonus(s, a, now);
     a.status = "active";
-    return { audit: ["missions.reset", `${pl.name}'s mission is back in progress`] };
+    return { audit: ["missions.reset", `${teamDisplayName(team)}'s mission is back in progress`] };
   },
 };
 
 export const missionsPlayer: Record<string, Handler> = {
+  /** A guest has opened their team's mission (the control room shows who has). */
   "mission.seen": (s, actor) => {
     if (!actor.playerId) throw new UserError("Join the event first.");
-    const a = s.missions.assigned[actor.playerId];
-    if (!a) throw new UserError("You don't have a mission yet.");
-    if (a.seen) return { noChange: true };
+    const pl = findPlayer(s, actor.playerId);
+    const a = pl.teamId ? s.missions.assigned[pl.teamId] : undefined;
+    if (!a) throw new UserError("Your team doesn't have a mission yet.");
+    if (a.seenBy.includes(pl.id)) return { noChange: true };
+    a.seenBy.push(pl.id);
     a.seen = true;
     return {};
   },

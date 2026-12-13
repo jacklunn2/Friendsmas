@@ -209,25 +209,6 @@ async function main() {
   await stage.until((v) => v.agenda.length === 3);
   check(stage.view.agenda[1].item === "The draw", "the agenda reaches the welcome screen");
 
-  // --- Block 4: secret missions
-  const handed = await host.req("missions.handOut");
-  check(handed.given === 11 || handed.short > 0, `missions handed out (${handed.given} given, ${handed.short} short)`);
-  if (handed.short) {
-    for (let i = 0; i < handed.short; i++) await host.req("missions.add", { text: `Rehearsal mission ${i + 1}` });
-    await host.req("missions.handOut");
-  }
-  await host.until((v) => v.missions.assignments.length === 11);
-  const missionIds = host.view.missions.assignments.map((x) => x.missionId);
-  check(new Set(missionIds).size === 11, "every guest has a different mission");
-  await phones.Ben.until((v) => v.myMission);
-  const benMission = phones.Ben.view.myMission.text;
-  check(phones.Ben.view.myMission.seen === false, "a new mission pops up unseen");
-  const missionLeak = JSON.stringify([stage.view, phones.Cleo.view, phones.Dev.view]);
-  check(!missionLeak.includes(benMission), "a mission never reaches the TV or another phone");
-  await phones.Ben.req("mission.seen");
-  await phones.Ben.until((v) => v.myMission.seen);
-  check(true, "the guest taps to reveal their mission");
-
   // --- Odd number: 11 joined
   const lockErr = await host.req("draw.lock").catch((e) => e.message);
   check(/odd number/.test(lockErr), "locking 11 guests needs an odd-number choice");
@@ -277,6 +258,24 @@ async function main() {
     await host.until((v) => v.draw.step === before + 1);
   }
   await stage.until((v) => v.draw.phase === "complete");
+
+  // --- Block 4: secret missions, one per team, once the teams are drawn
+  const handed = await host.req("missions.handOut");
+  if (handed.short) {
+    for (let i = 0; i < handed.short; i++) await host.req("missions.add", { text: `Rehearsal mission ${i + 1}` });
+    await host.req("missions.handOut");
+  }
+  await host.until((v) => v.missions.assignments.length === v.teams.length);
+  check(new Set(host.view.missions.assignments.map((x) => x.missionId)).size === host.view.teams.length, "every team has a different mission");
+  await phones.Ben.until((v) => v.myMission);
+  const benMission = phones.Ben.view.myMission.text;
+  check(phones.Ben.view.myMission.seen === false, "a new team mission pops up unseen");
+  const benTeam = host.view.teams.find((t) => t.memberIds.includes(phones.Ben.view.me.id));
+  const outsider = Object.values(phones).find((c) => c.view?.me && !benTeam.memberIds.includes(c.view.me.id) && c.ws.readyState === 1);
+  check(!JSON.stringify([stage.view, outsider?.view]).includes(benMission), "a mission never reaches the TV or another team's phone");
+  await phones.Ben.req("mission.seen");
+  await host.until((v) => v.missions.assignments.find((x) => x.teamId === benTeam.id)?.seenBy.includes(phones.Ben.view.me.id));
+  check(true, "the control room sees that Ben has opened his team's mission");
   const sizes = stage.view.teams.map((t) => t.memberIds.length).sort();
   check(JSON.stringify(sizes) === "[2,2,2,2,3]", `teams are 2,2,2,2,3 (got ${sizes})`);
   const everyone = stage.view.teams.flatMap((t) => t.memberIds);
@@ -394,17 +393,16 @@ async function main() {
   const aceView = await acePhone.until((v) => v.standings !== null);
   check(aceView.me.id !== ace || aceView.myPoints === 4, "a guest sees their own share of the points");
 
-  // Missions: +5 hidden until the next reveal; noticed voids it.
-  const agent = tA.memberIds[0];
+  // Missions: +5 hidden until the finale; noticed voids it.
   const before = host.view.liveTotals[tA.id];
-  await host.req("missions.complete", { playerId: agent });
+  await host.req("missions.complete", { teamId: tA.id });
   await host.until((v) => v.liveTotals[tA.id] === before + 5);
   check(stage.view.standings.rows.find((r) => r.teamId === tA.id).points === before, "a completed mission stays off the leaderboard until the next reveal");
   const caught = tC.memberIds[0];
-  await host.req("missions.complete", { playerId: caught });
-  await host.req("missions.notice", { playerId: caught });
-  await host.until((v) => v.missions.assignments.find((x) => x.playerId === caught)?.status === "noticed");
-  check(host.view.ledger.some((e) => e.playerId === caught && e.reason === "Secret mission" && e.voided), "a noticed mission's +5 is voided, not deleted");
+  await host.req("missions.complete", { teamId: tC.id });
+  await host.req("missions.notice", { teamId: tC.id });
+  await host.until((v) => v.missions.assignments.find((x) => x.teamId === tC.id)?.status === "noticed");
+  check(host.view.ledger.some((e) => e.teamId === tC.id && e.reason === "Secret mission" && e.voided), "a noticed mission's +5 is voided, not deleted");
   const caughtPhone = Object.values(phones).find((c) => c.view?.me?.id === caught && c.ws.readyState === 1);
   if (caughtPhone) {
     await caughtPhone.until((v) => v.myMission?.status === "noticed" && v.myMission.noticedAt);

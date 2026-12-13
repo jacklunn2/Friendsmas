@@ -1,9 +1,10 @@
-// Control room: secret missions (Block 4). The host writes the list, hands
-// missions out, and marks each one Completed (+5, hidden until the next
-// leaderboard reveal) or Noticed (fails it, voiding any +5).
+// Control room: secret missions (Block 4), one per team. The host writes the
+// list, hands missions out once the teams are drawn, sees which teammates have
+// opened theirs, and marks each one Completed (+5, off the leaderboard until
+// the finale) or Noticed (fails it, voiding any +5).
 
 import { useState, type FormEvent } from "react";
-import { MAX_MISSIONS, MISSION_MAX, MISSION_POINTS, type HostView, type MissionStatus } from "../../../shared/types";
+import { MAX_MISSIONS, MISSION_MAX, MISSION_POINTS, teamDisplayName, type HostView, type MissionStatus } from "../../../shared/types";
 import { Avatar } from "../ui";
 import type { Run } from "./Scoring";
 
@@ -12,13 +13,15 @@ const STATUS_LABEL: Record<MissionStatus, string> = { active: "In progress", com
 export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
   const m = view.missions;
   const players = new Map(view.roster.map((p) => [p.id, p]));
-  const byPlayer = new Map(m.assignments.map((a) => [a.playerId, a]));
-  const here = view.roster.filter((p) => p.status === "joined" && !p.house);
-  const without = here.filter((p) => !byPlayer.has(p.id));
+  const byTeam = new Map(m.assignments.map((a) => [a.teamId, a]));
+  const drawn = view.draw.phase === "complete";
+  const without = drawn ? view.teams.filter((t) => !byTeam.has(t.id)) : [];
   const held = new Set(m.assignments.map((a) => a.missionId));
   const free = m.list.filter((x) => !held.has(x.id));
-  const drawn = view.draw.phase === "complete";
   const [showText, setShowText] = useState(false);
+  const teamCount = drawn ? view.teams.length : null;
+
+  const members = (teamId: string) => view.teams.find((t) => t.id === teamId)?.memberIds.map((id) => players.get(id)).filter((p): p is NonNullable<typeof p> => !!p) ?? [];
 
   return (
     <section className="panel" aria-labelledby="missions-h">
@@ -31,9 +34,9 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
         </span>
       </header>
       <p className="host__muted">
-        Write your missions below. Each guest gets a different one, picked at random from the list, and it pops up on their phone straight
-        away. Completed adds +{MISSION_POINTS} to their team, kept off the leaderboard until the finale ("But wait…"). Noticed fails the mission and
-        voids the +{MISSION_POINTS}.
+        One mission per team, so the two of them can work together. Write your missions below; once the teams are drawn, each team gets a
+        different one at random, and it pops up on both their phones. Completed adds +{MISSION_POINTS} to the team, kept off the leaderboard
+        until the finale ("But wait…"). Noticed fails the mission and voids the +{MISSION_POINTS}.
       </p>
       <NotifyStatus view={view} />
 
@@ -43,22 +46,24 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
       <div className="row">
         <label className="switch">
           <input type="checkbox" checked={m.autoOnJoin} onChange={(e) => run("missions.auto", { on: e.target.checked })} />
-          <span>Hand out a mission as each guest joins</span>
+          <span>Hand them out as soon as the teams are drawn</span>
         </label>
         <button
           className="btn btn--small btn--primary"
           disabled={!without.length}
+          title={drawn ? undefined : "Missions go out once the teams are drawn"}
           onClick={async () => {
             const r = await run<{ given: number; short: number }>("missions.handOut", {});
-            if (r && typeof r === "object" && r.short) alert(`Handed out ${r.given}. ${r.short} guests still need a mission: add more to the list.`);
+            if (r && typeof r === "object" && r.short) alert(`Handed out ${r.given}. ${r.short} teams still need a mission: add more to the list.`);
           }}
         >
-          Send to everyone waiting{without.length ? ` (${without.length})` : ""}
+          Send to every team{without.length ? ` (${without.length} waiting)` : ""}
         </button>
       </div>
-      {without.length > free.length && (
+      {!drawn && <p className="host__muted">Missions go out once the teams are drawn.</p>}
+      {teamCount !== null && without.length > free.length && (
         <p className="callout callout--warn">
-          {without.length === 1 ? "1 guest is" : `${without.length} guests are`} waiting for a mission but{" "}
+          {without.length === 1 ? "1 team is" : `${without.length} teams are`} waiting for a mission but{" "}
           {free.length === 0 ? "none are" : free.length === 1 ? "only 1 is" : `only ${free.length} are`} unused. Add {without.length - free.length} more to the
           list.
         </p>
@@ -75,19 +80,17 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Guest</th>
+                <th>Team</th>
                 <th>Mission</th>
                 <th>Status</th>
                 <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
-              {without.map((p) => (
-                <tr key={p.id} className="mission-row--waiting">
+              {without.map((team) => (
+                <tr key={team.id} className="mission-row--waiting">
                   <td>
-                    <span className="data-table__who">
-                      <Avatar player={p} /> {p.name}
-                    </span>
+                    <TeamWho name={teamDisplayName(team)} members={members(team.id)} seenBy={null} />
                   </td>
                   <td>
                     <span className="host__muted">No mission yet</span>
@@ -101,13 +104,13 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
                         className="btn btn--small btn--primary"
                         disabled={!free.length}
                         title={free.length ? undefined : "Every mission is taken. Add another to the list."}
-                        onClick={() => run("missions.redraw", { playerId: p.id }, `Mission sent to ${p.name}`)}
+                        onClick={() => run("missions.redraw", { teamId: team.id }, `Mission sent to ${teamDisplayName(team)}`)}
                       >
                         Send a mission
                       </button>
                       {free.length > 0 && (
                         <details className="menu">
-                          <summary className="btn btn--small btn--ghost" aria-label={`Choose ${p.name}'s mission`}>
+                          <summary className="btn btn--small btn--ghost" aria-label={`Choose ${teamDisplayName(team)}'s mission`}>
                             Choose…
                           </summary>
                           <div className="menu__list">
@@ -115,7 +118,7 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
                               <button
                                 key={x.id}
                                 className="menu__item"
-                                onClick={() => run("missions.assign", { playerId: p.id, missionId: x.id }, `Mission sent to ${p.name}`)}
+                                onClick={() => run("missions.assign", { teamId: team.id, missionId: x.id }, `Mission sent to ${teamDisplayName(team)}`)}
                               >
                                 Send: {x.text.length > 50 ? `${x.text.slice(0, 49)}…` : x.text}
                               </button>
@@ -128,18 +131,21 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
                 </tr>
               ))}
               {m.assignments.map((a) => {
-                const p = players.get(a.playerId);
-                if (!p) return null;
+                const team = view.teams.find((t) => t.id === a.teamId);
+                if (!team) return null;
+                const name = teamDisplayName(team);
+                const who = members(team.id);
+                const seen = who.filter((p) => a.seenBy.includes(p.id)).length;
                 return (
-                  <tr key={a.playerId}>
+                  <tr key={a.teamId}>
                     <td>
-                      <span className="data-table__who">
-                        <Avatar player={p} /> {p.name}
-                      </span>
+                      <TeamWho name={name} members={who} seenBy={a.seenBy} />
                     </td>
                     <td>
                       {showText ? a.text : <span className="host__muted">Hidden</span>}
-                      {!a.seen && <div className="host__muted">Not opened yet</div>}
+                      <div className={seen ? "mission-seen" : "host__muted"}>
+                        {seen === who.length ? "👀 Both have seen it" : seen ? `👀 ${seen} of ${who.length} have seen it` : "Not opened yet"}
+                      </div>
                     </td>
                     <td>
                       <span className={`tag mission-tag mission-tag--${a.status}`}>{STATUS_LABEL[a.status]}</span>
@@ -149,32 +155,30 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
                         {a.status !== "completed" && (
                           <button
                             className="btn btn--small btn--secondary"
-                            disabled={!drawn}
-                            title={drawn ? undefined : "Missions score once the teams are drawn"}
-                            onClick={() => run("missions.complete", { playerId: a.playerId }, `+${MISSION_POINTS} for ${p.name}'s team, hidden until the finale`)}
+                            onClick={() => run("missions.complete", { teamId: a.teamId }, `+${MISSION_POINTS} for ${name}, hidden until the finale`)}
                           >
                             Completed
                           </button>
                         )}
                         {a.status !== "noticed" && (
-                          <button className="btn btn--small btn--ghost" onClick={() => run("missions.notice", { playerId: a.playerId }, `${p.name}'s mission failed`)}>
+                          <button className="btn btn--small btn--ghost" onClick={() => run("missions.notice", { teamId: a.teamId }, `${name}'s mission failed`)}>
                             Noticed
                           </button>
                         )}
                         {a.status !== "active" && (
-                          <button className="btn btn--small btn--ghost" onClick={() => run("missions.reset", { playerId: a.playerId })}>
+                          <button className="btn btn--small btn--ghost" onClick={() => run("missions.reset", { teamId: a.teamId })}>
                             Undo
                           </button>
                         )}
                         <details className="menu">
-                          <summary className="btn btn--small btn--ghost" aria-label={`More for ${p.name}`}>
+                          <summary className="btn btn--small btn--ghost" aria-label={`More for ${name}`}>
                             ⋯
                           </summary>
                           <div className="menu__list">
                             <button
                               className="menu__item"
                               disabled={!free.length}
-                              onClick={() => confirm(`Give ${p.name} a new random mission?`) && run("missions.redraw", { playerId: a.playerId })}
+                              onClick={() => confirm(`Give ${name} a new random mission?`) && run("missions.redraw", { teamId: a.teamId })}
                             >
                               Redraw at random
                             </button>
@@ -182,15 +186,12 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
                               <button
                                 key={x.id}
                                 className="menu__item"
-                                onClick={() => confirm(`Give ${p.name} this mission instead?\n\n${x.text}`) && run("missions.assign", { playerId: a.playerId, missionId: x.id })}
+                                onClick={() => confirm(`Give ${name} this mission instead?\n\n${x.text}`) && run("missions.assign", { teamId: a.teamId, missionId: x.id })}
                               >
                                 Give: {x.text.length > 50 ? `${x.text.slice(0, 49)}…` : x.text}
                               </button>
                             ))}
-                            <button
-                              className="menu__item"
-                              onClick={() => confirm(`Take back ${p.name}'s mission?`) && run("missions.remove", { playerId: a.playerId })}
-                            >
+                            <button className="menu__item" onClick={() => confirm(`Take back ${name}'s mission?`) && run("missions.remove", { teamId: a.teamId })}>
                               Take it back
                             </button>
                           </div>
@@ -213,8 +214,24 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
           )}
         </>
       )}
-
     </section>
+  );
+}
+
+/** A team, with a ✓ on each teammate who has opened the mission. */
+function TeamWho({ name, members, seenBy }: { name: string; members: HostView["roster"]; seenBy: string[] | null }) {
+  return (
+    <span className="data-table__who mission-team">
+      <strong>{name}</strong>
+      <span className="mission-team__members">
+        {members.map((p) => (
+          <span key={p.id} className="mission-team__member" title={seenBy ? (seenBy.includes(p.id) ? `${p.name} has seen it` : `${p.name} hasn't opened it yet`) : p.name}>
+            <Avatar player={p} /> {p.name}
+            {seenBy && (seenBy.includes(p.id) ? <span className="mission-team__seen" aria-label="has seen it"> ✓</span> : <span className="mission-team__unseen" aria-label="not opened yet"> ·</span>)}
+          </span>
+        ))}
+      </span>
+    </span>
   );
 }
 

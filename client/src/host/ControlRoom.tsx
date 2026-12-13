@@ -445,7 +445,7 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
       // The finale, step 1: "But wait…" and every secret mission, pass or fail.
       const passed = view.missions.assignments.filter((a) => a.status === "completed").length;
       label = "But wait… reveal the secret missions";
-      hint = `That's the whole running order. Before the final results: every guest's secret mission, one at a time, passed or failed (${passed} of ${view.missions.assignments.length} passed). Mission points aren't on the leaderboard yet.`;
+      hint = `That's the whole running order. Before the final results: every team's secret mission, one at a time, passed or failed (${passed} of ${view.missions.assignments.length} passed). Mission points aren't on the leaderboard yet.`;
       onClick = () => act("stage.show", { screen: "missions" });
     } else if (!next && anyPoints && !view.standings?.final && view.draw.phase === "complete") {
       // The finale, step 2: the true final leaderboard, with the mission points added.
@@ -1234,7 +1234,7 @@ function RehearsalPanel({ view, run, onStarted }: { view: HostView; run: Run; on
       </header>
       <p>
         Try the whole night on the TV: the draw, quiz rounds, Beat the House and the leaderboard. Tick yourselves to play on your own phones, and
-        add test guests to fill the teams. Nobody else is drawn, and everyone keeps their survey answers, photos and secret missions. When you're
+        add test guests to fill the teams. Nobody else is drawn, and everyone keeps their survey answers and photos. When you're
         done, end the rehearsal and everything it made is cleared.
       </p>
       {canStart ? (

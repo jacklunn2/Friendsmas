@@ -567,7 +567,7 @@ export class EventRoom extends DurableObject<Env> {
     const now = Date.now();
     // Work on a copy so a failed action can never leave half-applied changes.
     const draft = structuredClone(this.state);
-    // Who had which mission before, so anyone handed a new one gets a notification.
+    // Which team had which mission before, so a team handed a new one gets a notification.
     const missionsBefore = Object.fromEntries(Object.entries(this.state.missions.assigned).map(([id, a]) => [id, a.missionId]));
     try {
       const result = runAction(draft, actor, req.a, req.p ?? {}, now);
@@ -586,9 +586,10 @@ export class EventRoom extends DurableObject<Env> {
       }
       if (result.deleteImages) this.deleteImages(result.deleteImages);
       if (result.deleteVideos) this.deleteVideos(result.deleteVideos);
+      // A team handed a new mission: both of them get a notification.
       const newMissions = Object.entries(this.state.missions.assigned)
         .filter(([id, a]) => missionsBefore[id] !== a.missionId)
-        .map(([id]) => id);
+        .flatMap(([teamId]) => this.state.teams.find((t) => t.id === teamId)?.memberIds ?? []);
       if (newMissions.length) this.notify(newMissions, "mission");
       await this.scheduleAlarm();
       if (result.welcome) {

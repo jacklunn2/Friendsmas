@@ -1,10 +1,10 @@
 // The finale's secret missions reveal. After the last leaderboard: "But
-// wait…", then every guest's mission one at a time, stamped Passed ✓ or
+// wait…", then every team's mission one at a time, stamped Passed ✓ or
 // Failed ✗, then the whole wall of them. Mission points only reach the
 // leaderboard with the final results, which the host reveals next.
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import type { MissionRevealRow, MissionStatus, StageView } from "../../../shared/types";
+import { teamDisplayName, type MissionRevealRow, type MissionStatus, type PublicTeam, type StageView } from "../../../shared/types";
 import { audioOn, sfx } from "../audio";
 import { Avatar, playerMap } from "../ui";
 
@@ -20,8 +20,9 @@ const played = new Set<string>();
 
 export function MissionsReveal({ view }: { view: StageView }) {
   const players = useMemo(() => playerMap(view.players), [view.players]);
-  const rows = useMemo(() => (view.missionsReveal ?? []).filter((r) => players.has(r.playerId)), [view.missionsReveal, players]);
-  const key = rows.map((r) => `${r.playerId}:${r.status}`).join("|");
+  const teams = useMemo(() => new Map(view.teams.map((t) => [t.id, t])), [view.teams]);
+  const rows = useMemo(() => (view.missionsReveal ?? []).filter((r) => teams.has(r.teamId)), [view.missionsReveal, teams]);
+  const key = rows.map((r) => `${r.teamId}:${r.status}`).join("|");
   const [start] = useState(() => (played.has(key) ? null : Date.now()));
   const [now, setNow] = useState(Date.now());
   const total = BUT_WAIT_MS + rows.length * STEP_MS;
@@ -54,40 +55,46 @@ export function MissionsReveal({ view }: { view: StageView }) {
     return (
       <section className="scene scene--centre missions-wait">
         <h1 className="missions-wait__title">But wait…</h1>
-        <p className="missions-wait__sub">Who pulled off their secret mission?</p>
+        <p className="missions-wait__sub">Which teams pulled off their secret mission?</p>
       </section>
     );
   }
   if (!done) {
     const i = Math.min(rows.length - 1, Math.floor((elapsed - BUT_WAIT_MS) / STEP_MS));
     const stamped = elapsed - BUT_WAIT_MS - i * STEP_MS >= STAMP_AT_MS;
-    return <MissionCard key={rows[i].playerId} row={rows[i]} players={players} stamped={stamped} n={i + 1} of={rows.length} />;
+    return <MissionCard key={rows[i].teamId} row={rows[i]} team={teams.get(rows[i].teamId)!} players={players} stamped={stamped} n={i + 1} of={rows.length} />;
   }
-  return <MissionWall rows={rows} players={players} />;
+  return <MissionWall rows={rows} teams={teams} players={players} />;
 }
 
 function MissionCard({
   row,
+  team,
   players,
   stamped,
   n,
   of,
 }: {
   row: MissionRevealRow;
+  team: PublicTeam;
   players: ReturnType<typeof playerMap>;
   stamped: boolean;
   n: number;
   of: number;
 }) {
-  const p = players.get(row.playerId)!;
   const ok = passed(row.status);
   return (
     <section className="scene scene--centre mission-card">
       <p className="mission-card__count">
         Secret mission {n} of {of}
       </p>
-      <Avatar player={p} className="mission-card__photo" />
-      <h1 className="mission-card__name">{p.name}</h1>
+      <div className="mission-card__photos">
+        {team.memberIds.map((id) => {
+          const p = players.get(id);
+          return p ? <Avatar key={id} player={p} className="mission-card__photo" /> : null;
+        })}
+      </div>
+      <h1 className="mission-card__name">{teamDisplayName(team)}</h1>
       <p className="mission-card__text">“{row.text}”</p>
       <p className={`mission-card__verdict${stamped ? " is-in" : ""} mission-card__verdict--${ok ? "pass" : "fail"}`} aria-live="polite">
         {stamped ? (ok ? "✓ Passed" : "✗ Failed") : "…"}
@@ -96,7 +103,7 @@ function MissionCard({
   );
 }
 
-function MissionWall({ rows, players }: { rows: MissionRevealRow[]; players: ReturnType<typeof playerMap> }) {
+function MissionWall({ rows, teams, players }: { rows: MissionRevealRow[]; teams: Map<string, PublicTeam>; players: ReturnType<typeof playerMap> }) {
   const count = rows.filter((r) => passed(r.status)).length;
   const cols = rows.length <= 4 ? 2 : rows.length <= 9 ? 3 : 4;
   return (
@@ -109,12 +116,17 @@ function MissionWall({ rows, players }: { rows: MissionRevealRow[]; players: Ret
       </header>
       <ul className="missions-reveal__grid" style={{ "--cols": cols } as CSSProperties}>
         {rows.map((r) => {
-          const p = players.get(r.playerId)!;
+          const team = teams.get(r.teamId)!;
           const ok = passed(r.status);
           return (
-            <li key={r.playerId} className={`dossier dossier--${ok ? "completed" : "noticed"} is-static`}>
-              <Avatar player={p} className="dossier__photo" />
-              <span className="dossier__name">{p.name}</span>
+            <li key={r.teamId} className={`dossier dossier--${ok ? "completed" : "noticed"} is-static`}>
+              <span className="dossier__photos">
+                {team.memberIds.map((id) => {
+                  const p = players.get(id);
+                  return p ? <Avatar key={id} player={p} className="dossier__photo" /> : null;
+                })}
+              </span>
+              <span className="dossier__name">{teamDisplayName(team)}</span>
               <p className="dossier__text">{r.text}</p>
               <span className="dossier__stamp">{ok ? "✓ Passed" : "✗ Failed"}</span>
             </li>

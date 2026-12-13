@@ -1,6 +1,7 @@
-// A guest's secret mission (Block 4). It pops up full screen the first time,
-// hidden behind a "tap to reveal", and can be opened again from the little
-// button in the corner. It never appears on the TV or anyone else's phone.
+// A team's secret mission (Block 4), on both teammates' phones. It pops up
+// full screen the first time, hidden behind a "tap to reveal", and can be
+// opened again from the Mission button. It never appears on the TV or any
+// other team's phones.
 
 import { useEffect, useRef, useState } from "react";
 import { MISSION_POINTS, type MyMissionView } from "../../../shared/types";
@@ -41,8 +42,8 @@ export function MissionLayer({ mission, send, open, setOpen }: { mission: MyMiss
       {!revealed ? (
         <button className="mission__cover" onClick={reveal}>
           <span className="mission__stamp">Top secret</span>
-          <span className="mission__title">Top secret mission</span>
-          <span className="mission__warning">Do not show anyone else in the room.</span>
+          <span className="mission__title">Top secret team mission</span>
+          <span className="mission__warning">Only for you and your teammate. Don't show anyone else in the room.</span>
           <span className="mission__tap">Tap to reveal</span>
         </button>
       ) : (
@@ -51,7 +52,7 @@ export function MissionLayer({ mission, send, open, setOpen }: { mission: MyMiss
           <span className="mission__text">{mission.text}</span>
           {mission.status === "completed" && <span className="mission__result is-done">Mission accomplished! +{MISSION_POINTS} for your team</span>}
           {mission.status === "noticed" && <span className="mission__result is-failed">Mission failed: someone noticed.</span>}
-          {mission.status === "active" && <span className="mission__hint">Pull it off without anyone noticing. The host decides if you did.</span>}
+          {mission.status === "active" && <span className="mission__hint">Work together to pull it off without anyone noticing. The host decides if you did.</span>}
           <span className="mission__tap">Tap to hide</span>
         </button>
       )}
@@ -86,7 +87,7 @@ export function RumbledAlert({ mission, code, playerId }: { mission: MyMissionVi
           🚨
         </span>
         <span className="rumbled__title">Mission failed</span>
-        <span className="rumbled__text">Someone noticed your secret mission, so it doesn't count. No points this time.</span>
+        <span className="rumbled__text">Someone noticed your team's secret mission, so it doesn't count. No points this time.</span>
         <span className="rumbled__mission">"{mission.text}"</span>
         <span className="rumbled__tap">Tap to close</span>
       </button>

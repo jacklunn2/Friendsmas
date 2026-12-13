@@ -311,10 +311,14 @@ export interface ServerState {
   keepApart?: [string, string][];
 }
 
+/** A team's secret mission (keyed by team id in MissionsState.assigned). */
 export interface MissionAssignment {
   missionId: string;
   status: MissionStatus;
+  /** True once anyone on the team has opened it. */
   seen: boolean;
+  /** Which of the team have opened it. */
+  seenBy: string[];
   /** The bonus entry while completed (voided, never deleted, if it's undone). */
   entryId: string | null;
   assignedAt: number;
@@ -325,8 +329,9 @@ export interface MissionAssignment {
 export interface MissionsState {
   list: MissionDef[];
   autoOnJoin: boolean;
-  /** playerId → their mission */
+  /** teamId → the team's mission */
   assigned: Record<string, MissionAssignment>;
+  /** Hand the missions out by themselves when the teams are drawn (named autoOnJoin from when missions were per guest). */
   /**
    * When the finale's "But wait…" reveal of the secret missions went on the
    * TV. Until then, mission points stay off every leaderboard.
@@ -472,6 +477,9 @@ export function migrate(s: ServerState): ServerState {
   s.rules ??= [...DEFAULT_RULES];
   // Rules nobody has edited yet pick up the latest starting set.
   if (OLD_DEFAULT_RULES.some((old) => JSON.stringify(old) === JSON.stringify(s.rules))) s.rules = [...DEFAULT_RULES];
+  // Missions are per team now: drop any held by a guest (from when they were per guest).
+  s.missions.assigned = Object.fromEntries(Object.entries(s.missions.assigned ?? {}).filter(([id]) => !s.players.some((p) => p.id === id)));
+  for (const a of Object.values(s.missions.assigned)) a.seenBy ??= [];
   // Who's who? questions never have a picture of their own (one could be picked before).
   for (const a of s.activities) for (const q of a.questions ?? []) if (q.type === "match" && q.imageId) q.imageId = null;
   // Test guests from before they filled in the survey.

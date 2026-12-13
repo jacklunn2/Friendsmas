@@ -27,7 +27,7 @@ import { pick, randomDigits, randomToken, shuffle } from "./random";
 import { guestsHost, guestsPlayer } from "./guests";
 import { houseHost, syncHouseRounds } from "./house";
 import { pollsHost, pollsPlayer } from "./polls";
-import { autoAssignMission, clearMissionAssignments, missionsHost, missionsPlayer } from "./missions";
+import { autoAssignMissions, clearMissionAssignments, missionsHost, missionsPlayer, tidyMissions } from "./missions";
 import { quizAlarm, quizHost, quizPlayer } from "./quiz";
 import { scoringHost } from "./scoring";
 import { showHost, videoAlarm, videoEndsAt } from "./show";
@@ -212,6 +212,8 @@ function spin(s: ServerState, p: Payload, now: number): ActionResult {
   s.draw.step = step + 1;
   s.draw.lastStepAt = now;
   s.draw.phase = s.draw.step >= events.length ? "complete" : "revealing";
+  // Teams are drawn: their secret missions can go out.
+  if (s.draw.phase === "complete") autoAssignMissions(s, now);
   const ev = events[step];
   const names = ev.playerIds.map((id) => findPlayer(s, id).name).join(", ");
   return { audit: ["draw.reveal", `Step ${step + 1}: ${names}`] };
@@ -222,6 +224,7 @@ function skipDraw(s: ServerState, now: number): ActionResult {
   s.draw.step = s.draw.events.length;
   s.draw.phase = "complete";
   s.draw.lastStepAt = now;
+  autoAssignMissions(s, now);
   return { audit: ["draw.skip", "Skipped to results"] };
 }
 
@@ -233,6 +236,7 @@ function resetDraw(s: ServerState, p: Payload): ActionResult {
   }
   for (const pl of s.players) pl.teamId = null;
   s.teams = [];
+  tidyMissions(s);
   s.draw = freshDraw(s.draw.revealMode, s.draw.oddFallback);
   s.naming = { phase: "idle", deadline: null };
   clearScores(s);
@@ -382,18 +386,15 @@ const host: Record<string, Handler> = {
     if (p.confirm !== true) throw new UserError("Confirm to end the rehearsal.");
     const removed = s.players.filter((pl) => pl.isTest);
     s.players = s.players.filter((pl) => !pl.isTest);
-    // Secret missions go back to exactly how they were before the rehearsal.
+    // Secret missions belong to teams, and the rehearsal's teams go: so do their missions.
     s.missions.revealedAt = null;
     const before = s.rehearsal.missionsBefore;
-    if (before) {
-      s.missions.assigned = Object.fromEntries(Object.entries(before).filter(([id]) => s.players.some((pl) => pl.id === id)));
-    }
     for (const pl of s.players) {
       pl.teamId = null;
       if (pl.status === "left") pl.status = pl.token ? "joined" : "expected";
     }
-    for (const pl of removed) delete s.missions.assigned[pl.id];
     s.teams = [];
+    tidyMissions(s);
     s.draw = freshDraw(s.draw.revealMode, null);
     s.naming = { phase: "idle", deadline: null };
     s.intermission = false;
@@ -474,7 +475,6 @@ const host: Record<string, Handler> = {
     if (pl.status !== "pending") throw new UserError(`${pl.name} isn't waiting for approval.`);
     pl.status = "joined";
     pl.joinedAt = now;
-    autoAssignMission(s, pl, now);
     return { audit: ["guest.approve", pl.name] };
   },
 
@@ -660,7 +660,6 @@ const player: Record<string, Handler> = {
     pl.token = randomToken();
     pl.status = "joined";
     pl.joinedAt = now;
-    autoAssignMission(s, pl, now);
     return { welcome: { token: pl.token, playerId: pl.id }, audit: ["player.claim", `${pl.name} joined`] };
   },
 
@@ -678,7 +677,6 @@ const player: Record<string, Handler> = {
       token: randomToken(), joinedAt: open ? now : null, rejoinCode: null, rejoinExpires: null, createdAt: now,
     };
     s.players.push(pl);
-    if (open) autoAssignMission(s, pl, now);
     return { welcome: { token: pl.token!, playerId: pl.id }, audit: ["player.joinNew", open ? `${name} joined` : `${name} asked to join`] };
   },
 
@@ -694,7 +692,6 @@ const player: Record<string, Handler> = {
       pl.status = "joined";
       pl.joinedAt = now;
     }
-    autoAssignMission(s, pl, now);
     return { welcome: { token: pl.token, playerId: pl.id }, audit: ["player.rejoin", `${pl.name} rejoined on a new phone`] };
   },
 

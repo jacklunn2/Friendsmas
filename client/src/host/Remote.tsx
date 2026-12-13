@@ -4,7 +4,7 @@
 // secret missions. Everything else stays in the full control room.
 
 import { useMemo, useState, type ReactNode } from "react";
-import { MISSION_POINTS, type ActivityView, type HostView } from "../../../shared/types";
+import { MISSION_POINTS, teamDisplayName, type ActivityView, type HostView } from "../../../shared/types";
 import { goToPlayer, hostBackCode } from "../hostLink";
 import { Avatar } from "../ui";
 import { HouseGamePoints } from "./House";
@@ -152,30 +152,34 @@ function Missions({ view, run, players }: { view: HostView; run: Run; players: M
       {open && (
         <ul className="remote__missions">
           {list.map((a) => {
-            const p = players.get(a.playerId);
-            if (!p) return null;
+            const team = view.teams.find((t) => t.id === a.teamId);
+            if (!team) return null;
+            const name = teamDisplayName(team);
+            const who = team.memberIds.map((id) => players.get(id)).filter((p): p is NonNullable<typeof p> => !!p);
             return (
-              <li key={a.playerId} className="remote__mission">
+              <li key={a.teamId} className="remote__mission">
                 <span className="remote__who">
-                  <Avatar player={p} /> {p.name}
+                  <strong>{name}</strong>
+                  {who.map((p) => (
+                    <span key={p.id} title={a.seenBy.includes(p.id) ? `${p.name} has seen it` : `${p.name} hasn't opened it`}>
+                      <Avatar player={p} />
+                      {a.seenBy.includes(p.id) ? "✓" : ""}
+                    </span>
+                  ))}
                   {a.status !== "active" && <span className={`tag mission-tag mission-tag--${a.status}`}>{a.status === "completed" ? `+${MISSION_POINTS}` : "Noticed"}</span>}
                 </span>
                 <span className="row__actions">
                   {a.status === "active" ? (
                     <>
-                      <button
-                        className="btn btn--small btn--secondary"
-                        disabled={view.draw.phase !== "complete"}
-                        onClick={() => run("missions.complete", { playerId: a.playerId }, `+${MISSION_POINTS} for ${p.name}'s team`)}
-                      >
+                      <button className="btn btn--small btn--secondary" onClick={() => run("missions.complete", { teamId: a.teamId }, `+${MISSION_POINTS} for ${name}`)}>
                         Completed
                       </button>
-                      <button className="btn btn--small btn--ghost" onClick={() => run("missions.notice", { playerId: a.playerId }, `${p.name}'s mission failed`)}>
+                      <button className="btn btn--small btn--ghost" onClick={() => run("missions.notice", { teamId: a.teamId }, `${name}'s mission failed`)}>
                         Noticed
                       </button>
                     </>
                   ) : (
-                    <button className="btn btn--small btn--ghost" onClick={() => run("missions.reset", { playerId: a.playerId })}>
+                    <button className="btn btn--small btn--ghost" onClick={() => run("missions.reset", { teamId: a.teamId })}>
                       Undo
                     </button>
                   )}
