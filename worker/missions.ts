@@ -85,6 +85,7 @@ export function autoAssignMissions(s: ServerState, now: number): void {
 export function clearMissionAssignments(s: ServerState): void {
   s.missions.assigned = {};
   s.missions.revealedAt = null;
+  s.missions.reveal = null;
 }
 
 /** Drops missions held by teams that no longer exist (after a draw is reset or a rehearsal ends). */
@@ -102,7 +103,9 @@ export function myMissionView(s: ServerState, playerId: string | null): MyMissio
   if (!pl || !a || !m) return null;
   // The +5 stays a secret, even from the team, until the finale's missions reveal (or the final results).
   const entry = a.entryId ? s.ledger.find((e) => e.id === a.entryId) : null;
-  const status = a.status === "completed" && !entry?.revealed && !s.missions.revealedAt ? "active" : a.status;
+  const reveal = s.missions.reveal;
+  const onTv = !reveal || reveal.stamped.includes(pl.teamId!) || !!s.snapshots.at(-1)?.final;
+  const status = a.status === "completed" && !entry?.revealed && !(s.missions.revealedAt && onTv) ? "active" : a.status;
   return { text: m.text, status, seen: a.seenBy.includes(pl.id), noticedAt: a.status === "noticed" ? (a.noticedAt ?? null) : null };
 }
 
@@ -121,15 +124,44 @@ export function hostMissionsView(s: ServerState): HostMissionsView {
   };
 }
 
-/** The finale reveal, only while it's on the TV: every team's mission, in team order. */
+/** Teams with a mission, in the order the reveal goes through them. */
+function revealOrder(s: ServerState): ServerTeam[] {
+  return s.teams.filter((t) => s.missions.assigned[t.id]);
+}
+
+/** The finale reveal, only while it's on the TV: every team's mission, in team order. Results show once the host stamps them. */
 export function missionsRevealView(s: ServerState): MissionRevealRow[] | null {
   if (s.stage.screen !== "missions") return null;
-  return s.teams
-    .filter((t) => s.missions.assigned[t.id])
-    .map((t) => {
-      const a = s.missions.assigned[t.id];
-      return { teamId: t.id, text: s.missions.list.find((m) => m.id === a.missionId)?.text ?? "", status: a.status };
-    });
+  const stamped = new Set(s.missions.reveal?.stamped ?? []);
+  return revealOrder(s).map((t) => {
+    const a = s.missions.assigned[t.id];
+    const done = stamped.has(t.id);
+    return { teamId: t.id, text: s.missions.list.find((m) => m.id === a.missionId)?.text ?? "", status: done ? a.status : "active", stamped: done };
+  });
+}
+
+/** Puts the "But wait…" reveal on the TV: from the title card the first time, or where it was left. */
+export function showMissionsReveal(s: ServerState, now: number): void {
+  if (!revealOrder(s).length) throw new UserError("Hand out the secret missions first.");
+  s.stage = { screen: "missions", activityId: null, timer: null };
+  s.missions.revealedAt ??= now;
+  s.missions.reveal ??= { index: -1, stamped: [] };
+}
+
+/** Passes (+5, hidden until now) or fails a team's mission. */
+function setVerdict(s: ServerState, team: ServerTeam, a: MissionAssignment, passed: boolean, now: number): boolean {
+  if (passed) {
+    if (a.status === "completed") return false;
+    const e = award(s, now, { teamId: team.id, playerId: null, activityId: null, points: MISSION_POINTS, reason: "Secret mission", kind: "bonus", placement: null });
+    a.status = "completed";
+    a.entryId = e.id;
+    return true;
+  }
+  if (a.status === "noticed") return false;
+  voidBonus(s, a, now);
+  a.status = "noticed";
+  a.noticedAt = now;
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -209,28 +241,44 @@ export const missionsHost: Record<string, Handler> = {
   "missions.complete": (s, _a, p, now) => {
     requireComplete(s);
     const { team, a } = assignmentFor(s, p.teamId);
-    if (a.status === "completed") return { noChange: true };
-    const e = award(s, now, {
-      teamId: team.id,
-      playerId: null,
-      activityId: null,
-      points: MISSION_POINTS,
-      reason: "Secret mission",
-      kind: "bonus",
-      placement: null,
-    });
-    a.status = "completed";
-    a.entryId = e.id;
-    return { data: { entryId: e.id }, audit: ["missions.complete", `${teamDisplayName(team)} completed their mission (+${MISSION_POINTS}, hidden until the finale)`] };
+    if (!setVerdict(s, team, a, true, now)) return { noChange: true };
+    return { data: { entryId: a.entryId }, audit: ["missions.complete", `${teamDisplayName(team)} completed their mission (+${MISSION_POINTS}, hidden until the finale)`] };
   },
 
   "missions.notice": (s, _a, p, now) => {
     const { team, a } = assignmentFor(s, p.teamId);
-    if (a.status === "noticed") return { noChange: true };
-    voidBonus(s, a, now);
-    a.status = "noticed";
-    a.noticedAt = now;
+    if (!setVerdict(s, team, a, false, now)) return { noChange: true };
     return { audit: ["missions.notice", `${teamDisplayName(team)}'s mission was noticed`] };
+  },
+
+  /** The "But wait…" reveal: the next team's mission (or, after the last one, the wall of them all). */
+  "missions.revealNext": (s, _a, p) => {
+    const reveal = s.missions.reveal;
+    if (s.stage.screen !== "missions" || !reveal) throw new UserError("The secret missions aren't on the TV.");
+    const order = revealOrder(s);
+    if (reveal.index >= order.length) return { noChange: true };
+    if (p.at !== undefined && p.at !== reveal.index) throw new UserError("The reveal just moved on, probably from the other control room.");
+    const current = order[reveal.index];
+    if (current && !reveal.stamped.includes(current.id)) throw new UserError(`Mark ${teamDisplayName(current)}'s mission passed or failed first.`);
+    reveal.index += 1;
+    const next = order[reveal.index];
+    return { audit: ["missions.revealNext", next ? `${teamDisplayName(next)}'s mission on the TV` : "Every mission on the TV"] };
+  },
+
+  /** During the reveal: the host decides the team's mission on the TV, and the stamp lands. Can be changed. */
+  "missions.verdict": (s, _a, p, now) => {
+    const reveal = s.missions.reveal;
+    if (s.stage.screen !== "missions" || !reveal) throw new UserError("The secret missions aren't on the TV.");
+    const { team, a } = assignmentFor(s, p.teamId);
+    const order = revealOrder(s);
+    const at = order.findIndex((t) => t.id === team.id);
+    if (at < 0 || at > reveal.index) throw new UserError(`${teamDisplayName(team)}'s mission isn't on the TV yet.`);
+    const passed = p.passed === true;
+    const changed = setVerdict(s, team, a, passed, now);
+    const first = !reveal.stamped.includes(team.id);
+    if (first) reveal.stamped.push(team.id);
+    if (!changed && !first) return { noChange: true };
+    return { audit: ["missions.verdict", `${teamDisplayName(team)}: mission ${passed ? `passed (+${MISSION_POINTS})` : "failed"}`] };
   },
 
   /** Back to "in progress", voiding any +5. */

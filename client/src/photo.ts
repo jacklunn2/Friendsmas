@@ -108,3 +108,21 @@ export async function uploadSnap(blob: Blob, kind: SnapKind, token: string): Pro
     throw new Error(body.error ?? "The upload didn't go through. Try again.");
   }
 }
+
+/** Uploads the team photo (shrunk with prepareSnap). Only while team naming is open. */
+export async function uploadTeamPhoto(blob: Blob, token: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch("/api/team-photo", {
+      method: "POST",
+      headers: { "content-type": "image/jpeg", authorization: `Bearer ${token}` },
+      body: blob,
+    });
+  } catch {
+    throw new Error("The upload didn't go through. Check your connection and try again.");
+  }
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? "The upload didn't go through. Try again.");
+  }
+}

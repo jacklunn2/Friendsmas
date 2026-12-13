@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
+  MISSION_POINTS,
   RULES_MAX,
+  ordinal,
   TEAM_NAME_MAX,
   TEAM_COLOURS,
   teamDisplayName,
@@ -9,7 +11,8 @@ import {
   type PublicTeam,
 } from "../../../shared/types";
 import { storage, useTicker, type ConnStatus } from "../net";
-import { Avatar, ConnectionBanner, EventCodeContext, formatClock, teamStyle, Wordmark } from "../ui";
+import { Avatar, ConnectionBanner, EventCodeContext, formatClock, TeamPhoto, teamStyle, Wordmark } from "../ui";
+import { uploadQuizImage } from "../image";
 import { QuestionnairePanel } from "./Questionnaire";
 import { MissionsPanel } from "./Missions";
 import { MemoriesPanel, PrizePanel, VideoBar, VideosPanel } from "./Show";
@@ -351,6 +354,65 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
     label = "Close team naming now";
     hint = `${formatClock((naming.deadline ?? 0) - serverNow())} left · ${named} of ${view.teams.length} teams named`;
     onClick = () => act("naming.close");
+  } else if (view.stage.screen === "missions" && view.missionsStep !== null && !view.intermission) {
+    // The finale, step 1: "But wait…", then each team's mission, decided live.
+    const order = view.teams.filter((t) => view.missions.assignments.some((a) => a.teamId === t.id));
+    const step = view.missionsStep;
+    const team = step >= 0 ? order[step] : undefined;
+    const showNext = () => act("missions.revealNext", { at: step });
+    const nextLabel = (i: number) => (order[i] ? `Show ${teamDisplayName(order[i])}'s mission` : "Show all the missions together");
+    if (step < 0) {
+      label = nextLabel(0);
+      hint = `"But wait…" is on the TV. Then each team's secret mission, one at a time: you decide passed (+${MISSION_POINTS}) or failed as it comes up.`;
+      onClick = showNext;
+    } else if (team) {
+      const a = view.missions.assignments.find((x) => x.teamId === team.id)!;
+      const name = teamDisplayName(team);
+      const verdict = (passed: boolean) => act("missions.verdict", { teamId: team.id, passed });
+      if (!view.missionsStamped.includes(team.id)) {
+        // Whatever was marked during the night comes first.
+        const failFirst = a.status === "noticed";
+        label = failFirst ? `Failed: no points for ${name}` : `Passed: +${MISSION_POINTS} to ${name}`;
+        hint = (
+          <>
+            Mission {step + 1} of {order.length}: “{a.text}”{" "}
+            {a.status === "completed" ? "You marked it passed during the night." : a.status === "noticed" ? "You marked it failed (noticed) during the night." : "Not marked yet: decide now."}
+          </>
+        );
+        onClick = () => verdict(!failFirst);
+        secondary = (
+          <button className="btn btn--ghost" onClick={() => verdict(failFirst)}>
+            {failFirst ? `Passed: +${MISSION_POINTS}` : "Failed: no points"}
+          </button>
+        );
+      } else {
+        label = nextLabel(step + 1);
+        hint = `${name}: ${a.status === "completed" ? `passed, +${MISSION_POINTS}` : "failed"}. Mission ${step + 1} of ${order.length}.`;
+        onClick = showNext;
+        secondary = (
+          <button className="btn btn--ghost" onClick={() => verdict(a.status !== "completed")}>
+            Change to {a.status === "completed" ? "failed" : "passed"}
+          </button>
+        );
+      }
+    } else {
+      label = "Reveal the final results";
+      hint = "Every mission is in. Next: the final leaderboard, with the mission points added, one place at a time from last to first.";
+      onClick = () => act("standings.final");
+    }
+  } else if (view.stage.screen === "final" && view.standings?.final && view.standings.hiddenAbove > 0 && !view.intermission) {
+    // The finale, step 2: one place at a time, last to first.
+    const st = view.standings;
+    const hidden = st.hiddenAbove;
+    const shown = st.rows.length + (st.house ? 1 : 0);
+    label = hidden === 1 ? "Reveal the winners" : `Reveal ${ordinal(hidden)} place`;
+    hint = `${shown} of ${shown + hidden} places showing.`;
+    onClick = () => act("standings.finalNext", { at: shown });
+    secondary = (
+      <button className="btn btn--ghost" onClick={() => confirm("Show every place at once, winners included?") && act("standings.finalNext", { at: shown, all: true })}>
+        Show them all
+      </button>
+    );
   } else if (view.stage.screen === "quiz" && view.quiz && !view.intermission) {
     const qz = view.quiz;
     const quizName = view.activities.find((a) => a.id === qz.activityId)?.name ?? "The quiz";
@@ -437,7 +499,7 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
   } else {
     const anyPoints = view.ledger.some((e) => !e.voided);
     const onBoard = view.stage.screen === "standings" || view.stage.screen === "final";
-    if (view.blackout) {
+    if (view.blackout && next) {
       label = "Reveal the final results";
       hint = "The blackout is on, so the leaderboard is frozen. The final reveal shows every point from last place up, then the winners.";
       onClick = anyPoints
@@ -445,6 +507,19 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
             if (confirm("Reveal the final results now?")) act("standings.final");
           }
         : null;
+    } else if (!next && anyPoints && !view.standings?.final && view.draw.phase === "complete" && view.missions.assignments.length && view.missionsStep !== null && view.missionsStep < view.missions.assignments.length) {
+      label = "Back to the secret missions";
+      hint = "The secret missions reveal isn't finished.";
+      onClick = () => act("stage.show", { screen: "missions" });
+    } else if (!next && anyPoints && !view.standings?.final && view.draw.phase === "complete" && view.missions.assignments.length && !view.missionsRevealed) {
+      // The finale, step 1: "But wait…". No leaderboard after the last round: the final results come after the missions.
+      label = "But wait… reveal the secret missions";
+      hint = `That's the whole running order, so no leaderboard now. "But wait…", then each team's secret mission: you decide passed (+${MISSION_POINTS}) or failed, live. Then the final results.`;
+      onClick = () => act("stage.show", { screen: "missions" });
+    } else if (!next && anyPoints && !view.standings?.final && view.draw.phase === "complete") {
+      label = "Reveal the final results";
+      hint = "One place at a time, from last to first. You press for each one.";
+      onClick = () => act("standings.final");
     } else if (view.standingsStale && anyPoints) {
       const changed = view.teams.filter((t) => (view.liveTotals[t.id] ?? 0) !== (view.standings?.rows.find((r) => r.teamId === t.id)?.points ?? 0)).length;
       label = view.standings ? "Reveal the new leaderboard" : "Reveal the first leaderboard";
@@ -1072,6 +1147,33 @@ function TeamEditor({
           </button>
         )}
       </form>
+      <div className="team-editor__photo">
+        {team.photo ? <TeamPhoto team={team} className="team-editor__img" /> : <span className="host__muted">No team photo yet.</span>}
+        <label className="btn btn--small btn--ghost">
+          {team.photo ? "Replace" : "Add a photo"}
+          <input
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (!f) return;
+              try {
+                const id = await uploadQuizImage(f);
+                run("team.photo", { teamId: team.id, imageId: id }, "Team photo saved");
+              } catch (err) {
+                alert((err as Error).message);
+              }
+            }}
+          />
+        </label>
+        {team.photo && (
+          <button className="btn btn--small btn--ghost" onClick={() => confirm("Remove this team's photo?") && run("team.photo", { teamId: team.id, imageId: null }, "Team photo removed")}>
+            Remove
+          </button>
+        )}
+      </div>
       <div className="team-editor__look">
         <div className="swatches" role="radiogroup" aria-label="Team colour">
           {TEAM_COLOURS.map((c) => (

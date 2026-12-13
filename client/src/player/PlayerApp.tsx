@@ -8,6 +8,7 @@ import {
   NAME_MAX,
   SPIN_MS,
   formatPoints,
+  imageUrl,
   ordinal,
   placeLabel,
   scoringSummary,
@@ -18,6 +19,7 @@ import { revealDurationMs } from "../timing";
 import { PhonePoll } from "./PhonePoll";
 import { PhoneQuiz } from "./PhoneQuiz";
 import { PhoneFooter } from "./Footer";
+import { prepareSnap, uploadTeamPhoto } from "../photo";
 import { ErrorText, NameForm, PhotoStep } from "./Profile";
 import { QuestionnaireForm, missingExtras } from "./Questionnaire";
 import { storage, useRoom, useTicker } from "../net";
@@ -25,7 +27,7 @@ import { adoptLinkKey, registerWorker } from "../push";
 import { goToHost, stayOnPlayer } from "../hostLink";
 import { NotifyCard } from "./Notify";
 import { UpdateBanner, useUpdateReady } from "../update";
-import { Avatar, AvatarPicker, ConnectionBanner, EventCodeContext, formatClock, playerMap, TeamCard, teamStyle, Wordmark } from "../ui";
+import { Avatar, AvatarPicker, ConnectionBanner, EventCodeContext, formatClock, playerMap, TeamCard, TeamPhoto, teamStyle, Wordmark } from "../ui";
 
 export function PlayerApp({ code }: { code: string }) {
   const tokenStore = useMemo(() => {
@@ -552,13 +554,14 @@ function InGame({ view, send, serverNow, getToken, code }: InGameProps) {
       {phase === "complete" && view.stage.screen === "quiz" && <PhoneQuiz view={view} send={send} serverNow={serverNow} />}
       {phase === "complete" && view.stage.screen === "poll" && <PhonePoll view={view} send={send} serverNow={serverNow} />}
       <p className="phone__kicker">
+        <TeamPhoto team={team} className="team-photo--inline" />
         You're on {teamDisplayName(team)}
       </p>
       <h1 className="phone__title phone__title--team">
         {partners.length ? `With ${partners.map((p) => p.name).join(" and ")}` : "Your partner is still on the wheel…"}
       </h1>
       {stillToCome > 0 && partners.length > 0 && <p>One more teammate to come.</p>}
-      {phase === "complete" && <Naming view={view} send={send} serverNow={serverNow} />}
+      {phase === "complete" && <Naming view={view} send={send} serverNow={serverNow} getToken={getToken} code={code} />}
       {phase === "complete" && <MyStandings view={view} serverNow={serverNow} />}
       <TeamCard team={team} players={players} showSeats />
     </section>
@@ -669,7 +672,9 @@ function MyStandings({ view, serverNow }: { view: PlayerView; serverNow: () => n
   ) : null;
   return (
     <div className={`standings-card${st.final && won ? " is-winner" : ""}`}>
-      {st.final ? (
+      {st.final && st.hiddenAbove > 0 ? (
+        <p className="standings-card__headline">🥁 The final results are coming in on the TV…</p>
+      ) : st.final ? (
         <p className="standings-card__headline">
           {houseWon
             ? `🏠 The House wins Friendsmas! You finished ${mine ? placeLabel(mine) : "–"}.`
@@ -700,6 +705,7 @@ function MyStandings({ view, serverNow }: { view: PlayerView; serverNow: () => n
             <li key={r.teamId} className={`standings-card__row${r.teamId === team.id ? " is-mine" : ""}`} style={teamStyle(t)}>
               <span className="standings-card__place">{placeLabel(r)}</span>
               <span className="standings-card__team">
+                <TeamPhoto team={t} className="team-photo--inline" />
                 {teamDisplayName(t)}
               </span>
               <span className="standings-card__pts">{r.points}</span>
@@ -713,7 +719,19 @@ function MyStandings({ view, serverNow }: { view: PlayerView; serverNow: () => n
   );
 }
 
-function Naming({ view, send, serverNow }: { view: PlayerView; send: Send; serverNow: () => number }) {
+function Naming({
+  view,
+  send,
+  serverNow,
+  getToken,
+  code,
+}: {
+  view: PlayerView;
+  send: Send;
+  serverNow: () => number;
+  getToken: () => string | null;
+  code: string;
+}) {
   const team = view.myTeam!;
   const open = view.naming.phase === "open";
   const canType = open || team.canRename;
@@ -780,6 +798,47 @@ function Naming({ view, send, serverNow }: { view: PlayerView; send: Send; serve
           </div>
         </form>
       )}
+      <TeamPhotoPicker photo={team.photo} getToken={getToken} code={code} />
+      <ErrorText error={error} />
+    </div>
+  );
+}
+
+/** The team photo: take one (front camera) or pick one, while naming is open. It shows next to the team name all night. */
+function TeamPhotoPicker({ photo, getToken, code }: { photo: string | null; getToken: () => string | null; code: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const blob = await prepareSnap(file);
+      await uploadTeamPhoto(blob, getToken() ?? "");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="team-photo-pick">
+      <h3 className="phone__subtitle">Team photo</h3>
+      {photo ? (
+        <img className="team-photo-pick__img" src={imageUrl(photo, code)} alt="Your team photo" />
+      ) : (
+        <p className="phone__muted">Squeeze in for a team selfie. It goes next to your team name on the TV all night.</p>
+      )}
+      <div className="team-photo-pick__btns">
+        <label className={`btn btn--primary${busy ? " is-busy" : ""}`}>
+          {busy ? "Uploading…" : photo ? "Retake" : "📸 Take a photo"}
+          <input type="file" accept="image/*" capture="user" hidden disabled={busy} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+        <label className={`btn btn--ghost${busy ? " is-busy" : ""}`}>
+          Choose a photo
+          <input type="file" accept="image/*" hidden disabled={busy} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+      </div>
       <ErrorText error={error} />
     </div>
   );

@@ -235,12 +235,18 @@ function resetDraw(s: ServerState, p: Payload): ActionResult {
     throw new UserError("Points have been awarded, so the teams are fixed. Use Start fresh to rehearse again.");
   }
   for (const pl of s.players) pl.teamId = null;
+  const photos = teamPhotos(s);
   s.teams = [];
   tidyMissions(s);
   s.draw = freshDraw(s.draw.revealMode, s.draw.oddFallback);
   s.naming = { phase: "idle", deadline: null };
   clearScores(s);
-  return { audit: ["draw.reset", "Draw reset to draft"], alarmAt: null };
+  return { audit: ["draw.reset", "Draw reset to draft"], alarmAt: null, deleteImages: photos };
+}
+
+/** The teams' photos, to delete when the teams go. */
+function teamPhotos(s: ServerState): string[] {
+  return s.teams.map((t) => t.photo).filter((id): id is string => !!id);
 }
 
 /** Clears every point, reveal and TV screen, but keeps the planned activities. */
@@ -248,6 +254,8 @@ function clearScores(s: ServerState): void {
   s.ledger = [];
   s.snapshots = [];
   s.blackout = false;
+  s.finalShown = null;
+  s.missions.reveal = null;
   s.stage = freshStage();
   s.quiz = freshQuiz();
   s.video = null;
@@ -276,6 +284,7 @@ function startFresh(s: ServerState, p: Payload): ActionResult {
     pl.teamId = null;
     if (pl.status === "left") pl.status = pl.token ? "joined" : "expected";
   }
+  const photos = teamPhotos(s);
   s.teams = [];
   s.draw = freshDraw(s.draw.revealMode, null);
   s.naming = { phase: "idle", deadline: null };
@@ -284,7 +293,7 @@ function startFresh(s: ServerState, p: Payload): ActionResult {
   clearScores(s);
   clearMissionAssignments(s);
   const detail = clearGuests ? "Started fresh and cleared the guest list" : "Started fresh (guest list kept)";
-  return { audit: ["event.startFresh", detail], alarmAt: null, deletePhotos: removed.map((pl) => pl.id) };
+  return { audit: ["event.startFresh", detail], alarmAt: null, deletePhotos: removed.map((pl) => pl.id), deleteImages: photos };
 }
 
 // ---------------------------------------------------------------------------
@@ -393,6 +402,7 @@ const host: Record<string, Handler> = {
       pl.teamId = null;
       if (pl.status === "left") pl.status = pl.token ? "joined" : "expected";
     }
+    const photos = teamPhotos(s);
     s.teams = [];
     tidyMissions(s);
     s.draw = freshDraw(s.draw.revealMode, null);
@@ -408,7 +418,7 @@ const host: Record<string, Handler> = {
       }
     }
     s.rehearsal = null;
-    return { audit: ["rehearsal.end", `Rehearsal ended: ${removed.length} test guests and all points cleared`], alarmAt: null, deletePhotos: removed.map((pl) => pl.id) };
+    return { audit: ["rehearsal.end", `Rehearsal ended: ${removed.length} test guests and all points cleared`], alarmAt: null, deletePhotos: removed.map((pl) => pl.id), deleteImages: photos };
   },
 
   "guest.addTest": (s, _a, p, now) => {
@@ -603,6 +613,20 @@ const host: Record<string, Handler> = {
       changes.push("badge");
     }
     return { audit: ["team.update", `Team ${t.order + 1}: ${changes.join(", ")}`] };
+  },
+
+  /** The control room: sets (an uploaded picture) or removes a team's photo. */
+  "team.photo": (s, _a, p) => {
+    const t = findTeam(s, p.teamId);
+    const old = t.photo ?? null;
+    if (p.imageId === null) {
+      if (!old) return { noChange: true };
+      t.photo = null;
+      return { audit: ["team.photo", `Removed Team ${t.order + 1}'s photo`], deleteImages: [old] };
+    }
+    if (typeof p.imageId !== "string" || !/^[A-Za-z0-9_-]{6,40}$/.test(p.imageId)) throw new UserError("Upload a photo first.");
+    t.photo = p.imageId;
+    return { audit: ["team.photo", `New photo for Team ${t.order + 1}`], deleteImages: old && old !== p.imageId ? [old] : undefined };
   },
 
   /** Clears a team's name and lets them type a new one. */

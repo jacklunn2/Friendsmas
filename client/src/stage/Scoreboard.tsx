@@ -16,7 +16,7 @@ import {
 import { audioOn, sfx } from "../audio";
 import { useTicker } from "../net";
 import { rowDelays, WINNER_DELAY_MS } from "../timing";
-import { Avatar, formatClock, playerMap, teamStyle } from "../ui";
+import { Avatar, formatClock, playerMap, TeamPhoto, teamStyle } from "../ui";
 import { HouseCall } from "./HouseCall";
 
 /** Reveals already shown on this TV, so switching screens doesn't replay them. */
@@ -146,6 +146,96 @@ export function ActivityResults({ view }: { view: StageView }) {
 // The leaderboard
 
 export function Standings({ view }: { view: StageView }) {
+  const final = !!view.standings?.final && view.stage.screen === "final";
+  return final ? <FinalBoard view={view} /> : <StandingsBoard view={view} />;
+}
+
+/** Final steps already played on this TV (seq:hidden), so a reload doesn't replay them. */
+const seenFinal = new Set<string>();
+
+/**
+ * The final results, revealed by the host one place at a time from the
+ * bottom: the places still to come are "?" rows, each press brings in the next
+ * team up, and the last one (the winners) gets the fanfare and confetti.
+ */
+function FinalBoard({ view }: { view: StageView }) {
+  const players = useMemo(() => playerMap(view.players), [view.players]);
+  const teams = useMemo(() => new Map(view.teams.map((t) => [t.id, t])), [view.teams]);
+  const st = view.standings!;
+  const rows = st.rows;
+  const hidden = st.hiddenAbove;
+  const house = st.house;
+  const hosts = view.players.filter((p) => p.house);
+  const houseAt = house ? (() => {
+    const i = rows.findIndex((r) => r.points <= house.points);
+    return i === -1 ? rows.length : i;
+  })() : -1;
+  // Is this step new to this TV? Then the row that just came in animates, with a sound.
+  const key = `${st.seq}:${hidden}`;
+  const step = useRef<{ key: string; fresh: boolean } | null>(null);
+  if (step.current?.key !== key) {
+    step.current = { key, fresh: !seenFinal.has(key) && !prefersReducedMotion() };
+    seenFinal.add(key);
+  }
+  const fresh = step.current.fresh;
+  const done = hidden === 0;
+  const [showWinner, setShowWinner] = useState(done && !fresh);
+  useEffect(() => {
+    if (!fresh) {
+      if (done) setShowWinner(true);
+      return;
+    }
+    if (!done) {
+      if (audioOn()) sfx.thud();
+      return;
+    }
+    if (audioOn()) sfx.finale();
+    const timer = setTimeout(() => setShowWinner(true), WINNER_DELAY_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const entries: ("house" | StandingsRow)[] = [];
+  rows.forEach((r, i) => {
+    if (i === houseAt) entries.push("house");
+    entries.push(r);
+  });
+  if (house && houseAt === rows.length) entries.push("house");
+  const winners = rows.filter((r) => r.rank === 1);
+  const houseWins = done && house?.rank === 1;
+
+  return (
+    <section className="scene board board--final">
+      <header className="board__head">
+        <p className="board__kicker">Friendsmas</p>
+        <h1 className="board__title">Final results</h1>
+        {rows.some((r) => r.missionPoints != null) && <p className="board__sub">With the secret mission points added</p>}
+      </header>
+      <ol className="board__rows">
+        {Array.from({ length: hidden }, (_, i) => (
+          <li key={`hidden-${i}`} className="board-row board-row--mystery">
+            <span className="board-row__place">{ordinal(i + 1)}</span>
+            <span className="board-row__team">
+              <span className="board-row__name">?</span>
+            </span>
+            <span className="board-row__move" />
+            <span className="board-row__points">?</span>
+          </li>
+        ))}
+        {entries.map((e, i) => {
+          const newest = fresh && i === 0;
+          if (e === "house") return <HouseLine key="house" house={house!} hosts={hosts} delay={0} animate={newest} />;
+          const team = teams.get(e.teamId);
+          if (!team) return null;
+          return <StandingsLine key={e.teamId} row={e} team={team} players={players} delay={0} animate={newest} leader={done && i === 0} />;
+        })}
+      </ol>
+      {showWinner && (houseWins ? <HouseWins hosts={hosts} /> : <Winners rows={winners} teams={teams} players={players} />)}
+    </section>
+  );
+}
+
+function StandingsBoard({ view }: { view: StageView }) {
   const players = useMemo(() => playerMap(view.players), [view.players]);
   const teams = useMemo(() => new Map(view.teams.map((t) => [t.id, t])), [view.teams]);
   const st = view.standings;
@@ -289,6 +379,7 @@ function HouseLine({
 function TeamName({ team, players }: { team: PublicTeam; players: Map<string, PublicPlayer> }) {
   return (
     <span className="board-row__team">
+      <TeamPhoto team={team} className="board-row__photo" />
       <span className="board-row__name">{teamDisplayName(team)}</span>
       <span className="board-row__members">
         {team.memberIds.map((id) => {
@@ -310,6 +401,7 @@ function Winners({ rows, teams, players }: { rows: StandingsRow[]; teams: Map<st
         <p className="winner__kicker">{tie ? "It's a tie for first!" : "The winners of Friendsmas"}</p>
         {winners.map((t) => (
           <div key={t.id} className="winner__team" style={teamStyle(t)}>
+            <TeamPhoto team={t} className="winner__team-photo" />
             <div className="winner__photos">
               {t.memberIds.map((id) => {
                 const p = players.get(id);

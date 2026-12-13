@@ -30,6 +30,7 @@ import {
   type Handler,
   type Payload,
 } from "./common";
+import { showMissionsReveal } from "./missions";
 import { quizImages } from "./quiz";
 import { startActivityVideo } from "./show";
 import { freshQuiz, newId, type Activity, type LedgerEntry, type ServerState, type Snapshot } from "./state";
@@ -123,7 +124,35 @@ export function standingsView(s: ServerState): StandingsView | null {
     plays && now.houseRank !== null
       ? { points: current.house ?? 0, prevPoints: previous ? (previous.house ?? 0) : null, rank: now.houseRank, prevRank: before?.houseRank ?? null }
       : null;
-  return { seq: current.seq, at: current.at, final: current.final, rows, house };
+  // The final results go up a place at a time: hide the top places the host hasn't revealed yet.
+  const total = rows.length + (house ? 1 : 0);
+  const hiddenAbove = current.final && s.finalShown != null ? Math.max(0, total - s.finalShown) : 0;
+  if (!hiddenAbove) return { seq: current.seq, at: current.at, final: current.final, rows, house, hiddenAbove: 0 };
+  // The House sits above every team it has at least matched (it wins ties).
+  const houseAt = house ? (() => {
+    const i = rows.findIndex((r) => r.points <= house.points);
+    return i === -1 ? rows.length : i;
+  })() : -1;
+  const order: ("house" | StandingsRow)[] = [];
+  rows.forEach((r, i) => {
+    if (i === houseAt) order.push("house");
+    order.push(r);
+  });
+  if (house && houseAt === rows.length) order.push("house");
+  const showing = order.slice(hiddenAbove);
+  return {
+    seq: current.seq,
+    at: current.at,
+    final: true,
+    rows: showing.filter((x): x is StandingsRow => x !== "house"),
+    house: showing.includes("house") ? house : null,
+    hiddenAbove,
+  };
+}
+
+/** How many places the final results have: every team, and the House if it plays. */
+export function finalPlaces(s: ServerState): number {
+  return s.teams.length + (housePlays(s) ? 1 : 0);
 }
 
 /** True when what's on the leaderboard no longer matches the live totals. */
@@ -376,10 +405,7 @@ export const scoringHost: Record<string, Handler> = {
       return { audit: ["stage.show", "Teams on the TV"] };
     }
     if (screen === "missions") {
-      if (!Object.keys(s.missions.assigned).length) throw new UserError("Hand out the secret missions first.");
-      s.stage = { screen: "missions", activityId: null, timer: null };
-      // The finale's "But wait…": from now on the mission points count on the leaderboard.
-      s.missions.revealedAt ??= now;
+      showMissionsReveal(s, now);
       return { audit: ["stage.show", "Secret missions revealed on the TV"] };
     }
     if (screen === "prize") {
@@ -488,9 +514,23 @@ export const scoringHost: Record<string, Handler> = {
     if (!liveEntries(s).length) throw new UserError("Award some points first.");
     takeSnapshot(s, now, true);
     s.blackout = false;
+    // Nothing showing yet: the host reveals each place, from last up.
+    s.finalShown = 0;
     s.stage = { screen: "final", activityId: null, timer: null };
     const winners = rank(s.snapshots.at(-1)!.teams, s.teams).filter((r) => r.rank === 1);
     const names = winners.map((w) => teamLabel(findTeam(s, w.teamId))).join(" and ");
     return { audit: ["standings.final", winners.length > 1 ? `Final results: tie between ${names}` : `Final results: ${names} win`] };
+  },
+
+  /** The final results: the next place up (or, with all: true, every place at once). */
+  "standings.finalNext": (s, _a, p) => {
+    if (!s.snapshots.at(-1)?.final || s.stage.screen !== "final") throw new UserError("The final results aren't on the TV.");
+    const total = finalPlaces(s);
+    const shown = s.finalShown ?? total;
+    if (shown >= total) return { noChange: true };
+    // Two control rooms pressing at once: only one of them moves it on.
+    if (p.at !== undefined && p.at !== shown) throw new UserError("That place was just revealed, probably from the other control room.");
+    s.finalShown = p.all === true ? total : shown + 1;
+    return { audit: ["standings.finalNext", s.finalShown >= total ? "Final results: the winners" : `Final results: ${total - s.finalShown + 1} of ${total} revealed`] };
   },
 };

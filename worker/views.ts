@@ -59,6 +59,7 @@ function base(s: ServerState, viewer: Viewer, now: number): PublicView {
     name: t.name,
     memberCount: t.memberIds.length,
     memberIds: t.memberIds.filter((id) => revealed.has(id)),
+    photo: t.photo ?? null,
   }));
 
   const onWheel = phase === "locked" || phase === "revealing";
@@ -105,6 +106,8 @@ function base(s: ServerState, viewer: Viewer, now: number): PublicView {
     },
     standings: standingsView(s),
     blackout: s.blackout,
+    missionsStep: s.missions.reveal?.index ?? null,
+    missionsStamped: [...(s.missions.reveal?.stamped ?? [])],
     results: resultsView(s),
     quiz: quizView(s, true),
     poll: pollView(s),

@@ -1,57 +1,40 @@
-// The finale's secret missions reveal. After the last leaderboard: "But
-// wait…", then every team's mission one at a time, stamped Passed ✓ or
-// Failed ✗, then the whole wall of them. Mission points only reach the
-// leaderboard with the final results, which the host reveals next.
+// The finale's secret missions reveal, stepped by the host: "But wait…", then
+// each team's mission in turn. The host decides it live (passed +5, or
+// failed) and the stamp lands; then the next team; then the wall of them all.
+// Mission points only reach the leaderboard with the final results.
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { teamDisplayName, type MissionRevealRow, type MissionStatus, type PublicTeam, type StageView } from "../../../shared/types";
+import { useEffect, useMemo, type CSSProperties } from "react";
+import { MISSION_POINTS, teamDisplayName, type MissionRevealRow, type MissionStatus, type PublicTeam, type StageView } from "../../../shared/types";
 import { audioOn, sfx } from "../audio";
-import { Avatar, playerMap } from "../ui";
-
-const BUT_WAIT_MS = 4500;
-const STEP_MS = 5200;
-/** When, within a guest's turn, the stamp lands (after a drumroll). */
-const STAMP_AT_MS = 2600;
+import { Avatar, playerMap, TeamPhoto } from "../ui";
 
 const passed = (s: MissionStatus) => s === "completed";
 
-/** Reveals already played on this TV, so going back to the screen shows the wall straight away. */
+/** Sounds already played on this TV, so going back to the screen doesn't replay them. */
 const played = new Set<string>();
+function once(key: string, play: () => void) {
+  if (played.has(key)) return;
+  played.add(key);
+  if (audioOn()) play();
+}
 
 export function MissionsReveal({ view }: { view: StageView }) {
   const players = useMemo(() => playerMap(view.players), [view.players]);
   const teams = useMemo(() => new Map(view.teams.map((t) => [t.id, t])), [view.teams]);
   const rows = useMemo(() => (view.missionsReveal ?? []).filter((r) => teams.has(r.teamId)), [view.missionsReveal, teams]);
-  const key = rows.map((r) => `${r.teamId}:${r.status}`).join("|");
-  const [start] = useState(() => (played.has(key) ? null : Date.now()));
-  const [now, setNow] = useState(Date.now());
-  const total = BUT_WAIT_MS + rows.length * STEP_MS;
-  const elapsed = start === null ? total : now - start;
-  const done = elapsed >= total;
+  const step = view.missionsStep ?? -1;
+  const row = step >= 0 && step < rows.length ? rows[step] : null;
 
+  // A sound for each step: a thud for "But wait…", a drumroll as a mission comes up, the verdict as it's stamped.
   useEffect(() => {
-    if (start === null) return;
-    played.add(key);
-    const tick = setInterval(() => setNow(Date.now()), 200);
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const sound = (at: number, play: () => void) => timers.push(setTimeout(() => audioOn() && play(), at));
-    sound(300, () => sfx.thud());
-    rows.forEach((r, i) => {
-      const at = BUT_WAIT_MS + i * STEP_MS;
-      sound(at + 500, () => sfx.drumroll((STAMP_AT_MS - 600) / 1000));
-      sound(at + STAMP_AT_MS, () => (passed(r.status) ? sfx.chime() : sfx.buzzer()));
-    });
-    sound(total, () => sfx.sparkle());
-    return () => {
-      clearInterval(tick);
-      timers.forEach(clearTimeout);
-    };
-    // Once per showing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (step < 0) once("but-wait", () => sfx.thud());
+    else if (row && !row.stamped) once(`card:${row.teamId}`, () => sfx.drumroll(3));
+    else if (row?.stamped) once(`stamp:${row.teamId}:${row.status}`, () => (passed(row.status) ? sfx.chime() : sfx.buzzer()));
+    else if (step >= rows.length && rows.length) once("wall", () => sfx.sparkle());
+  }, [step, row, rows.length]);
 
   if (!rows.length) return null;
-  if (elapsed < BUT_WAIT_MS) {
+  if (step < 0) {
     return (
       <section className="scene scene--centre missions-wait">
         <h1 className="missions-wait__title">But wait…</h1>
@@ -59,11 +42,7 @@ export function MissionsReveal({ view }: { view: StageView }) {
       </section>
     );
   }
-  if (!done) {
-    const i = Math.min(rows.length - 1, Math.floor((elapsed - BUT_WAIT_MS) / STEP_MS));
-    const stamped = elapsed - BUT_WAIT_MS - i * STEP_MS >= STAMP_AT_MS;
-    return <MissionCard key={rows[i].teamId} row={rows[i]} team={teams.get(rows[i].teamId)!} players={players} stamped={stamped} n={i + 1} of={rows.length} />;
-  }
+  if (row) return <MissionCard key={row.teamId} row={row} team={teams.get(row.teamId)!} players={players} stamped={row.stamped} n={step + 1} of={rows.length} />;
   return <MissionWall rows={rows} teams={teams} players={players} />;
 }
 
@@ -88,16 +67,20 @@ function MissionCard({
       <p className="mission-card__count">
         Secret mission {n} of {of}
       </p>
+      {team.photo ? (
+        <TeamPhoto team={team} className="mission-card__team-photo" />
+      ) : (
       <div className="mission-card__photos">
-        {team.memberIds.map((id) => {
-          const p = players.get(id);
-          return p ? <Avatar key={id} player={p} className="mission-card__photo" /> : null;
-        })}
-      </div>
+          {team.memberIds.map((id) => {
+            const p = players.get(id);
+            return p ? <Avatar key={id} player={p} className="mission-card__photo" /> : null;
+          })}
+        </div>
+      )}
       <h1 className="mission-card__name">{teamDisplayName(team)}</h1>
       <p className="mission-card__text">“{row.text}”</p>
       <p className={`mission-card__verdict${stamped ? " is-in" : ""} mission-card__verdict--${ok ? "pass" : "fail"}`} aria-live="polite">
-        {stamped ? (ok ? "✓ Passed" : "✗ Failed") : "…"}
+        {stamped ? (ok ? `✓ Passed · +${MISSION_POINTS}` : "✗ Failed") : "…"}
       </p>
     </section>
   );
@@ -120,12 +103,12 @@ function MissionWall({ rows, teams, players }: { rows: MissionRevealRow[]; teams
           const ok = passed(r.status);
           return (
             <li key={r.teamId} className={`dossier dossier--${ok ? "completed" : "noticed"} is-static`}>
-              <span className="dossier__photos">
+              {team.photo ? <TeamPhoto team={team} className="dossier__photo" /> : <span className="dossier__photos">
                 {team.memberIds.map((id) => {
                   const p = players.get(id);
                   return p ? <Avatar key={id} player={p} className="dossier__photo" /> : null;
                 })}
-              </span>
+              </span>}
               <span className="dossier__name">{teamDisplayName(team)}</span>
               <p className="dossier__text">{r.text}</p>
               <span className="dossier__stamp">{ok ? "✓ Passed" : "✗ Failed"}</span>

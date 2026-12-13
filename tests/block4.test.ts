@@ -386,9 +386,15 @@ describe("secret missions", () => {
     expect(hostView(s, [], T0).standingsStale).toBe(false);
     // The finale's "But wait…": the missions are revealed, and the final results count the +5.
     runAction(s, HOST, "stage.show", { screen: "missions" }, T0 + 1);
+    // Still secret on the phones until its turn on the TV, when the host stamps it.
+    expect(playerView(s, pid, T0).myMission!.status).toBe("active");
+    runAction(s, HOST, "missions.revealNext", { at: -1 }, T0 + 1);
+    runAction(s, HOST, "missions.verdict", { teamId: team, passed: true }, T0 + 1);
     expect(playerView(s, pid, T0).myMission!.status).toBe("completed");
+    expect(s.ledger.filter((e) => e.reason === "Secret mission" && !e.voided)).toHaveLength(1);
     expect(hostView(s, [], T0).standingsStale).toBe(true);
     runAction(s, HOST, "standings.final", {}, T0 + 1);
+    runAction(s, HOST, "standings.finalNext", { all: true }, T0 + 1);
     const row = stageView(s, T0).standings!.rows.find((r) => r.teamId === team)!;
     expect(row).toMatchObject({ points: 5, missionPoints: 5 });
     // Noticed after all: the +5 is voided, not deleted.
@@ -411,9 +417,28 @@ describe("secret missions", () => {
     runAction(s, HOST, "missions.notice", { teamId: s.teams[2].id }, T0);
     expect(stageView(s, T0).missionsReveal).toBeNull();
     runAction(s, HOST, "stage.show", { screen: "missions" }, T0);
-    const rows = stageView(s, T0).missionsReveal!;
+    let rows = stageView(s, T0).missionsReveal!;
     expect(rows.map((r) => r.teamId)).toEqual(s.teams.map((t) => t.id));
-    expect(rows.map((r) => r.status)).toEqual(["active", "completed", "noticed"]);
+    // Nothing given away before each one's stamped on the TV.
+    expect(rows.map((r) => r.status)).toEqual(["active", "active", "active"]);
+    expect(stageView(s, T0).missionsStep).toBe(-1);
+    // One at a time: each needs a verdict before the next.
+    runAction(s, HOST, "missions.revealNext", { at: -1 }, T0);
+    expect(() => runAction(s, HOST, "missions.revealNext", { at: 0 }, T0)).toThrow(/passed or failed first/);
+    expect(() => runAction(s, HOST, "missions.verdict", { teamId: s.teams[1].id, passed: true }, T0)).toThrow(/isn't on the TV yet/);
+    runAction(s, HOST, "missions.verdict", { teamId: s.teams[0].id, passed: true }, T0);
+    runAction(s, HOST, "missions.revealNext", { at: 0 }, T0);
+    // The night's marks: completed stays passed, noticed stays failed, unless the host changes them.
+    runAction(s, HOST, "missions.verdict", { teamId: s.teams[1].id, passed: true }, T0);
+    runAction(s, HOST, "missions.revealNext", { at: 1 }, T0);
+    runAction(s, HOST, "missions.verdict", { teamId: s.teams[2].id, passed: false }, T0);
+    expect(() => runAction(s, HOST, "missions.revealNext", { at: 1 }, T0)).toThrow(/other control room/);
+    runAction(s, HOST, "missions.revealNext", { at: 2 }, T0);
+    rows = stageView(s, T0).missionsReveal!;
+    expect(rows.map((r) => r.status)).toEqual(["completed", "completed", "noticed"]);
+    expect(stageView(s, T0).missionsStep).toBe(3);
+    // Two passes, two +5s (the one marked during the night isn't given twice).
+    expect(s.ledger.filter((e) => e.reason === "Secret mission" && !e.voided)).toHaveLength(2);
   });
 
   it("forgets which team had which mission when starting fresh, but keeps the list", () => {
@@ -745,6 +770,7 @@ describe("the House", () => {
     expect(stageView(s, T0).standings).toBeNull();
     runAction(s, HOST, "score.adjust", { teamId: t1.id, points: 2, reason: "Style" }, T0);
     runAction(s, HOST, "standings.final", {}, T0 + 1);
+    runAction(s, HOST, "standings.finalNext", { all: true }, T0 + 1);
     const st = stageView(s, T0).standings!;
     // The House has 6, the best team 2: the House wins and every team drops a place.
     expect(st.house).toEqual({ points: 6, prevPoints: null, rank: 1, prevRank: null });
@@ -839,5 +865,92 @@ describe("starting fresh after the guest link has gone out", () => {
     // Ticking "also remove every guest" is the only way the guests go.
     runAction(s, HOST, "event.startFresh", { confirm: "START FRESH", clearGuests: true, guestsConfirm: "REMOVE EVERYONE" }, T0);
     expect(s.players).toEqual([]);
+  });
+});
+
+describe("the final results, one place at a time", () => {
+  function houseRound(s: ServerState, opts: Record<string, unknown> = {}) {
+    const { id } = runAction(s, HOST, "activity.create", { name: "Paper planes", kind: "team", scoring: "judged" }, T0).data as { id: string };
+    runAction(s, HOST, "house.settings", { activityId: id, enabled: true, direction: "high", teamPoints: 4, housePoints: 6, ...opts }, T0);
+    return id;
+  }
+
+  it("starts with every place hidden, reveals from last to first, and never shows a hidden team", () => {
+    const s = setup(6);
+    drawTeams(s);
+    const [t1, t2, t3] = s.teams;
+    runAction(s, HOST, "score.adjust", { teamId: t1.id, points: 3, reason: "a" }, T0);
+    runAction(s, HOST, "score.adjust", { teamId: t2.id, points: 9, reason: "b" }, T0);
+    runAction(s, HOST, "score.adjust", { teamId: t3.id, points: 6, reason: "c" }, T0);
+    runAction(s, HOST, "standings.final", {}, T0 + 1);
+    let st = stageView(s, T0).standings!;
+    expect(st.hiddenAbove).toBe(3);
+    expect(st.rows).toEqual([]);
+    // Last place first...
+    runAction(s, HOST, "standings.finalNext", { at: 0 }, T0 + 2);
+    st = stageView(s, T0).standings!;
+    expect(st.hiddenAbove).toBe(2);
+    expect(st.rows.map((r) => r.teamId)).toEqual([t1.id]);
+    // ...and the phones don't get the rest either.
+    expect(playerView(s, t1.memberIds[0], T0).standings!.rows.map((r) => r.teamId)).toEqual([t1.id]);
+    // Two control rooms pressing at once: the second press doesn't skip a place.
+    expect(() => runAction(s, HOST, "standings.finalNext", { at: 0 }, T0 + 3)).toThrow(/just revealed/);
+    runAction(s, HOST, "standings.finalNext", { at: 1 }, T0 + 3);
+    expect(stageView(s, T0).standings!.rows.map((r) => r.teamId)).toEqual([t3.id, t1.id]);
+    runAction(s, HOST, "standings.finalNext", { at: 2 }, T0 + 4);
+    st = stageView(s, T0).standings!;
+    expect(st.hiddenAbove).toBe(0);
+    expect(st.rows.map((r) => r.teamId)).toEqual([t2.id, t3.id, t1.id]);
+    expect(runAction(s, HOST, "standings.finalNext", { at: 3 }, T0 + 5).noChange).toBe(true);
+  });
+
+  it("counts the House as a place, revealed in its spot", () => {
+    const s = setup(4);
+    drawTeams(s);
+    const id = houseRound(s, { direction: "low" });
+    const [t1, t2] = s.teams;
+    runAction(s, HOST, "house.score", { activityId: id, score: 30 }, T0);
+    runAction(s, HOST, "house.teamScore", { activityId: id, teamId: t1.id, score: 31 }, T0);
+    runAction(s, HOST, "house.teamScore", { activityId: id, teamId: t2.id, score: 30 }, T0);
+    runAction(s, HOST, "house.reveal", { activityId: id }, T0);
+    runAction(s, HOST, "score.adjust", { teamId: t1.id, points: 2, reason: "Style" }, T0);
+    runAction(s, HOST, "standings.final", {}, T0 + 1);
+    // Two teams and the House (6 points, in the lead): three places.
+    expect(stageView(s, T0).standings!.hiddenAbove).toBe(3);
+    runAction(s, HOST, "standings.finalNext", {}, T0 + 2);
+    runAction(s, HOST, "standings.finalNext", {}, T0 + 2);
+    let st = stageView(s, T0).standings!;
+    expect(st.house).toBeNull();
+    expect(st.rows.map((r) => r.teamId)).toEqual([t1.id, t2.id]);
+    runAction(s, HOST, "standings.finalNext", {}, T0 + 3);
+    st = stageView(s, T0).standings!;
+    expect(st.house).toMatchObject({ points: 6, rank: 1 });
+  });
+});
+
+describe("team photos", () => {
+  it("show with the team everywhere, and the control room can replace or remove them", () => {
+    const s = setup(4);
+    drawTeams(s);
+    const t = s.teams[0];
+    expect(stageView(s, T0).teams[0].photo).toBeNull();
+    runAction(s, HOST, "team.photo", { teamId: t.id, imageId: "abcdef123456" }, T0);
+    expect(stageView(s, T0).teams.find((x) => x.id === t.id)!.photo).toBe("abcdef123456");
+    expect(playerView(s, t.memberIds[0], T0).myTeam!.photo).toBe("abcdef123456");
+    const replaced = runAction(s, HOST, "team.photo", { teamId: t.id, imageId: "zzzzzz999999" }, T0);
+    expect(replaced.deleteImages).toEqual(["abcdef123456"]);
+    const removed = runAction(s, HOST, "team.photo", { teamId: t.id, imageId: null }, T0);
+    expect(removed.deleteImages).toEqual(["zzzzzz999999"]);
+    expect(stageView(s, T0).teams[0].photo).toBeNull();
+    expect(() => runAction(s, HOST, "team.photo", { teamId: t.id, imageId: "../etc" }, T0)).toThrow(/Upload a photo/);
+  });
+
+  it("are deleted with their teams when a rehearsal ends", () => {
+    const s = setup(2);
+    runAction(s, HOST, "rehearsal.start", { count: 4 }, T0);
+    drawTeams(s);
+    runAction(s, HOST, "team.photo", { teamId: s.teams[0].id, imageId: "team-photo-1" }, T0);
+    const res = runAction(s, HOST, "rehearsal.end", { confirm: true }, T0);
+    expect(res.deleteImages).toEqual(["team-photo-1"]);
   });
 });

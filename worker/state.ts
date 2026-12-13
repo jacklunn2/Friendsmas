@@ -87,6 +87,8 @@ export interface ServerTeam {
   memberIds: string[];
   /** Set when the host rejects a name, so the team may type a new one even after naming closes. */
   canRename?: boolean;
+  /** The team photo (an image id), taken or picked on a phone while naming is open. */
+  photo?: string | null;
 }
 
 export interface RevealEvent {
@@ -292,6 +294,8 @@ export interface ServerState {
   snapshots: Snapshot[];
   snapshotSeq: number;
   blackout: boolean;
+  /** The final results, revealed by the host one place at a time from the bottom: how many places are showing. Null: all of them. */
+  finalShown?: number | null;
   stage: StageState;
   quiz: QuizState;
   agenda: AgendaItem[];
@@ -345,6 +349,12 @@ export interface MissionsState {
    * TV. Until then, mission points stay off every leaderboard.
    */
   revealedAt?: number | null;
+  /**
+   * The "But wait…" reveal, stepped by the host: index -1 is the title card,
+   * then one team's mission at a time (in team order), then the wall of all of
+   * them. stamped: teams the host has marked passed or failed on the TV.
+   */
+  reveal?: { index: number; stamped: string[] } | null;
 }
 
 /** Starter missions for the host to replace with their own. */
@@ -479,6 +489,7 @@ export function migrate(s: ServerState): ServerState {
   s.snapshots ??= [];
   s.snapshotSeq ??= 0;
   s.blackout ??= false;
+  s.finalShown ??= null;
   s.stage ??= freshStage();
   s.quiz ??= freshQuiz();
   s.agenda ??= [];

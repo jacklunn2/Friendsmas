@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
-import { AVATARS, photoUrl, teamDisplayName, type PublicPlayer, type PublicTeam } from "../../shared/types";
+import { AVATARS, imageUrl, photoUrl, teamDisplayName, type PublicPlayer, type PublicTeam } from "../../shared/types";
 import type { ConnStatus } from "./net";
 
 export function ConnectionBanner({ status }: { status: ConnStatus }) {
@@ -31,6 +31,13 @@ export function Avatar({ player, className = "" }: { player: AvatarPlayer; class
   );
 }
 
+/** The team's photo, when they've added one (in team naming). Nothing otherwise. */
+export function TeamPhoto({ team, className }: { team: Pick<PublicTeam, "photo">; className?: string }) {
+  const code = useContext(EventCodeContext);
+  if (!team.photo) return null;
+  return <img className={`team-photo${className ? ` ${className}` : ""}`} src={imageUrl(team.photo, code)} alt="" />;
+}
+
 export function teamStyle(team: Pick<PublicTeam, "colour">): CSSProperties {
   return { "--team": team.colour } as CSSProperties;
 }
@@ -50,6 +57,7 @@ export function TeamCard({ team, players, showSeats, highlightId, size = "md", f
   return (
     <article className={`team-card team-card--${size}`} style={teamStyle(team)}>
       <header className="team-card__head">
+        <TeamPhoto team={team} className="team-card__photo" />
         <h3 className={`team-card__name${team.name ? "" : " team-card__name--pending"}`}>{teamDisplayName(team)}</h3>
       </header>
       <ul className="team-card__members">

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatNumber, signed, teamDisplayName, type StageView } from "../../../shared/types";
 import { audioOn, sfx } from "../audio";
-import { playerMap, teamStyle, Avatar } from "../ui";
+import { playerMap, teamStyle, Avatar, TeamPhoto } from "../ui";
 
 const OPEN_MS = 3200;
 const STEP_MS = 900;
@@ -63,6 +63,7 @@ export function HouseFaceOff({ view }: { view: StageView }) {
           return (
             <li key={row.teamId} className={`faceoff-row${stage >= 1 ? (row.beat ? " is-beat" : " is-beaten") : ""}`} style={{ ...teamStyle(t), animationDelay: `${i * 150}ms` }}>
               <span className="faceoff-row__team">
+                <TeamPhoto team={t} className="team-photo--inline" />
                 {teamDisplayName(t)}
                 <span className="faceoff-row__faces">
                   {t.memberIds.map((id) => {

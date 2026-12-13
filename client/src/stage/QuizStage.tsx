@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { OPTION_LETTERS, imageUrl, signed, teamDisplayName, type LiveQuestion, type PublicPlayer, type PublicTeam, type StageView } from "../../../shared/types";
 import { audioOn, sfx } from "../audio";
 import { useTicker } from "../net";
-import { Avatar, formatClock, playerMap, teamStyle } from "../ui";
+import { Avatar, formatClock, playerMap, TeamPhoto, teamStyle } from "../ui";
 import { HouseCall } from "./HouseCall";
 import { clipSrc } from "./videoCache";
 
@@ -105,7 +105,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
           {q.type === "whowrote" && <p className="quiz-q__kicker">Who wrote this?</p>}
           {matchTeam && (
             <p className="quiz-q__kicker match-board__for" style={teamStyle(matchTeam)}>
-              🎯 {teamDisplayName(matchTeam)}'s turn{q.match!.turns > 1 ? ` (${q.match!.turn} of ${q.match!.turns})` : ""}
+              <TeamPhoto team={matchTeam} className="team-photo--inline" />🎯 {teamDisplayName(matchTeam)}'s turn{q.match!.turns > 1 ? ` (${q.match!.turn} of ${q.match!.turns})` : ""}
             </p>
           )}
           {q.solo && (
@@ -201,7 +201,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
           return (
             <li key={x.id} className={`quiz-chip quiz-chip--${state}`} style={teamStyle(x.team)}>
               {x.player && <Avatar player={x.player} className="quiz-chip__avatar" />}
-              {x.members.length > 0 && (
+              {qz.kind === "team" && x.team.photo ? <TeamPhoto team={x.team} className="quiz-chip__photo" /> : x.members.length > 0 && (
                 <span className="quiz-chip__members">
                   {x.members.map((p) => (
                     <Avatar key={p!.id} player={p!} className="quiz-chip__avatar" />
@@ -245,6 +245,7 @@ function VoteChoices({ q, players, teams }: { q: LiveQuestion; players: Map<stri
         return (
           <li key={c.key} className="quiz-option" style={t ? teamStyle(t) : undefined}>
             {q.optionsKind === "custom" && <span className="quiz-option__letter">{OPTION_LETTERS[i]}</span>}
+            {t && <TeamPhoto team={t} className="team-photo--inline" />}
             <span className="quiz-option__text">{t ? teamDisplayName(t) : c.label}</span>
           </li>
         );
@@ -284,6 +285,7 @@ function VoteBars({
           >
             <span className="poll-bar__who">
               {p && <Avatar player={p} className="poll-bar__photo" />}
+              {t && <TeamPhoto team={t} className="poll-bar__photo" />}
               <span className="poll-bar__name">{t ? teamDisplayName(t) : c.label}</span>
               {win && (
                 <span className="poll-bar__crown" aria-label="Most popular">

@@ -94,6 +94,7 @@ export class EventRoom extends DurableObject<Env> {
     if (url.pathname === "/api/photo" && request.method === "POST") return this.uploadPhoto(request);
     if (url.pathname === "/api/image" && request.method === "POST") return this.uploadImage(request);
     if (url.pathname === "/api/snap" && request.method === "POST") return this.uploadSnap(request, url);
+    if (url.pathname === "/api/team-photo" && request.method === "POST") return this.uploadTeamPhoto(request);
     const image = url.pathname.match(/^\/api\/image\/([A-Za-z0-9_-]+)$/);
     if (image && request.method === "GET") return this.serveImage(image[1], url);
     if (url.pathname === "/api/tv/pair" && request.method === "POST") return this.startTvPairing(request);
@@ -196,6 +197,7 @@ export class EventRoom extends DurableObject<Env> {
   private imagesInUse(): Set<string> {
     const ids = new Set<string>();
     for (const p of this.state.players) for (const id of Object.values(p.snaps ?? {})) if (id) ids.add(id);
+    for (const t of this.state.teams) if (t.photo) ids.add(t.photo);
     for (const a of this.state.activities) {
       for (const id of quizImages(a)) ids.add(id);
       if (a.imageId) ids.add(a.imageId);
@@ -212,7 +214,7 @@ export class EventRoom extends DurableObject<Env> {
   /** Survey photos left behind by guests who've been removed. */
   private tidySnaps(): void {
     const inUse = this.imagesInUse();
-    const snaps = this.ctx.storage.sql.exec<{ id: string }>("SELECT id FROM images WHERE id LIKE 'snap-%'").toArray();
+    const snaps = this.ctx.storage.sql.exec<{ id: string }>("SELECT id FROM images WHERE id LIKE 'snap-%' OR id LIKE 'team-%'").toArray();
     for (const { id } of snaps) if (!inUse.has(id)) this.ctx.storage.sql.exec("DELETE FROM images WHERE id = ?", id);
   }
 
@@ -243,6 +245,39 @@ export class EventRoom extends DurableObject<Env> {
     await this.ctx.storage.put("state", this.state);
     if (old) this.deleteImages([old]);
     this.audit("player.snap", `${me.name} added a survey photo`, now);
+    this.broadcast();
+    return Response.json({ id });
+  }
+
+  /** A team's photo, from one of its members' phones while team naming is open. Replaces any earlier one. */
+  private async uploadTeamPhoto(request: Request): Promise<Response> {
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    if (declared > IMAGE_MAX_BYTES) return Response.json({ error: "That photo is too large." }, { status: 413 });
+    const data = await request.arrayBuffer();
+    const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+    const me = token ? this.state.players.find((p) => p.token === token) : undefined;
+    const team = me?.teamId ? this.state.teams.find((t) => t.id === me.teamId) : undefined;
+    if (!me || !team) return Response.json({ error: "Join a team first." }, { status: 401 });
+    if (this.state.naming.phase !== "open" && !team.canRename) {
+      return Response.json({ error: "Team naming has closed. Ask the host to change your photo." }, { status: 403 });
+    }
+    if (!(request.headers.get("content-type") ?? "").startsWith("image/jpeg")) {
+      return Response.json({ error: "Photos must be JPEG images." }, { status: 415 });
+    }
+    if (data.byteLength > IMAGE_MAX_BYTES) return Response.json({ error: "That photo is too large." }, { status: 413 });
+    const head = new Uint8Array(data, 0, Math.min(3, data.byteLength));
+    if (data.byteLength < 100 || head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) {
+      return Response.json({ error: "That doesn't look like a photo." }, { status: 415 });
+    }
+    const now = Date.now();
+    const id = `team-${randomToken(12)}`;
+    this.ctx.storage.sql.exec("INSERT INTO images (id, type, data, created_at) VALUES (?, ?, ?, ?)", id, "image/jpeg", data, now);
+    const old = team.photo ?? null;
+    team.photo = id;
+    this.state.version += 1;
+    await this.ctx.storage.put("state", this.state);
+    if (old) this.deleteImages([old]);
+    this.audit("team.photo", `${me.name} added a photo for Team ${team.order + 1}`, now);
     this.broadcast();
     return Response.json({ id });
   }

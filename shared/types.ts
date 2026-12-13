@@ -103,6 +103,8 @@ export interface PublicTeam {
   memberCount: number;
   /** Members revealed so far, in reveal order. */
   memberIds: string[];
+  /** The team photo (an image id: see imageUrl()), or null. */
+  photo: string | null;
 }
 
 export interface RevealEventView {
@@ -371,6 +373,12 @@ export interface StandingsView {
   rows: StandingsRow[];
   /** The House's points and place. It wins ties. Null until The House plays. */
   house: { points: number; prevPoints: number | null; rank: number; prevRank: number | null } | null;
+  /**
+   * The final results are revealed one place at a time from the bottom: how
+   * many places (the House counts as one) at the top are still hidden. Hidden
+   * places aren't in rows or house at all. 0 when everything is showing.
+   */
+  hiddenAbove: number;
 }
 
 export interface ResultsView {
@@ -396,6 +404,10 @@ export interface PublicView {
   standings: StandingsView | null;
   /** While on, standings are kept secret until the final reveal. */
   blackout: boolean;
+  /** The "But wait…" reveal: -1 the title card, then each team's mission in turn, then (at the number of missions) the wall. Null when it isn't on. */
+  missionsStep: number | null;
+  /** Teams whose mission the host has marked on the TV during the reveal. */
+  missionsStamped: string[];
   /** Results of the activity on the TV, when the TV is showing results. */
   results: ResultsView | null;
   /** The quiz on the TV, if any. */
@@ -773,7 +785,10 @@ export interface HostMissionsView {
 export interface MissionRevealRow {
   teamId: string;
   text: string;
+  /** "active" until the host marks it on the TV (stamped). */
   status: MissionStatus;
+  /** The host has marked it passed or failed during the reveal. */
+  stamped: boolean;
 }
 
 export interface StageView extends PublicView {

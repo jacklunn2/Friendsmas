@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { POLL_SCORING_LABEL, signed, teamDisplayName, type StageView } from "../../../shared/types";
 import { audioOn, sfx } from "../audio";
 import { useTicker } from "../net";
-import { Avatar, formatClock, playerMap, teamStyle } from "../ui";
+import { Avatar, formatClock, playerMap, TeamPhoto, teamStyle } from "../ui";
 import { HouseCall } from "./HouseCall";
 
 export function PollStage({ view, serverNow }: { view: StageView; serverNow: () => number }) {
@@ -102,6 +102,7 @@ export function PollStage({ view, serverNow }: { view: StageView; serverNow: () 
               >
                 <span className="poll-bar__who">
                   {p && <Avatar player={p} className="poll-bar__photo" />}
+                  {t && <TeamPhoto team={t} className="poll-bar__photo" />}
                   <span className="poll-bar__name">{t ? teamDisplayName(t) : o.label}</span>
                   {win && <span className="poll-bar__crown" aria-label="Winner">👑</span>}
                 </span>
