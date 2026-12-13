@@ -630,9 +630,15 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
   const notes = cleanLine(p.notes, NOTES_MAX, "Host notes");
   const fact = cleanLine(p.fact, NOTES_MAX, "The fun fact");
   let videoId: string | null = null;
+  let videoPause: number | null = null;
   if (p.videoId !== null && p.videoId !== undefined && p.videoId !== "") {
     if (typeof p.videoId !== "string" || (s && !s.videos.some((v) => v.id === p.videoId))) throw new UserError("That video no longer exists.");
     videoId = p.videoId;
+    if (p.videoPause !== null && p.videoPause !== undefined && p.videoPause !== "") {
+      const n = Number(p.videoPause);
+      if (!Number.isFinite(n) || n < 0.5 || n > 600) throw new UserError("Pause the clip between 0.5 and 600 seconds in, or leave it blank to play it all first.");
+      videoPause = Math.round(n * 10) / 10;
+    }
   }
   const solo = p.solo === true && SOLO_TYPES.includes(type);
   // Multiple choice: a clip for each option, played side by side, optionally frozen a few seconds in.
@@ -654,6 +660,7 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
   }
   const out: Omit<Question, "id" | "imageId"> = { type, prompt, options, correctIndex, numberAnswer, accepted, points, seconds, notes, fact, videoId, optionsKind, factId, pickNames, bonus, answerImageId, originals, solo };
   if (optionClips.length) Object.assign(out, { optionClips, clipPause });
+  if (videoPause !== null) out.videoPause = videoPause;
   if (matchSource) Object.assign(out, { matchSource, matchCount });
   return out;
 }
@@ -793,11 +800,13 @@ function openQuestion(s: ServerState, quiz: Activity & { questions: Question[] }
   s.quiz.index = index;
   s.quiz.phase = "open";
   s.quiz.openedAt = now;
-  // A question's clip plays first; the clock allows for it.
+  // A question's clip plays first; the clock allows for it. A "What happens next?" clip
+  // is played by the quiz screen itself, up to its pause point, so only that much is allowed for.
   if (s.video?.activityId === quiz.id) s.video = null;
   const clip = q.videoId ? s.videos.find((v) => v.id === q.videoId) : undefined;
-  if (clip) playClip(s, clip.id, quiz.id, now);
-  s.quiz.endsAt = secs > 0 ? now + (clip?.durationMs ?? 0) + secs * 1000 : null;
+  const paused = clip && q.videoPause ? q.videoPause * 1000 + 1500 : null;
+  if (clip && paused === null) playClip(s, clip.id, quiz.id, now);
+  s.quiz.endsAt = secs > 0 ? now + (paused ?? clip?.durationMs ?? 0) + secs * 1000 : null;
 }
 
 function closeQuestion(s: ServerState, now: number): void {
@@ -1282,6 +1291,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
           mash: q.type === "facemash" ? { guests: q.pickNames?.length ?? 0, names: [...mashNames(s)], celebrity: q.accepted.length > 0 } : null,
           imageId: q.type === "match" ? null : q.imageId,
           clips: q.type === "choice" && q.optionClips?.some(Boolean) ? { ids: [...q.optionClips], pauseAt: q.clipPause ?? null } : null,
+          pausedClip: q.videoId && q.videoPause && s.videos.some((v) => v.id === q.videoId) ? { id: q.videoId, pauseAt: q.videoPause } : null,
           points: pointsFor(quiz, q),
           solo: answerKind(quiz, q) === "individual" && quiz.kind === "team",
           match: (() => {
@@ -1315,6 +1325,7 @@ export function questionView(q: Question): QuestionView {
     options: q.options.slice(),
     accepted: q.accepted.slice(),
     videoId: q.videoId ?? null,
+    videoPause: q.videoPause ?? null,
     optionClips: [...(q.optionClips ?? [])],
     clipPause: q.clipPause ?? null,
     optionsKind: q.optionsKind ?? "custom",

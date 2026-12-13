@@ -189,6 +189,8 @@ export interface QuestionView {
   imageId: string | null;
   /** A clip that plays on the TV when the question opens. */
   videoId: string | null;
+  /** "What happens next?": the clip freezes this many seconds in for the question, and plays on at the reveal (null = plays first, whole). */
+  videoPause: number | null;
   /** Multiple choice: a clip for each option ("" for none), all playing side by side on the TV. */
   optionClips: string[];
   /** Multiple choice with clips: freeze them all this many seconds in (null = play on); they play on at the reveal. */
@@ -233,6 +235,8 @@ export interface LiveQuestion {
   imageId: string | null;
   /** Multiple choice: a clip for each option, side by side on the TV (null when there are none). */
   clips: { ids: string[]; pauseAt: number | null } | null;
+  /** "What happens next?": the question's clip plays full screen, freezes at `pauseAt` for the question, and plays on at the reveal. */
+  pausedClip: { id: string; pauseAt: number } | null;
   points: number;
   /** Everyone answers on their own for this question, even in a team round. */
   solo: boolean;

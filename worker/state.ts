@@ -117,6 +117,8 @@ export interface Question {
   imageId: string | null;
   /** A clip that plays on the TV when the question opens. */
   videoId?: string | null;
+  /** "What happens next?": the clip freezes this many seconds in for the question, and plays on at the reveal (null = plays first, whole). */
+  videoPause?: number | null;
   /** Multiple choice: a clip for each option ("" for none), all playing side by side on the TV. */
   optionClips?: string[];
   /** Multiple choice with clips: freeze them all this many seconds in (null = play on); they play on at the reveal. */

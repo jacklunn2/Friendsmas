@@ -29,7 +29,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
   useEffect(() => {
     if (audioOn()) {
       if (prevPhase.current === "open" && qz.phase === "closed") sfx.closed();
-      if (prevPhase.current !== "revealed" && qz.phase === "revealed") sfx.reveal();
+      // No sound when the answer is revealed: the room's reaction is the sound.
     }
     prevPhase.current = qz.phase;
   }, [qz.phase]);
@@ -75,7 +75,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
         );
 
   return (
-    <section className={`scene quiz-q${q.imageId ? " quiz-q--image" : ""}`}>
+    <section className={`scene quiz-q${q.imageId || q.pausedClip ? " quiz-q--image" : ""}`}>
       <header className="quiz-q__head">
         <span className="quiz-q__num" key={q.match ? `${q.id}-${q.match.teamId}` : q.id}>
           Question {q.number} <span className="quiz-q__of">of {qz.total}</span>
@@ -85,7 +85,8 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
         </span>
       </header>
       <div className="quiz-q__body">
-        {q.imageId && <img className="quiz-q__image" src={imageUrl(q.imageId, view.eventCode)} alt="" />}
+        {q.imageId && !q.pausedClip && <img className="quiz-q__image" src={imageUrl(q.imageId, view.eventCode)} alt="" />}
+        {q.pausedClip && <PausedClip key={q.id} q={q} code={view.eventCode} revealed={!!revealed} />}
         <div className="quiz-q__main">
           {q.type === "whowrote" && <p className="quiz-q__kicker">Who wrote this?</p>}
           {matchTeam && (
@@ -433,5 +434,73 @@ function ClipGrid({ q, code, revealed, correctIndex }: { q: LiveQuestion; code: 
         </li>
       ))}
     </ol>
+  );
+}
+
+/**
+ * "What happens next?": the question's clip plays full screen with sound and
+ * freezes at its pause point, then sits beside the question while teams
+ * answer. At the reveal it goes full screen again and plays on to the end.
+ */
+function PausedClip({ q, code, revealed }: { q: LiveQuestion; code: string; revealed: boolean }) {
+  const clip = q.pausedClip!;
+  const ref = useRef<HTMLVideoElement>(null);
+  // Fixed for this question: switching to a downloaded copy mid-play would restart it.
+  const [src] = useState(() => clipSrc(clip.id, code));
+  const [full, setFull] = useState(true);
+  const revealedRef = useRef(revealed);
+  revealedRef.current = revealed;
+
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    let cancelled = false;
+    let frame = 0;
+    const hold = () => {
+      if (cancelled) return;
+      if (!revealedRef.current && !v.paused && v.currentTime >= clip.pauseAt) {
+        v.pause();
+        v.currentTime = clip.pauseAt;
+        setFull(false);
+      }
+      frame = requestAnimationFrame(hold);
+    };
+    const play = () => v.play().catch(() => {
+      // Sound not allowed (the stage wasn't started): play muted rather than not at all.
+      v.muted = true;
+      return v.play().catch(() => {});
+    });
+    let started = false;
+    const go = () => {
+      if (cancelled || started) return;
+      started = true;
+      // Opened straight onto the reveal (the TV reloaded): carry on from the pause point.
+      v.currentTime = revealedRef.current ? clip.pauseAt : 0;
+      void play();
+      frame = requestAnimationFrame(hold);
+    };
+    if (v.readyState >= 3) go();
+    else v.addEventListener("canplay", go, { once: true });
+    const fallback = setTimeout(go, 3000);
+    return () => {
+      cancelled = true;
+      clearTimeout(fallback);
+      cancelAnimationFrame(frame);
+      v.removeEventListener("canplay", go);
+    };
+  }, [clip.id, clip.pauseAt]);
+
+  // The reveal: full screen again, and see what happened.
+  useEffect(() => {
+    const v = ref.current;
+    if (!revealed || !v || v.ended) return;
+    setFull(true);
+    v.play().catch(() => {});
+  }, [revealed]);
+
+  return (
+    <div className={`paused-clip${full ? " is-full" : ""}`}>
+      <video ref={ref} className="paused-clip__video" src={src} playsInline preload="auto" onEnded={() => setFull(false)} />
+    </div>
   );
 }

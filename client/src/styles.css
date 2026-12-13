@@ -6957,3 +6957,29 @@ img.member__emoji {
 .clip-tile.is-dim {
   opacity: 0.55;
 }
+
+/* "What happens next?": the question's clip, full screen until it freezes, then beside the question */
+.paused-clip {
+  width: 100%;
+  border-radius: 1.2vw;
+  overflow: hidden;
+  background: #000;
+}
+.paused-clip__video {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  background: #000;
+}
+.paused-clip.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  border-radius: 0;
+}
+.paused-clip.is-full .paused-clip__video {
+  width: 100vw;
+  height: 100vh;
+  max-height: none;
+}

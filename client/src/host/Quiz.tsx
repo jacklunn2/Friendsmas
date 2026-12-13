@@ -650,6 +650,7 @@ function QuestionForm({
   const [optionsKind, setOptionsKind] = useState<PollOptionsKind>(question?.optionsKind ?? "custom");
   const [factId, setFactId] = useState<string>(question?.factId ?? "");
   const [videoId, setVideoId] = useState<string>(question?.videoId ?? "");
+  const [videoPause, setVideoPause] = useState(question?.videoPause != null ? String(question.videoPause) : "");
   const [pickNames, setPickNames] = useState<string[]>(question?.pickNames ?? []);
   const [bonus, setBonus] = useState(question?.bonus != null ? String(question.bonus) : "2");
   const [answerImageId, setAnswerImageId] = useState<string | null>(question?.answerImageId ?? null);
@@ -720,6 +721,7 @@ function QuestionForm({
           accepted: accepted.split("\n"),
           imageId,
           videoId: videoId || null,
+          videoPause: videoId && videoPause !== "" ? Number(videoPause) : null,
           // Each kept option's clip, in order.
           optionClips: type === "choice" && withClips ? options.map((o, i) => (o.trim() ? (clips[i] ?? "") : null)).filter((x) => x !== null) : [],
           clipPause: type === "choice" && withClips && clipPause !== "" ? Number(clipPause) : null,
@@ -1069,6 +1071,25 @@ function QuestionForm({
         </select>
         {!view.videos.length && <span className="host__muted">Upload clips in the Videos panel at the bottom of the page.</span>}
       </label>
+      {videoId && (
+        <label className="field">
+          <span className="field__label">Pause it at (seconds), for "What happens next?"</span>
+          <input
+            className="input input--small"
+            type="number"
+            min={0.5}
+            max={600}
+            step={0.5}
+            placeholder="Play it all first"
+            value={videoPause}
+            onChange={(e) => setVideoPause(e.target.value)}
+          />
+          <span className="host__muted">
+            The clip plays full screen and freezes here, then the question comes up beside the frozen picture (the timer starts from the freeze). At
+            the reveal it plays on to the end. Leave blank to play the whole clip before the question.
+          </span>
+        </label>
+      )}
 
       {canSolo && (
         <label className="check qform__solo">

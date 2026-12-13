@@ -319,3 +319,27 @@ describe("multiple choice with a clip for each option", () => {
     expect(hostView(s, [], T0).questions[round(s, 1)].find((x) => x.id === plain)!.optionClips).toEqual([]);
   });
 });
+
+describe("What happens next? (a question's clip with a pause point)", () => {
+  it("lets the quiz screen play the clip to its pause point, and gives the full answer time from the freeze", () => {
+    const s = ready();
+    registerVideo(s, { id: "slip", name: "The slip", size: 1000, type: "video/mp4", durationMs: 12000, createdAt: T0 });
+    expect(() => addQ(s, round(s, 1), { type: "truefalse", prompt: "Does he fall?", correctIndex: 0, videoId: "slip", videoPause: 0.2 })).toThrow(/between 0.5 and 600/);
+    const qid = addQ(s, round(s, 1), { type: "choice", prompt: "What happens next?", options: ["He falls", "He lands it"], correctIndex: 0, videoId: "slip", videoPause: 4, seconds: 20 });
+    expect(hostView(s, [], T0).questions[round(s, 1)].find((x) => x.id === qid)!.videoPause).toBe(4);
+    runAction(s, HOST, "quiz.start", { activityId: round(s, 1) }, T0);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0);
+    const live = stageView(s, T0).quiz!;
+    expect(live.question!.pausedClip).toEqual({ id: "slip", pauseAt: 4 });
+    // The quiz screen plays it, not the full-screen clip player; the clock allows 4s (+1.5s) before the 20s.
+    expect(s.video).toBeNull();
+    expect(live.endsAt).toBe(T0 + 5500 + 20000);
+    // Without a pause point, the clip plays first in full, as before.
+    addQ(s, round(s, 1), { type: "truefalse", prompt: "Plain clip", correctIndex: 0, videoId: "slip", seconds: 20 });
+    runAction(s, HOST, "quiz.close", { at: 0 }, T0);
+    runAction(s, HOST, "quiz.reveal", { at: 0 }, T0);
+    runAction(s, HOST, "quiz.open", { index: 1 }, T0);
+    expect(s.video?.videoId).toBe("slip");
+    expect(stageView(s, T0).quiz!.question!.pausedClip).toBeNull();
+  });
+});
