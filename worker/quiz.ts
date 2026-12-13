@@ -995,6 +995,29 @@ export const quizHost: Record<string, Handler> = {
     return {};
   },
 
+  /** Moves a question to the end of another quiz round, with its pictures, clips and settings. */
+  "quiz.question.transfer": (s, _a, p) => {
+    const from = findQuiz(s, p.activityId);
+    const to = findQuiz(s, p.toActivityId);
+    if (to.id === from.id) return { noChange: true };
+    const i = from.questions.findIndex((x) => x.id === p.questionId);
+    if (i < 0) throw new UserError("That question no longer exists.");
+    const q = from.questions[i];
+    for (const a of [from, to]) {
+      if (s.quiz.activityId === a.id && s.stage.screen === "quiz") throw new UserError(`${a.name} is on the TV. Move questions in or out of it before or after it's played.`);
+    }
+    if (s.ledger.some((e) => !e.voided && e.questionId === q.id) || Object.keys(s.quiz.answers[from.id]?.[q.id] ?? {}).length) {
+      throw new UserError("This question has already been played. Replay it or void its points before moving it.");
+    }
+    if (to.questions.length >= MAX_QUESTIONS) throw new UserError(`${to.name} already has ${MAX_QUESTIONS} questions, the most a quiz can have.`);
+    from.questions.splice(i, 1);
+    if (s.quiz.activityId === from.id && s.quiz.index >= i && s.quiz.index > -1) s.quiz.index--;
+    to.questions.push(q);
+    s.quiz.revealed = s.quiz.revealed.filter((id) => id !== q.id);
+    if (s.quiz.matches) delete s.quiz.matches[q.id];
+    return { audit: ["quiz.question.transfer", `Moved "${q.prompt.slice(0, 60)}" from ${from.name} to ${to.name} (now Q${to.questions.length})`] };
+  },
+
   "quiz.import": (s, _a, p) => {
     const quiz = findQuiz(s, p.activityId);
     if (typeof p.text !== "string" || !p.text.trim()) throw new UserError("Paste some questions first.");

@@ -552,6 +552,10 @@ function QuestionBank({ activity: a, view, run }: { activity: ActivityView; view
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [importing, setImporting] = useState(false);
   const onTv = view.stage.screen === "quiz" && view.quiz?.activityId === a.id;
+  // The other quiz rounds a question can move to, in running order first.
+  const otherRounds = view.activities
+    .filter((x) => x.format === "quiz" && x.id !== a.id && !x.hidden)
+    .sort((x, y) => (view.runSheet.indexOf(x.id) + 1 || 999) - (view.runSheet.indexOf(y.id) + 1 || 999));
 
   if (editing) {
     const q = editing === "new" ? undefined : questions.find((x) => x.id === editing);
@@ -606,6 +610,27 @@ function QuestionBank({ activity: a, view, run }: { activity: ActivityView; view
                 <button className="btn btn--small btn--ghost" onClick={() => setEditing(q.id)}>
                   Edit
                 </button>
+                {otherRounds.length > 0 && (
+                  <details className="menu">
+                    <summary className="btn btn--small btn--ghost" aria-label={`Move question ${i + 1} to another round`}>
+                      Move to…
+                    </summary>
+                    <div className="menu__list">
+                      {otherRounds.map((r) => (
+                        <button
+                          key={r.id}
+                          className="menu__item"
+                          onClick={(e) => {
+                            (e.currentTarget.closest("details") as HTMLDetailsElement | null)?.removeAttribute("open");
+                            void run("quiz.question.transfer", { activityId: a.id, questionId: q.id, toActivityId: r.id }, `Moved to the end of ${r.name}`);
+                          }}
+                        >
+                          {r.name} ({view.questions[r.id]?.length ?? 0} questions)
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                )}
                 <button
                   className="btn btn--small btn--ghost"
                   onClick={() => {

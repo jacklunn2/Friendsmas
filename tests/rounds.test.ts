@@ -343,3 +343,27 @@ describe("What happens next? (a question's clip with a pause point)", () => {
     expect(stageView(s, T0).quiz!.question!.pausedClip).toBeNull();
   });
 });
+
+describe("moving a question to another round", () => {
+  it("moves it to the end of the other round with everything on it, but not once it's been played or while either round is on the TV", () => {
+    const s = ready();
+    const r1 = round(s, 1);
+    const r3 = round(s, 3);
+    registerVideo(s, { id: "clip", name: "Clip", size: 1000, type: "video/mp4", durationMs: 5000, createdAt: T0 });
+    addQ(s, r3, { type: "truefalse", prompt: "Stays put", correctIndex: 0 });
+    const qid = addQ(s, r3, { type: "choice", prompt: "Moving on", options: ["A", "B"], correctIndex: 1, videoId: "clip", videoPause: 2, notes: "Host note" });
+    addQ(s, r1, { type: "truefalse", prompt: "Round 1 first", correctIndex: 0 });
+    runAction(s, HOST, "quiz.question.transfer", { activityId: r3, questionId: qid, toActivityId: r1 }, T0);
+    const one = hostView(s, [], T0).questions[r1];
+    expect(one.map((q) => q.prompt)).toEqual(["Round 1 first", "Moving on"]);
+    expect(one[1]).toMatchObject({ id: qid, correctIndex: 1, videoId: "clip", videoPause: 2, notes: "Host note" });
+    expect(hostView(s, [], T0).questions[r3].map((q) => q.prompt)).toEqual(["Stays put"]);
+    // Not while either round is on the TV.
+    runAction(s, HOST, "quiz.start", { activityId: r1 }, T0);
+    expect(() => runAction(s, HOST, "quiz.question.transfer", { activityId: r3, questionId: hostView(s, [], T0).questions[r3][0].id, toActivityId: r1 }, T0)).toThrow(/on the TV/);
+    // Not once it's been played.
+    play(s, r1, 0, { [s.teams[0].id]: 0 });
+    runAction(s, HOST, "stage.show", { screen: "teams" }, T0);
+    expect(() => runAction(s, HOST, "quiz.question.transfer", { activityId: r1, questionId: one[0].id, toActivityId: r3 }, T0)).toThrow(/already been played/);
+  });
+});
