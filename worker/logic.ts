@@ -383,6 +383,7 @@ const host: Record<string, Handler> = {
     const removed = s.players.filter((pl) => pl.isTest);
     s.players = s.players.filter((pl) => !pl.isTest);
     // Secret missions go back to exactly how they were before the rehearsal.
+    s.missions.revealedAt = null;
     const before = s.rehearsal.missionsBefore;
     if (before) {
       s.missions.assigned = Object.fromEntries(Object.entries(before).filter(([id]) => s.players.some((pl) => pl.id === id)));
@@ -619,6 +620,9 @@ const host: Record<string, Handler> = {
     if (s.naming.phase === "open") throw new UserError("Team naming is already open.");
     const deadline = now + NAMING_MS;
     s.naming = { phase: "open", deadline };
+    // The teams go up on the TV, so everyone sees the names come in.
+    s.video = null;
+    s.stage = { screen: "teams", activityId: null, timer: null };
     return { alarmAt: deadline, audit: ["naming.start", "Team naming opened for 2 minutes"] };
   },
 

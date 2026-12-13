@@ -92,7 +92,7 @@ describe("question types in a round", () => {
     expect(roundPoints(s, r1, t3.id)).toBe(0);
   });
 
-  it("won't let a team vote for itself in a teams poll", () => {
+  it("lets a team vote for itself in a teams poll", () => {
     const s = ready();
     const r1 = round(s, 1);
     const [t1, t2] = s.teams;
@@ -101,7 +101,8 @@ describe("question types in a round", () => {
     runAction(s, HOST, "quiz.open", { index: 0 }, T0);
     const live = stageView(s, T0).quiz!.question!;
     expect(live.choices!.map((c) => c.key)).toEqual(s.teams.map((t) => t.id));
-    expect(() => runAction(s, player(t1.memberIds[0]), "quiz.answer", { questionId: live.id, value: t1.id }, T0)).toThrow(/own team/);
+    // Voting for your own team is fine.
+    expect(() => runAction(s, player(t1.memberIds[0]), "quiz.answer", { questionId: live.id, value: t1.id }, T0)).not.toThrow();
     runAction(s, player(t1.memberIds[0]), "quiz.answer", { questionId: live.id, value: t2.id }, T0);
   });
 

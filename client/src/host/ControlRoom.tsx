@@ -239,6 +239,9 @@ function TopBar({
           Open TV screen on this laptop
         </button>
         <ConnectTv run={run} />
+        <button className="btn btn--secondary" onClick={() => run("stage.soundTest", {}, "Playing a fanfare on the TV. Can you hear it?")}>
+          🔊 Test the TV sound
+        </button>
         <button
           className={`btn ${view.intermission ? "btn--warn" : "btn--secondary"}`}
           aria-pressed={view.intermission}
@@ -438,6 +441,21 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
       label = view.standings ? "Reveal the new leaderboard" : "Reveal the first leaderboard";
       hint = `${changed} ${changed === 1 ? "team's score has" : "teams' scores have"} changed since the leaderboard was last shown. The TV reveals it from last place up.`;
       onClick = () => act("standings.reveal", { seq: view.standings?.seq ?? 0 });
+    } else if (!next && anyPoints && !view.standings?.final && view.draw.phase === "complete" && view.missions.assignments.length && !view.missionsRevealed) {
+      // The finale, step 1: "But wait…" and every secret mission, pass or fail.
+      const passed = view.missions.assignments.filter((a) => a.status === "completed").length;
+      label = "But wait… reveal the secret missions";
+      hint = `That's the whole running order. Before the final results: every guest's secret mission, one at a time, passed or failed (${passed} of ${view.missions.assignments.length} passed). Mission points aren't on the leaderboard yet.`;
+      onClick = () => act("stage.show", { screen: "missions" });
+    } else if (!next && anyPoints && !view.standings?.final && view.draw.phase === "complete") {
+      // The finale, step 2: the true final leaderboard, with the mission points added.
+      label = "Reveal the final results";
+      hint = view.missionsRevealed
+        ? "The true final leaderboard: from last place up, one team at a time, with their secret mission points added. Then the winners."
+        : "From last place up, one team at a time, then the winners.";
+      onClick = () => {
+        if (confirm("Reveal the final results now?")) act("standings.final");
+      };
     } else if (view.standings && !onBoard) {
       label = "Show the leaderboard";
       hint = "The leaderboard is up to date.";

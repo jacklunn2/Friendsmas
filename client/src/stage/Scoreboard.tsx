@@ -192,6 +192,7 @@ export function Standings({ view }: { view: StageView }) {
       <header className="board__head">
         <p className="board__kicker">{final ? "Friendsmas" : view.blackout ? "Frozen until the finale" : "Standings"}</p>
         <h1 className="board__title">{final ? "Final results" : "The leaderboard"}</h1>
+        {final && rows.some((r) => r.missionPoints != null) && <p className="board__sub">With the secret mission points added</p>}
       </header>
       <ol className="board__rows">
         {rows.map((r, i) => {
@@ -232,7 +233,11 @@ function StandingsLine({
       <span className="board-row__place">{placeLabel(row)}</span>
       <TeamName team={team} players={players} />
       <span className="board-row__move">
-        {gained !== null && gained !== 0 && <span className="board-row__gained">{signed(gained)}</span>}
+        {row.missionPoints != null ? (
+          <span className={`board-row__missions${row.missionPoints ? "" : " is-none"}`}>🕵️ {row.missionPoints ? `+${row.missionPoints} missions` : "no missions"}</span>
+        ) : (
+          gained !== null && gained !== 0 && <span className="board-row__gained">{signed(gained)}</span>
+        )}
         {moved !== 0 && (
           <span className={`board-row__arrow ${moved > 0 ? "is-up" : "is-down"}`} aria-label={moved > 0 ? `Up ${moved}` : `Down ${-moved}`}>
             {moved > 0 ? "▲" : "▼"} {Math.abs(moved)}

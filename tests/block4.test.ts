@@ -346,7 +346,7 @@ describe("secret missions", () => {
     expect(s.missions.assigned[a.playerId].missionId).toBe(a.missionId);
   });
 
-  it("gives +5 to the team for a completed mission, hidden until the next reveal, and voids it if noticed", () => {
+  it("gives +5 to the team for a completed mission, kept off the leaderboard until the finale, and voids it if noticed", () => {
     const s = setup(4);
     drawTeams(s);
     runAction(s, HOST, "missions.handOut", {}, T0);
@@ -359,9 +359,17 @@ describe("secret missions", () => {
     // Still a secret: not on the TV, and the guest's phone doesn't say "completed" yet.
     expect(stageView(s, T0).standings).toBeNull();
     expect(playerView(s, pid, T0).myMission!.status).toBe("active");
-    runAction(s, HOST, "standings.reveal", {}, T0 + 1);
-    expect(stageView(s, T0).standings!.rows.find((r) => r.teamId === team)!.points).toBe(5);
+    // An ordinary leaderboard leaves it out, so it can't be spotted (and there's nothing else to show yet).
+    expect(() => runAction(s, HOST, "standings.reveal", {}, T0 + 1)).toThrow(/Award some points/);
+    expect(hostView(s, [], T0).standingsStale).toBe(false);
+    expect(playerView(s, pid, T0).myMission!.status).toBe("active");
+    // The finale's "But wait…": the missions are revealed, and the final results count the +5.
+    runAction(s, HOST, "stage.show", { screen: "missions" }, T0 + 1);
     expect(playerView(s, pid, T0).myMission!.status).toBe("completed");
+    expect(hostView(s, [], T0).standingsStale).toBe(true);
+    runAction(s, HOST, "standings.final", {}, T0 + 1);
+    const row = stageView(s, T0).standings!.rows.find((r) => r.teamId === team)!;
+    expect(row).toMatchObject({ points: 5, missionPoints: 5 });
     // Noticed after all: the +5 is voided, not deleted.
     runAction(s, HOST, "missions.notice", { playerId: pid }, T0 + 2);
     expect(s.ledger.find((e) => e.id === entry.id)!.voided).toBe(true);
@@ -390,8 +398,11 @@ describe("secret missions", () => {
     runAction(s, HOST, "stage.show", { screen: "missions" }, T0);
     const rows = stageView(s, T0).missionsReveal!;
     expect(rows).toHaveLength(4);
-    expect(rows[0]).toMatchObject({ playerId: s.players[1].id, status: "completed" });
-    expect(rows[1]).toMatchObject({ playerId: s.players[2].id, status: "noticed" });
+    // Team by team, in team order.
+    const teamIndex = (pid: string) => s.teams.findIndex((t) => t.memberIds.includes(pid));
+    expect(rows.map((r) => teamIndex(r.playerId))).toEqual([...rows.map((r) => teamIndex(r.playerId))].sort((a, b) => a - b));
+    expect(rows.find((r) => r.playerId === s.players[1].id)).toMatchObject({ status: "completed" });
+    expect(rows.find((r) => r.playerId === s.players[2].id)).toMatchObject({ status: "noticed" });
   });
 
   it("forgets who had which mission when starting fresh, but keeps the list", () => {
@@ -462,7 +473,8 @@ describe("polls on phones", () => {
     expect(paid).toEqual([s.players[0].id, s.players[1].id, s.players[2].id, s.players[3].id].sort());
     // Teams: can't vote for your own, and "just for fun" scores nothing.
     runAction(s, HOST, "poll.open", {}, T0 + 30);
-    expect(() => vote(s, 0, s.players[0].teamId!)).toThrow(/own team/);
+    // Voting for your own team is fine.
+    expect(() => vote(s, 0, s.players[0].teamId!)).not.toThrow();
     const other = s.teams.find((t) => t.id !== s.players[0].teamId)!;
     vote(s, 0, other.id);
     runAction(s, HOST, "poll.reveal", {}, T0 + 40);

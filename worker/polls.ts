@@ -5,7 +5,7 @@
 // hidden until the host shows the round's results.
 //
 // Votes are secret until the reveal: the TV and phones only learn who has
-// voted. Nobody can vote for themselves or their own team, and a fact's writer
+// voted. Nobody can vote for themselves (their own team is fine), and a fact's writer
 // sits that question out.
 
 import {
@@ -335,8 +335,8 @@ export const pollsHost: Record<string, Handler> = {
 
 /**
  * Rehearsal only: when a poll question closes, every test guest who hasn't
- * voted votes, by the same rules as a phone (not for themselves or their own
- * team, not on their own fact). On a fact, they're right about half the time.
+ * voted votes, by the same rules as a phone (not for themselves, not on their
+ * own fact). On a fact, they're right about half the time.
  */
 export function testVotes(s: ServerState, now: number): void {
   if (!s.rehearsal || s.quiz.phase !== "open" || s.stage.screen !== "poll" || !s.quiz.activityId) return;
@@ -348,7 +348,7 @@ export function testVotes(s: ServerState, now: number): void {
   const opened = s.quiz.openedAt ?? now;
   for (const p of voters(s)) {
     if (!p.isTest || byQuestion[p.id] || fact?.playerId === p.id) continue;
-    const options = optionsFor(s, q).filter((o) => o.key !== p.id && !(q.optionsKind === "teams" && o.key === p.teamId));
+    const options = optionsFor(s, q).filter((o) => o.key !== p.id);
     if (!options.length) continue;
     const key = fact && randomInt(2) === 0 ? fact.playerId : options[randomInt(options.length)].key;
     byQuestion[p.id] = { value: key, by: p.id, at: opened + randomInt(Math.max(1, now - opened)) };
@@ -367,7 +367,6 @@ export const pollsPlayer: Record<string, Handler> = {
     const key = p.key;
     if (typeof key !== "string" || !optionsFor(s, q).some((o) => o.key === key)) throw new UserError("Choose one of the options.");
     if (key === me.id) throw new UserError("You can't vote for yourself.");
-    if (q.optionsKind === "teams" && key === me.teamId) throw new UserError("You can't vote for your own team.");
     const byQuestion = ((s.quiz.answers[poll.id] ??= {})[q.id] ??= {});
     byQuestion[me.id] = { value: key, by: me.id, at: now };
     return {};

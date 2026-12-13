@@ -32,7 +32,7 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
       </header>
       <p className="host__muted">
         Write your missions below. Each guest gets a different one, picked at random from the list, and it pops up on their phone straight
-        away. Completed adds +{MISSION_POINTS} to their team, kept secret until the next leaderboard reveal. Noticed fails the mission and
+        away. Completed adds +{MISSION_POINTS} to their team, kept off the leaderboard until the finale ("But wait…"). Noticed fails the mission and
         voids the +{MISSION_POINTS}.
       </p>
       <NotifyStatus view={view} />
@@ -151,7 +151,7 @@ export function MissionsPanel({ view, run }: { view: HostView; run: Run }) {
                             className="btn btn--small btn--secondary"
                             disabled={!drawn}
                             title={drawn ? undefined : "Missions score once the teams are drawn"}
-                            onClick={() => run("missions.complete", { playerId: a.playerId }, `+${MISSION_POINTS} for ${p.name}'s team, hidden until the next reveal`)}
+                            onClick={() => run("missions.complete", { playerId: a.playerId }, `+${MISSION_POINTS} for ${p.name}'s team, hidden until the finale`)}
                           >
                             Completed
                           </button>

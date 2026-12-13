@@ -323,6 +323,14 @@ function MatchBoard({
           );
         })}
       </ol>
+      {/* Screen times: the team sorts out these people, so the room sees who they are. */}
+      {!reveal && m.source === "screen" && (
+        <p className="match-board__names">
+          {m.names.map((n) => (
+            <span key={n.key}>{n.label}</span>
+          ))}
+        </p>
+      )}
       {!reveal && locked && (
         <p className="match-board__locked" role="status">
           🔒 Answers locked in. The correct answers are revealed at the end, once every team has had its turn.

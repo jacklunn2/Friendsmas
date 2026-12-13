@@ -146,6 +146,26 @@ export function StageApp({ code }: { code: string }) {
     };
   }, [started]);
 
+  // "Test the TV sound" from the control room: a fanfare, and a note on screen saying whether sound is on here.
+  const [soundTest, setSoundTest] = useState<"on" | "off" | null>(null);
+  // Undefined until the first view arrives: a test from before this page opened doesn't replay.
+  const lastTest = useRef<number | null | undefined>(undefined);
+  const testAt = view ? (view.soundTestAt ?? null) : undefined;
+  useEffect(() => {
+    if (testAt === undefined) return;
+    if (lastTest.current === undefined || testAt === lastTest.current) {
+      lastTest.current = testAt;
+      return;
+    }
+    lastTest.current = testAt;
+    if (!testAt) return;
+    const on = started && audioOn();
+    if (on) sfx.fanfare();
+    setSoundTest(on ? "on" : "off");
+    const t = setTimeout(() => setSoundTest(null), 6000);
+    return () => clearTimeout(t);
+  }, [testAt, started]);
+
   const start = async () => {
     // A chime straight away, so whoever starts the TV knows the sound works.
     if (await enableAudio()) sfx.chime();
@@ -188,6 +208,15 @@ export function StageApp({ code }: { code: string }) {
         <button className="stage-update" onClick={() => location.reload()}>
           Friendsmas was updated: click to refresh, then Start the stage again
         </button>
+      )}
+      {soundTest && (
+        <div className={`sound-test sound-test--${soundTest}`} role="status">
+          {soundTest === "on"
+            ? "🔊 Sound test: playing a fanfare. If you can't hear it, the sound is going somewhere other than these speakers."
+            : started
+              ? "🔇 Sound test: sound is switched off on this screen. Click the “Sound is off” button."
+              : "🔇 Sound test: click “Start the stage” on this screen to turn sound on."}
+        </div>
       )}
       {started && !soundOn && (
         <button

@@ -300,6 +300,8 @@ export interface ServerState {
   memories: Memory[];
   videos: VideoInfo[];
   video: VideoPlayback | null;
+  /** When the host last pressed "Test the TV sound": the TV plays a fanfare and says whether its sound is on. */
+  soundTestAt?: number | null;
   videoSeq: number;
   /** The day's running order (activity ids): quiz rounds and Beat the House rounds. Made on first load. */
   runSheet?: string[];
@@ -325,6 +327,11 @@ export interface MissionsState {
   autoOnJoin: boolean;
   /** playerId → their mission */
   assigned: Record<string, MissionAssignment>;
+  /**
+   * When the finale's "But wait…" reveal of the secret missions went on the
+   * TV. Until then, mission points stay off every leaderboard.
+   */
+  revealedAt?: number | null;
 }
 
 /** Starter missions for the host to replace with their own. */

@@ -115,6 +115,7 @@ function base(s: ServerState, viewer: Viewer, now: number): PublicView {
     rules: [...(s.rules ?? [])],
     rulesShown: s.rulesShown ?? 0,
     video: s.video ? { ...s.video } : null,
+    soundTestAt: s.soundTestAt ?? null,
     houseReveal: houseRevealView(s),
     prize: { trophyImageId: s.prize.trophyImageId, pastWinners: s.prize.pastWinners.map((w) => ({ ...w })) },
   };
@@ -257,6 +258,7 @@ export function hostView(s: ServerState, audit: AuditEntry[], now: number, hosts
       })),
     liveTotals: totalsFrom(s, liveEntries(s)).teams,
     standingsStale: standingsStale(s),
+    missionsRevealed: !!s.missions.revealedAt,
     questions: Object.fromEntries(s.activities.filter((a) => a.format === "quiz").map((a) => [a.id, (a.questions ?? []).map(questionView)])),
     quizAnswers: hostQuizAnswers(s),
     quizMatchKey: liveMatch(s)?.run.items.map((i) => i.playerId) ?? null,

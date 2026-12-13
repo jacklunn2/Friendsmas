@@ -61,7 +61,7 @@ export function PhonePoll({ view, send, serverNow }: { view: PlayerView; send: S
 
   const left = pl.endsAt ? pl.endsAt - serverNow() : null;
   const mine = view.myPollVote;
-  const options = q.options.filter((o) => o.key !== me.id && !(q.optionsKind === "teams" && o.key === me.teamId));
+  const options = q.options.filter((o) => o.key !== me.id);
   const reveal = pl.reveal;
   const myPoints = reveal?.points[me.id] ?? 0;
   const labelFor = (key: string) => {

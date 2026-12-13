@@ -215,3 +215,21 @@ describe("test guests in a rehearsal", () => {
     }
   });
 });
+
+describe("Whose screen time is whose?", () => {
+  it("offers just the people in the set, so the team sorts them out", () => {
+    const s = ready();
+    const qid = addQ(s, { type: "match", matchSource: "screen", matchCount: 4 });
+    runAction(s, HOST, "quiz.start", { activityId: r1(s) }, T0);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0);
+    const live = stageView(s, T0).quiz!.question!.match!;
+    const key = hostView(s, [], T0).quizMatchKey!;
+    expect(live.names.map((n) => n.key).sort()).toEqual([...key].sort());
+    // Someone outside the set can't be picked.
+    const team = s.teams.find((t) => t.id === live.teamId)!;
+    const outsider = s.players.find((p) => !key.includes(p.id) && !team.memberIds.includes(p.id))!.id;
+    expect(() => runAction(s, player(team.memberIds[0]), "quiz.answer", { questionId: qid, value: [outsider, key[1], key[2], key[3]] }, T0)).toThrow(/from the list/);
+    runAction(s, player(team.memberIds[0]), "quiz.answer", { questionId: qid, value: key }, T0);
+    expect(s.quiz.phase).toBe("closed");
+  });
+});

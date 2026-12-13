@@ -168,7 +168,6 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
       ) : voteChoices ? (
         <ul className={`poll-options poll-options--${q.optionsKind ?? "custom"}`}>
           {voteChoices
-            .filter((c) => !(q.optionsKind === "teams" && c.key === me.teamId))
             .map((c) => {
               const p = players.get(c.key);
               const t = teamsById.get(c.key);
@@ -344,7 +343,13 @@ function PhoneMatch({
         onSubmit(picks);
       }}
     >
-      <p className="phone__muted">{saved ? "Your answers are locked in." : "Your team's turn! Pick a name for each one (each name once), then lock in. Either of you can do it, and it's final."}</p>
+      <p className="phone__muted">
+        {saved
+          ? "Your answers are locked in."
+          : match.source === "screen"
+            ? `Your team's turn! These are the daily screen times of ${match.names.map((n) => n.label).join(", ").replace(/, ([^,]*)$/, " and $1")}. Sort out whose is whose, then lock in. Either of you can do it, and it's final.`
+            : "Your team's turn! Pick a name for each one (each name once), then lock in. Either of you can do it, and it's final."}
+      </p>
       <ol className={`match-phone__items${match.items.some((it) => it.imageId) ? " match-phone__items--photos" : ""}`}>
         {match.items.map((it, i) => (
           <li key={i} className="match-phone__item">

@@ -188,11 +188,17 @@ export function matchPool(s: ServerState, source: MatchSource, teamId: string | 
   return guestsInPlay(s, true).filter((p) => p.teamId !== teamId && hasSurveyItem(p, source));
 }
 
-/** The names a team picks from: everyone playing (the set itself only ever comes from the other teams). */
-function matchNames(s: ServerState, _run: MatchRun): PollOptionView[] {
-  return guestsInPlay(s, true)
-    .map((p) => ({ key: p.id, label: p.name }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+/**
+ * The names a team picks from. Screen times: just the people in the set, so
+ * the team sorts them out rather than guessing from everyone. Otherwise
+ * everyone playing (the set itself only ever comes from the other teams).
+ */
+function matchNames(s: ServerState, run: MatchRun, q: Question): PollOptionView[] {
+  const people =
+    q.matchSource === "screen"
+      ? run.items.map((i) => s.players.find((p) => p.id === i.playerId)).filter((p): p is ServerPlayer => !!p)
+      : guestsInPlay(s, true);
+  return people.map((p) => ({ key: p.id, label: p.name })).sort((a, b) => a.label.localeCompare(b.label));
 }
 
 /** Every team's set so far, in every "Who's who?" of this quiz (this turn's set left out). */
@@ -790,7 +796,7 @@ function closeQuestion(s: ServerState, now: number): void {
 const coin = () => randomInt(2) === 0;
 
 /** A made-up answer for a test team or guest, in the same form a phone would send. */
-function testValue(s: ServerState, q: Question, teamId: string): string | null {
+function testValue(s: ServerState, q: Question): string | null {
   switch (q.type) {
     case "choice":
     case "truefalse":
@@ -802,7 +808,7 @@ function testValue(s: ServerState, q: Question, teamId: string): string | null {
     case "text":
       return coin() && q.accepted[0] ? q.accepted[0] : "No idea";
     case "poll": {
-      const options = choicesFor(s, q).filter((c) => !(q.optionsKind === "teams" && c.key === teamId));
+      const options = choicesFor(s, q);
       return options.length ? pick(options).key : null;
     }
     case "whowrote": {
@@ -822,7 +828,7 @@ function testValue(s: ServerState, q: Question, teamId: string): string | null {
     case "match": {
       const run = s.quiz.matches?.[q.id];
       if (!run) return null;
-      const names = matchNames(s, run).map((n) => n.key);
+      const names = matchNames(s, run, q).map((n) => n.key);
       const used = new Set<string>();
       const picks = run.items.map((item) => {
         const right = coin() && !used.has(item.playerId) ? item.playerId : shuffle(names).find((n) => !used.has(n)) ?? item.playerId;
@@ -855,7 +861,7 @@ function testAnswers(s: ServerState, quiz: Activity & { questions: Question[] },
   const opened = s.quiz.openedAt ?? now;
   for (const a of answerers) {
     if (byQuestion[a.id]) continue;
-    const value = testValue(s, q, a.teamId);
+    const value = testValue(s, q);
     if (value === null) continue;
     // A time somewhere during the question, for the speed bonus.
     byQuestion[a.id] = { value, by: a.by, at: opened + randomInt(Math.max(1, now - opened)) };
@@ -1120,7 +1126,7 @@ export const quizPlayer: Record<string, Handler> = {
       const run = s.quiz.matches?.[q.id];
       if (!run) throw new UserError("That question has closed.");
       if (me.teamId !== run.teamId) throw new UserError(`This one's for ${teamDisplayName(findTeam(s, run.teamId))}. Watch the TV!`);
-      const allowed = new Set(matchNames(s, run).map((c) => c.key));
+      const allowed = new Set(matchNames(s, run, q).map((c) => c.key));
       const raw = Array.isArray(p.value) ? p.value : [];
       if (raw.length !== run.items.length) throw new UserError("Pick a name for each one.");
       const picks = raw.map((x) => (typeof x === "string" ? x : ""));
@@ -1141,7 +1147,6 @@ export const quizPlayer: Record<string, Handler> = {
       value = JSON.stringify({ guests, celebrity });
     } else if (q.type === "poll" || q.type === "whowrote") {
       if (typeof p.value !== "string" || !choicesFor(s, q).some((c) => c.key === p.value)) throw new UserError("Choose one of the options.");
-      if (q.type === "poll" && q.optionsKind === "teams" && p.value === me.teamId) throw new UserError("You can't vote for your own team.");
       value = p.value;
     } else if (q.type === "choice" || q.type === "truefalse") {
       value = String(int(p, "value", { min: 0, max: q.options.length - 1, label: "your answer" }));
@@ -1268,7 +1273,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
               teamId: run.teamId,
               source,
               items: run.items.map((i) => matchItemView(s, source, i)),
-              names: matchNames(s, run),
+              names: matchNames(s, run, q),
               turn: played.indexOf(run.teamId) + 1 || played.length,
               turns: Math.max(played.length, s.teams.length),
               nextTeamId: nextMatchTeam(s, q),

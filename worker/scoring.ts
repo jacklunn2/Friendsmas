@@ -44,6 +44,20 @@ export function liveEntries(s: ServerState): LedgerEntry[] {
   return s.ledger.filter((e) => !e.voided);
 }
 
+/** A secret mission's bonus points. */
+export function isMissionEntry(e: LedgerEntry): boolean {
+  return e.activityId === null && e.reason === "Secret mission";
+}
+
+/**
+ * What the leaderboard counts: every point, except secret mission points
+ * before the finale's missions reveal (the final results always count them).
+ */
+export function boardEntries(s: ServerState, final = false): LedgerEntry[] {
+  const hide = !final && !s.missions.revealedAt;
+  return liveEntries(s).filter((e) => !(hide && isMissionEntry(e)));
+}
+
 export function totalsFrom(s: ServerState, entries: LedgerEntry[]) {
   const teams: Record<string, number> = Object.fromEntries(s.teams.map((t) => [t.id, 0]));
   const players: Record<string, number> = {};
@@ -99,9 +113,11 @@ export function standingsView(s: ServerState): StandingsView | null {
   const plays = housePlays(s);
   const now = rankWithHouse(current.teams, plays ? (current.house ?? 0) : null, s.teams);
   const before = previous ? rankWithHouse(previous.teams, plays ? (previous.house ?? 0) : null, s.teams) : null;
+  const missions = current.final && s.missions.revealedAt ? liveEntries(s).filter(isMissionEntry) : null;
   const rows: StandingsRow[] = now.rows.map((r) => {
     const prev = before?.rows.find((p) => p.teamId === r.teamId);
-    return { ...r, prevPoints: prev ? prev.points : null, prevRank: prev ? prev.rank : null };
+    const missionPoints = missions ? missions.filter((e) => e.teamId === r.teamId).reduce((n, e) => n + e.points, 0) : null;
+    return { ...r, prevPoints: prev ? prev.points : null, prevRank: prev ? prev.rank : null, missionPoints };
   });
   const house =
     plays && now.houseRank !== null
@@ -112,17 +128,18 @@ export function standingsView(s: ServerState): StandingsView | null {
 
 /** True when what's on the leaderboard no longer matches the live totals. */
 export function standingsStale(s: ServerState): boolean {
-  const live = totalsFrom(s, liveEntries(s)).teams;
+  const live = totalsFrom(s, boardEntries(s)).teams;
   const shown = s.snapshots.at(-1)?.teams;
-  if (!shown) return liveEntries(s).length > 0;
-  if (houseTotal(liveEntries(s)) !== (s.snapshots.at(-1)?.house ?? 0)) return true;
+  if (!shown) return boardEntries(s).length > 0;
+  if (houseTotal(boardEntries(s)) !== (s.snapshots.at(-1)?.house ?? 0)) return true;
   return s.teams.some((t) => (live[t.id] ?? 0) !== (shown[t.id] ?? 0));
 }
 
 function takeSnapshot(s: ServerState, now: number, final: boolean): Snapshot {
-  for (const e of s.ledger) if (!e.voided) e.revealed = true;
-  const { teams, players } = totalsFrom(s, liveEntries(s));
-  const snap: Snapshot = { seq: ++s.snapshotSeq, at: now, final, teams, players, house: houseTotal(liveEntries(s)) };
+  const counted = boardEntries(s, final);
+  for (const e of counted) e.revealed = true;
+  const { teams, players } = totalsFrom(s, counted);
+  const snap: Snapshot = { seq: ++s.snapshotSeq, at: now, final, teams, players, house: houseTotal(counted) };
   s.snapshots = [...s.snapshots, snap].slice(-2);
   return snap;
 }
@@ -361,6 +378,8 @@ export const scoringHost: Record<string, Handler> = {
     if (screen === "missions") {
       if (!Object.keys(s.missions.assigned).length) throw new UserError("Hand out the secret missions first.");
       s.stage = { screen: "missions", activityId: null, timer: null };
+      // The finale's "But wait…": from now on the mission points count on the leaderboard.
+      s.missions.revealedAt ??= now;
       return { audit: ["stage.show", "Secret missions revealed on the TV"] };
     }
     if (screen === "prize") {
@@ -393,6 +412,12 @@ export const scoringHost: Record<string, Handler> = {
       return { audit: ["stage.show", `${a.name} on the TV`] };
     }
     throw new UserError("Choose what to show on the TV.");
+  },
+
+  /** Plays a fanfare on the TV, which also says on screen whether its sound is on. */
+  "stage.soundTest": (s, _a, _p, now) => {
+    s.soundTestAt = now;
+    return { audit: ["stage.soundTest", "Tested the TV sound"] };
   },
 
   "stage.timer": (s, _a, p, now) => {
@@ -446,7 +471,7 @@ export const scoringHost: Record<string, Handler> = {
     const latest = s.snapshots[s.snapshots.length - 1]?.seq ?? 0;
     if (p.seq !== undefined && p.seq !== latest) throw new UserError("The leaderboard was just revealed, probably from the other control room.");
     if (s.blackout) throw new UserError("The blackout is on. Turn it off, or reveal the final results.");
-    if (!liveEntries(s).length) throw new UserError("Award some points first.");
+    if (!boardEntries(s).length) throw new UserError("Award some points first.");
     const snap = takeSnapshot(s, now, false);
     s.stage = { screen: "standings", activityId: null, timer: null };
     return { audit: ["standings.reveal", `Leaderboard revealed (#${snap.seq})`] };

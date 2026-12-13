@@ -6395,6 +6395,26 @@ img.member__emoji {
   font-size: 0.9vw;
   cursor: pointer;
 }
+.sound-test {
+  position: fixed;
+  left: 50%;
+  top: 2vw;
+  transform: translateX(-50%);
+  z-index: 70;
+  max-width: 70vw;
+  padding: 1vw 1.8vw;
+  border-radius: 1vw;
+  font-size: 1.6vw;
+  font-weight: 700;
+  text-align: center;
+  color: var(--snow);
+  background: rgba(10, 20, 16, 0.92);
+  border: 2px solid var(--brass);
+  animation: pop-in 0.3s ease both;
+}
+.sound-test--off {
+  border-color: #e0525c;
+}
 .stage-sound {
   top: 1.2vw;
   left: 1.2vw;
@@ -6594,6 +6614,16 @@ img.member__emoji {
 .match-item.is-wrong {
   border-color: rgba(230, 110, 110, 0.6);
 }
+.match-board__names {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6vw 2vw;
+  font-size: 2.2vw;
+  font-weight: 700;
+  color: var(--snow);
+}
 .match-board__locked {
   margin: 0;
   padding: 1vw 1.6vw;
@@ -6732,4 +6762,105 @@ img.member__emoji {
     flex-wrap: wrap;
     gap: 0.4rem;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   The finale's "But wait…" and the secret missions, one at a time */
+
+.missions-wait__title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 11vw;
+  line-height: 1;
+  color: var(--brass);
+  animation: pop-in 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.missions-wait__sub {
+  margin: 2vw 0 0;
+  font-size: 3vw;
+  font-weight: 700;
+  color: var(--snow);
+  opacity: 0;
+  animation: pop-in 0.6s ease 1.4s forwards;
+}
+.mission-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2vw;
+  text-align: center;
+  animation: pop-in 0.5s ease both;
+}
+.mission-card__count {
+  margin: 0;
+  font-size: 1.6vw;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mist);
+}
+.mission-card__photo {
+  display: grid;
+  place-items: center;
+  width: 13vw;
+  height: 13vw;
+  font-size: 7vw;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 0.4vw solid var(--brass);
+  object-fit: cover;
+}
+.mission-card__name {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 5vw;
+  color: var(--snow);
+}
+.mission-card__text {
+  margin: 0;
+  max-width: 70vw;
+  font-size: 2.4vw;
+  line-height: 1.35;
+  color: var(--mist);
+}
+.mission-card__verdict {
+  margin: 2vw 0 0;
+  min-height: 7vw;
+  font-family: var(--display);
+  font-size: 6vw;
+  line-height: 1;
+  color: var(--mist);
+}
+.mission-card__verdict.is-in {
+  padding: 0.6vw 2.4vw;
+  border: 0.5vw solid currentColor;
+  border-radius: 1.2vw;
+  animation: stamp-tv 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.mission-card__verdict--pass.is-in {
+  color: #5fd38d;
+}
+.mission-card__verdict--fail.is-in {
+  color: #f06a6a;
+}
+.dossier.is-static,
+.dossier.is-static .dossier__stamp {
+  opacity: 1;
+  animation: none;
+}
+.board-row__missions {
+  font-weight: 800;
+  color: #5fd38d;
+  white-space: nowrap;
+}
+.board-row__missions.is-none {
+  color: var(--mist);
+  font-weight: 600;
+}
+.board__sub {
+  margin: 0.4vw 0 0;
+  font-size: 1.8vw;
+  font-weight: 700;
+  color: var(--brass);
 }

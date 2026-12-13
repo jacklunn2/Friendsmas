@@ -1,7 +1,7 @@
 // Secret missions (Block 4): one per guest, drawn at random from the host's
 // list, never repeated. A mission lives only on its guest's phone and in the
 // control room until the optional finale reveal. "Completed" adds +5 to the
-// guest's team (hidden until the next leaderboard reveal); "Noticed" fails it
+// guest's team (off the leaderboard until the finale's "But wait…" reveal); "Noticed" fails it
 // and voids that +5 if it was already given. Nothing is ever deleted.
 
 import {
@@ -74,6 +74,7 @@ export function autoAssignMission(s: ServerState, pl: ServerPlayer, now: number)
 /** Forgets every guest's mission (used when starting fresh). The list stays. */
 export function clearMissionAssignments(s: ServerState): void {
   s.missions.assigned = {};
+  s.missions.revealedAt = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -83,9 +84,9 @@ export function myMissionView(s: ServerState, playerId: string | null): MyMissio
   const a = playerId ? s.missions.assigned[playerId] : undefined;
   const m = a && s.missions.list.find((x) => x.id === a.missionId);
   if (!a || !m) return null;
-  // The +5 stays a secret, even from the guest, until it's on the leaderboard.
+  // The +5 stays a secret, even from the guest, until the finale's missions reveal (or the final results).
   const entry = a.entryId ? s.ledger.find((e) => e.id === a.entryId) : null;
-  const status = a.status === "completed" && !entry?.revealed ? "active" : a.status;
+  const status = a.status === "completed" && !entry?.revealed && !s.missions.revealedAt ? "active" : a.status;
   return { text: m.text, status, seen: a.seen, noticedAt: a.status === "noticed" ? (a.noticedAt ?? null) : null };
 }
 
@@ -107,13 +108,18 @@ export function hostMissionsView(s: ServerState): HostMissionsView {
 }
 
 /** Only while the finale reveal is on the TV. */
+/** The finale reveal: every guest's mission, team by team (in team order), so the room can tally as it goes. */
 export function missionsRevealView(s: ServerState): MissionRevealRow[] | null {
   if (s.stage.screen !== "missions") return null;
-  const order = { completed: 0, noticed: 1, active: 2 };
+  const teamOrder = (pid: string) => {
+    const teamId = s.players.find((p) => p.id === pid)?.teamId;
+    const i = s.teams.findIndex((t) => t.id === teamId);
+    return i === -1 ? s.teams.length : i;
+  };
   return Object.entries(s.missions.assigned)
     .filter(([pid]) => s.players.some((p) => p.id === pid && p.status !== "pending"))
     .map(([playerId, a]) => ({ playerId, text: s.missions.list.find((m) => m.id === a.missionId)?.text ?? "", status: a.status }))
-    .sort((x, y) => order[x.status] - order[y.status]);
+    .sort((x, y) => teamOrder(x.playerId) - teamOrder(y.playerId));
 }
 
 // ---------------------------------------------------------------------------
@@ -210,7 +216,7 @@ export const missionsHost: Record<string, Handler> = {
     });
     a.status = "completed";
     a.entryId = e.id;
-    return { data: { entryId: e.id }, audit: ["missions.complete", `${pl.name} completed their mission (+${MISSION_POINTS}, hidden until the next reveal)`] };
+    return { data: { entryId: e.id }, audit: ["missions.complete", `${pl.name} completed their mission (+${MISSION_POINTS}, hidden until the finale)`] };
   },
 
   "missions.notice": (s, _a, p, now) => {

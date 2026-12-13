@@ -342,6 +342,8 @@ export interface StandingsRow {
   /** Points and rank at the previous reveal, if the team was on it. */
   prevPoints: number | null;
   prevRank: number | null;
+  /** The final results, after the missions reveal: the team's secret mission points, shown as they're added. */
+  missionPoints?: number | null;
 }
 
 export interface StandingsView {
@@ -398,6 +400,8 @@ export interface PublicView {
   prize: PrizeView;
   /** A clip playing on the TV, over whatever screen is showing. */
   video: VideoPlayback | null;
+  /** When the host last asked the TV to test its sound. */
+  soundTestAt: number | null;
   /** The House-vs-teams face-off, while it's on the TV. */
   houseReveal: HouseRevealView | null;
 }
@@ -830,6 +834,8 @@ export interface HostView extends PublicView {
   liveTotals: Record<string, number>;
   /** True when the live totals differ from the last revealed leaderboard. */
   standingsStale: boolean;
+  /** The finale's secret missions reveal has happened: mission points now count on the leaderboard. */
+  missionsRevealed: boolean;
   /** Every quiz's questions, by activity. */
   questions: Record<string, QuestionView[]>;
   /** Answers to the current quiz question, for the presenter view. */
