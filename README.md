@@ -122,4 +122,6 @@ npm run typecheck
 node scripts/simulate.mjs http://localhost:5173 <password>   # full rehearsal: host, stage, 12 phones, the questionnaire, missions, scoring, a quiz, polls, the House, the grand prize and a video upload
 ```
 
+**TV sound effects** are recorded MP3s in `public/sounds/`, which the TV plays like any audio file (some TV browsers, such as BrowseHere on TCL, play only the noise in generated Web Audio, never the tones). They're made from the code in `client/src/audio.ts`: after changing a sound, run `npm run dev` and then `python3 scripts/render-sounds.py` (needs Playwright for Python and ffmpeg) to record them again.
+
 The rehearsal script starts the local event fresh and clears its guest list and activities, so only run it against your local server, never the live one.

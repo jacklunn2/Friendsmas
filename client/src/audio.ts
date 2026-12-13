@@ -6,11 +6,13 @@
 // beeps. The Beat the House announcement uses the browser's own speech voice,
 // pitched down, over a low brass hit.
 //
-// How the sound reaches the speakers: each effect is rendered (offline, in
-// the browser) into a short WAV and played through an ordinary <audio>
-// element, the same way video clips play. Some TV browsers report live Web
-// Audio as running yet send nothing to the speakers; ordinary audio always
-// gets through. Browsers without offline rendering play the sound live.
+// How the sound reaches the speakers: every effect is recorded ahead of time
+// into an ordinary MP3 in /sounds (scripts/render-sounds.py makes them from
+// the code below) and played through an <audio> element, the same way video
+// clips play. Some TV browsers report Web Audio as running yet play only the
+// noise in it (clicks), never the tones; ordinary audio files always get
+// through. If a file is missing, the browser renders the sound itself into a
+// WAV, and failing that plays it live.
 
 /** The live audio context: unlocked by "Start the stage", and what says whether sound is on. */
 let live: AudioContext | null = null;
@@ -124,22 +126,27 @@ function wav(buf: AudioBuffer): Blob {
   return new Blob([view], { type: "audio/wav" });
 }
 
+/** Builds a sound in an offline context and renders it. */
+async function renderBuffer(seconds: number, build: (t: number) => void): Promise<AudioBuffer> {
+  const off = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE);
+  const was = { ctx, dry, wet };
+  ({ dry, wet } = mix(off));
+  ctx = off;
+  try {
+    build(0);
+  } finally {
+    ({ ctx, dry, wet } = was);
+  }
+  return off.startRendering();
+}
+
 /** Renders a sound (built by `build`, starting at time `t`) into a WAV, once per key. */
 function clip(key: string, seconds: number, build: (t: number) => void): Promise<string | null> {
   let made = clips.get(key);
   if (!made) {
     made = (async () => {
       try {
-        const off = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE);
-        const was = { ctx, dry, wet };
-        ({ dry, wet } = mix(off));
-        ctx = off;
-        try {
-          build(0);
-        } finally {
-          ({ ctx, dry, wet } = was);
-        }
-        const buf = await off.startRendering();
+        const buf = await renderBuffer(seconds, build);
         // Keep the loudest moment just under full scale, so nothing distorts.
         let peak = 0;
         for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
@@ -157,18 +164,32 @@ function clip(key: string, seconds: number, build: (t: number) => void): Promise
   return made;
 }
 
-/** Plays a sound: rendered and played as audio where possible, live otherwise. */
+/** The recorded file for a sound, e.g. /sounds/fanfare.mp3 or /sounds/drumroll-2.5.mp3. */
+export const soundFile = (key: string) => `/sounds/${key.replace(":", "-")}.mp3`;
+const files = new Map<string, Promise<string | null>>();
+
+/** Fetches a recorded sound once, kept in memory so it plays straight away. */
+function fileClip(key: string): Promise<string | null> {
+  let got = files.get(key);
+  if (!got) {
+    got = fetch(soundFile(key))
+      .then(async (r) => (r.ok && (r.headers.get("content-type") ?? "").includes("audio") ? URL.createObjectURL(await r.blob()) : null))
+      .catch(() => null);
+    files.set(key, got);
+  }
+  return got;
+}
+
+/** Plays a sound: the recorded file, else rendered here into a WAV, else live. */
 function run(key: string, seconds: number, build: (t: number) => void): void {
   if (!audioOn()) return;
-  if (OFFLINE) {
-    void clip(key, seconds, build).then((url) => {
+  void fileClip(key)
+    .then((url) => url ?? (OFFLINE ? clip(key, seconds, build) : null))
+    .then((url) => {
       if (!url) return runLive(build);
       const a = new Audio(url);
       a.play().catch(() => runLive(build));
     });
-    return;
-  }
-  runLive(build);
 }
 
 function runLive(build: (t: number) => void): void {
@@ -189,11 +210,9 @@ async function unlockMedia(): Promise<void> {
   }
 }
 
-/** Renders the common sounds ahead of time, one after another, so they play straight away. */
+/** Loads every recorded sound after "Start the stage", one after another, so each plays straight away. */
 function prerender(): void {
-  if (!OFFLINE) return;
-  const all = [() => sfx.chimeClip(), () => sfx.fanfareClip(), () => sfx.thudClip(), () => sfx.pipClip(), () => sfx.buzzerClip(), () => sfx.tickClip(), () => sfx.finaleClip(), () => sfx.houseHitClip()];
-  void all.reduce((p, make) => p.then(() => make()).then(() => undefined), Promise.resolve());
+  void allSounds().reduce((p, s) => p.then(() => fileClip(s.key)).then(() => undefined), Promise.resolve());
 }
 
 /** A big hall: decaying stereo noise. */
@@ -339,7 +358,7 @@ function snareRoll(at: number, seconds: number, from = 0.06, to = 0.32) {
   const hits = Math.floor(seconds * rate);
   for (let i = 0; i < hits; i++) {
     const p = i / hits;
-    noise(at + i / rate + (Math.random() - 0.5) * 0.006, 0.07, from + (to - from) * p * p, "bandpass", 1800, 0.25);
+    noise(Math.max(at, at + i / rate + (Math.random() - 0.5) * 0.006), 0.07, from + (to - from) * p * p, "bandpass", 1800, 0.25);
   }
 }
 
@@ -458,18 +477,49 @@ const SOUNDS = {
 
 type SoundName = keyof typeof SOUNDS;
 const play = (name: SoundName) => run(name, SOUNDS[name].seconds, SOUNDS[name].build);
-const render = (name: SoundName) => clip(name, SOUNDS[name].seconds, SOUNDS[name].build);
 
-/** Before something big: a snare roll that builds, ending on a crash. Lengths are rounded to the half second, so each is rendered once. */
-function drumroll(seconds: number): void {
-  const s = Math.max(1, Math.round(seconds * 2) / 2);
-  run(`drumroll:${s}`, s + 4.5, (t) => {
+/** Drumrolls come in half-second lengths from 1 to 12 seconds, each recorded once. */
+const ROLL_MIN = 1;
+const ROLL_MAX = 12;
+const rollLength = (seconds: number) => Math.min(ROLL_MAX, Math.max(ROLL_MIN, Math.round(seconds * 2) / 2));
+function rollBuild(s: number) {
+  return (t: number) => {
     snareRoll(t, s);
     // Low timpani rumble underneath, building.
     for (let i = 0; i < s * 6; i++) timpani(t + i / 6, G2 * 0.75, 0.12 + (i / (s * 6)) * 0.35, 0.3);
     cymbal(t + s, 0.4, 3);
     timpani(t + s, G2, 0.9, 1.8);
-  });
+  };
+}
+
+/** Before something big: a snare roll that builds, ending on a crash. */
+function drumroll(seconds: number): void {
+  const s = rollLength(seconds);
+  run(`drumroll:${s}`, s + 4.5, rollBuild(s));
+}
+
+/** Every sound there is, with its file key: what scripts/render-sounds.py records. */
+export function allSounds(): { key: string; seconds: number; build: (t: number) => void }[] {
+  const named = (Object.keys(SOUNDS) as SoundName[]).map((name) => ({ key: name as string, seconds: SOUNDS[name].seconds, build: SOUNDS[name].build }));
+  const rolls = [];
+  for (let s = ROLL_MIN; s <= ROLL_MAX; s += 0.5) rolls.push({ key: `drumroll:${s}`, seconds: s + 4.5, build: rollBuild(s) });
+  return [...named, ...rolls];
+}
+
+/** For scripts/render-sounds.py: one sound as a WAV, at an even loudness. */
+export async function recordSound(key: string): Promise<Blob> {
+  const s = allSounds().find((x) => x.key === key);
+  if (!s) throw new Error(`No sound called ${key}`);
+  const buf = await renderBuffer(s.seconds, s.build);
+  // Every sound at the same loudness (TV speakers lose quiet ones), the wheel's clicks a little softer.
+  const target = key === "tick" ? 0.5 : 0.9;
+  let peak = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+  if (peak > 0) for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < d.length; i++) d[i] *= target / peak;
+  }
+  return wav(buf);
 }
 
 export const sfx = {
@@ -482,15 +532,6 @@ export const sfx = {
   pip: () => play("pip"),
   finale: () => play("finale"),
   houseHit: () => play("houseHit"),
-  // Rendered ahead of time after "Start the stage".
-  tickClip: () => render("tick"),
-  chimeClip: () => render("chime"),
-  fanfareClip: () => render("fanfare"),
-  thudClip: () => render("thud"),
-  buzzerClip: () => render("buzzer"),
-  pipClip: () => render("pip"),
-  finaleClip: () => render("finale"),
-  houseHitClip: () => render("houseHit"),
 };
 
 // ---------------------------------------------------------------------------
