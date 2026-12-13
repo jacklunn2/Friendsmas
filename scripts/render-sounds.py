@@ -17,6 +17,10 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5173"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public", "sounds")
 
 
+
+# Sounds that are too loud next to the rest, turned down (in dB) when they're saved.
+GAIN_DB = {"closed": -8}
+
 async def main():
     os.makedirs(OUT, exist_ok=True)
     async with async_playwright() as p:
@@ -40,7 +44,8 @@ async def main():
                 with open(wav, "wb") as f:
                     f.write(base64.b64decode(b64))
                 mp3 = os.path.join(OUT, name + ".mp3")
-                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-codec:a", "libmp3lame", "-b:a", "96k", mp3], check=True)
+                gain = ["-af", f"volume={GAIN_DB[name]}dB"] if name in GAIN_DB else []
+                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, *gain, "-codec:a", "libmp3lame", "-b:a", "96k", mp3], check=True)
                 print(f"{name}.mp3  {os.path.getsize(mp3) // 1024} KB")
         await browser.close()
 
