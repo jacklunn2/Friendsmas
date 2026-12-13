@@ -18,8 +18,8 @@ export function HouseCall({ view, activityId }: { view: StageView; activityId: s
   useEffect(() => {
     if (!house || videoPlaying || !activityId) return;
     const first = !announced.has(activityId);
-    // In time with the recording (house-call.mp3, started at 400ms): music, then the voice at ~3.7s, then the brass hit at ~6.2s.
-    const timers = [setTimeout(() => setStage(1), first ? 3700 : 500), setTimeout(() => setStage(2), first ? 6200 : 900)];
+    // In time with the recording (house-call.mp3, Lewis, started at 400ms): music, then the voice at ~3.7s, then the brass hit at ~6.0s.
+    const timers = [setTimeout(() => setStage(1), first ? 3700 : 500), setTimeout(() => setStage(2), first ? 6000 : 900)];
     if (first) {
       timers.push(
         setTimeout(() => {
