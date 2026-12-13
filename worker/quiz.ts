@@ -38,7 +38,8 @@ import {
 } from "../shared/types";
 import { findPlayer, findTeam, int, requireComplete, UserError, type Actor, type Handler, type Payload } from "./common";
 import { allFacts } from "./guests";
-import { pick, shuffle } from "./random";
+import { pick, randomInt, shuffle } from "./random";
+import { testVotes } from "./polls";
 import { playClip, startActivityVideo } from "./show";
 import { newId, type Activity, type MatchItem, type MatchRun, type Question, type QuizAnswer, type ServerPlayer, type ServerState } from "./state";
 
@@ -774,15 +775,107 @@ function openQuestion(s: ServerState, quiz: Activity & { questions: Question[] }
   s.quiz.endsAt = secs > 0 ? now + (clip?.durationMs ?? 0) + secs * 1000 : null;
 }
 
-function closeQuestion(s: ServerState): void {
+function closeQuestion(s: ServerState, now: number): void {
+  rehearsalAnswers(s, now);
   s.quiz.phase = "closed";
   s.quiz.endsAt = null;
+}
+
+// ---------------------------------------------------------------------------
+// Rehearsal: test guests answer too, so the scoring can be tried out. When a
+// question closes, every answerer made up only of test guests (a team of test
+// guests, or a test guest on their own) answers, right about half the time.
+// Real players are never answered for.
+
+const coin = () => randomInt(2) === 0;
+
+/** A made-up answer for a test team or guest, in the same form a phone would send. */
+function testValue(s: ServerState, q: Question, teamId: string): string | null {
+  switch (q.type) {
+    case "choice":
+    case "truefalse":
+      return String(coin() ? q.correctIndex : randomInt(Math.max(1, q.options.length)));
+    case "number": {
+      const n = q.numberAnswer ?? 50;
+      return String(coin() ? n : Math.round(n * (0.5 + randomInt(1001) / 1000)));
+    }
+    case "text":
+      return coin() && q.accepted[0] ? q.accepted[0] : "No idea";
+    case "poll": {
+      const options = choicesFor(s, q).filter((c) => !(q.optionsKind === "teams" && c.key === teamId));
+      return options.length ? pick(options).key : null;
+    }
+    case "whowrote": {
+      const writer = factFor(s, q);
+      const options = choicesFor(s, q);
+      if (writer && coin()) return writer.playerId;
+      return options.length ? pick(options).key : null;
+    }
+    case "facemash": {
+      const want = q.pickNames ?? [];
+      const names = mashNames(s);
+      const guests = want.filter(() => coin());
+      for (const n of shuffle(names)) if (guests.length < want.length && !guests.includes(n)) guests.push(n);
+      const celebrity = q.accepted.length ? (coin() ? q.accepted[0] : "No idea") : "";
+      return JSON.stringify({ guests: guests.length || celebrity ? guests : names.slice(0, 1), celebrity });
+    }
+    case "match": {
+      const run = s.quiz.matches?.[q.id];
+      if (!run) return null;
+      const names = matchNames(s, run).map((n) => n.key);
+      const used = new Set<string>();
+      const picks = run.items.map((item) => {
+        const right = coin() && !used.has(item.playerId) ? item.playerId : shuffle(names).find((n) => !used.has(n)) ?? item.playerId;
+        used.add(right);
+        return right;
+      });
+      return JSON.stringify(picks);
+    }
+    default:
+      return null;
+  }
+}
+
+function testAnswers(s: ServerState, quiz: Activity & { questions: Question[] }, q: Question, now: number): void {
+  const byQuestion = ((s.quiz.answers[quiz.id] ??= {})[q.id] ??= {});
+  const allTest = (teamId: string) => {
+    const members = s.players.filter((p) => p.teamId === teamId);
+    return members.length > 0 && members.every((p) => p.isTest);
+  };
+  const answerers: { id: string; teamId: string; by: string }[] = [];
+  if (q.type === "match") {
+    const run = s.quiz.matches?.[q.id];
+    const team = run && s.teams.find((t) => t.id === run.teamId);
+    if (team && allTest(team.id)) answerers.push({ id: team.id, teamId: team.id, by: team.memberIds[0] });
+  } else if (answerKind(quiz, q) === "team") {
+    for (const t of s.teams) if (allTest(t.id) && t.memberIds.length) answerers.push({ id: t.id, teamId: t.id, by: pick(t.memberIds) });
+  } else {
+    for (const p of s.players) if (p.isTest && p.teamId && s.teams.some((t) => t.id === p.teamId)) answerers.push({ id: p.id, teamId: p.teamId, by: p.id });
+  }
+  const opened = s.quiz.openedAt ?? now;
+  for (const a of answerers) {
+    if (byQuestion[a.id]) continue;
+    const value = testValue(s, q, a.teamId);
+    if (value === null) continue;
+    // A time somewhere during the question, for the speed bonus.
+    byQuestion[a.id] = { value, by: a.by, at: opened + randomInt(Math.max(1, now - opened)) };
+  }
+}
+
+/** Rehearsal only: test teams and guests answer the question that's closing. */
+function rehearsalAnswers(s: ServerState, now: number): void {
+  if (!s.rehearsal || s.quiz.phase !== "open" || !s.quiz.activityId) return;
+  if (s.stage.screen === "poll") return testVotes(s, now);
+  const quiz = s.activities.find((a) => a.id === s.quiz.activityId);
+  if (!quiz || quiz.format !== "quiz") return;
+  const q = quiz.questions?.[s.quiz.index];
+  if (q) testAnswers(s, quiz as Activity & { questions: Question[] }, q, now);
 }
 
 /** Called by the Durable Object alarm. Closes the question when time runs out. */
 export function quizAlarm(s: ServerState, now: number): boolean {
   if (s.quiz.phase === "open" && s.quiz.endsAt !== null && now >= s.quiz.endsAt - 250) {
-    closeQuestion(s);
+    closeQuestion(s, now);
     return true;
   }
   return false;
@@ -960,11 +1053,11 @@ export const quizHost: Record<string, Handler> = {
     return { audit: ["quiz.matchTeam", `${quiz.name}: Q${s.quiz.index + 1} is now for ${teamDisplayName(team)}`] };
   },
 
-  "quiz.close": (s, _a, p) => {
+  "quiz.close": (s, _a, p, now) => {
     const { quiz } = currentQuestion(s);
     sameStep(s, p);
     if (s.quiz.phase !== "open") throw new UserError("That question isn't open.");
-    closeQuestion(s);
+    closeQuestion(s, now);
     return { audit: ["quiz.close", `${quiz.name}: Q${s.quiz.index + 1} closed`] };
   },
 
@@ -982,7 +1075,7 @@ export const quizHost: Record<string, Handler> = {
   "quiz.reveal": (s, _a, p, now) => {
     const { quiz, q } = currentQuestion(s);
     sameStep(s, p);
-    if (s.quiz.phase === "open") closeQuestion(s);
+    if (s.quiz.phase === "open") closeQuestion(s, now);
     if (s.quiz.phase !== "closed") throw new UserError("That answer is already revealed.");
     s.quiz.phase = "revealed";
     if (!s.quiz.revealed.includes(q.id)) s.quiz.revealed.push(q.id);
@@ -1066,7 +1159,7 @@ export const quizPlayer: Record<string, Handler> = {
     byQuestion[answererId] = { value, by: me.id, at: prev && prev.value === value ? prev.at : now };
     // Who's who?: locking in is final and ends the team's turn.
     if (q.type === "match") {
-      closeQuestion(s);
+      closeQuestion(s, now);
       return { audit: ["quiz.answer", `${quiz.name}: Q${s.quiz.index + 1}, ${teamDisplayName(findTeam(s, me.teamId))} locked in their answers`] };
     }
     return {};

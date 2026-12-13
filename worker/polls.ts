@@ -24,6 +24,7 @@ import {
 } from "../shared/types";
 import { findPlayer, int, requireComplete, UserError, type Actor, type Handler, type Payload } from "./common";
 import { allFacts } from "./guests";
+import { randomInt } from "./random";
 import { startActivityVideo } from "./show";
 import { newId, type Activity, type LedgerEntry, type PollQuestion, type ServerState } from "./state";
 
@@ -299,9 +300,10 @@ export const pollsHost: Record<string, Handler> = {
     return { audit: ["poll.open", `${poll.name}: question ${index + 1} open`] };
   },
 
-  "poll.close": (s) => {
+  "poll.close": (s, _a, _p, now) => {
     const { poll } = currentQuestion(s);
     if (s.quiz.phase !== "open") throw new UserError("That question isn't open.");
+    testVotes(s, now);
     s.quiz.phase = "closed";
     s.quiz.endsAt = null;
     return { audit: ["poll.close", `${poll.name}: question ${s.quiz.index + 1} closed`] };
@@ -319,6 +321,7 @@ export const pollsHost: Record<string, Handler> = {
   "poll.reveal": (s, _a, _p, now) => {
     const { poll, q } = currentQuestion(s);
     if (s.quiz.phase === "open") {
+      testVotes(s, now);
       s.quiz.phase = "closed";
       s.quiz.endsAt = null;
     }
@@ -329,6 +332,28 @@ export const pollsHost: Record<string, Handler> = {
     return { audit: ["poll.reveal", `${poll.name}: question ${s.quiz.index + 1} revealed`] };
   },
 };
+
+/**
+ * Rehearsal only: when a poll question closes, every test guest who hasn't
+ * voted votes, by the same rules as a phone (not for themselves or their own
+ * team, not on their own fact). On a fact, they're right about half the time.
+ */
+export function testVotes(s: ServerState, now: number): void {
+  if (!s.rehearsal || s.quiz.phase !== "open" || s.stage.screen !== "poll" || !s.quiz.activityId) return;
+  const poll = s.activities.find((a) => a.id === s.quiz.activityId) as PollActivity | undefined;
+  const q = poll?.polls?.[s.quiz.index];
+  if (!poll || !q) return;
+  const fact = poll.pollKind === "whowrote" ? factFor(s, q) : null;
+  const byQuestion = ((s.quiz.answers[poll.id] ??= {})[q.id] ??= {});
+  const opened = s.quiz.openedAt ?? now;
+  for (const p of voters(s)) {
+    if (!p.isTest || byQuestion[p.id] || fact?.playerId === p.id) continue;
+    const options = optionsFor(s, q).filter((o) => o.key !== p.id && !(q.optionsKind === "teams" && o.key === p.teamId));
+    if (!options.length) continue;
+    const key = fact && randomInt(2) === 0 ? fact.playerId : options[randomInt(options.length)].key;
+    byQuestion[p.id] = { value: key, by: p.id, at: opened + randomInt(Math.max(1, now - opened)) };
+  }
+}
 
 export const pollsPlayer: Record<string, Handler> = {
   "poll.vote": (s, actor: Actor, p, now) => {
