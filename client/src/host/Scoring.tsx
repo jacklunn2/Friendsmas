@@ -305,7 +305,7 @@ export function tvStatus(view: HostView): string {
     case "activity":
       return a?.name ?? "An activity";
     case "quiz":
-      return view.quiz && view.quiz.index >= 0 ? `${a?.name ?? "Quiz"}, question ${view.quiz.index + 1}` : (a?.name ?? "Quiz");
+      return view.quiz && view.quiz.index >= 0 ? view.quiz.question?.type === "section" ? `${a?.name ?? "Quiz"}, section "${view.quiz.question.prompt}"` : `${a?.name ?? "Quiz"}, question ${view.quiz.question?.number ?? view.quiz.index + 1}` : (a?.name ?? "Quiz");
     case "results":
       return `${a?.name ?? "Activity"} results`;
     case "standings":

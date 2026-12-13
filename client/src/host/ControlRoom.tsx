@@ -355,8 +355,13 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
     const qz = view.quiz;
     const quizName = view.activities.find((a) => a.id === qz.activityId)?.name ?? "The quiz";
     const total = qz.kind === "team" ? view.teams.length : view.teams.reduce((n, t) => n + t.memberIds.length, 0);
+    // The round's list, with any section dividers: numbers count questions only.
+    const entries = view.questions[qz.activityId] ?? [];
+    const numberAt = (i: number) => entries.slice(0, i + 1).filter((x) => x.type !== "section").length;
+    const stepTo = (i: number) => (entries[i]?.type === "section" ? `Show the section: ${entries[i].prompt}` : `Open question ${numberAt(i)}`);
+    const n = qz.question?.number ?? numberAt(qz.index);
     if (qz.phase === "intro") {
-      label = "Open question 1";
+      label = stepTo(0);
       hint = `${quizName} is on the TV. Open the first question when everyone's ready.`;
       onClick = () => act("quiz.open", { at: qz.index });
     } else if (qz.phase === "open") {
@@ -365,8 +370,8 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
       const m = qz.question?.match;
       const teamOf = (id: string) => view.teams.find((t) => t.id === id);
       hint = m
-        ? `Question ${qz.index + 1} of ${qz.total}: ${teamOf(m.teamId) ? teamDisplayName(teamOf(m.teamId)!) : "A team"}'s turn (${m.turn} of ${m.turns})${view.quizAnswers.some((x) => x.answererId === m.teamId) ? ", answered" : ""}${left}`
-        : `Question ${qz.index + 1} of ${qz.total}: ${view.quizAnswers.length} of ${total} answered${left}`;
+        ? `Question ${n} of ${qz.total}: ${teamOf(m.teamId) ? teamDisplayName(teamOf(m.teamId)!) : "A team"}'s turn (${m.turn} of ${m.turns})${view.quizAnswers.some((x) => x.answererId === m.teamId) ? ", answered" : ""}${left}`
+        : `Question ${n} of ${qz.total}: ${view.quizAnswers.length} of ${total} answered${left}`;
       onClick = () => act("quiz.close", { at: qz.index });
     } else if (qz.phase === "closed" && qz.question?.match?.held && qz.question.match.nextTeamId) {
       // Who's who?: no reveal between turns, or later teams would know who's who.
@@ -383,7 +388,7 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
         ? "Every team has played. The TV shows the answers one team at a time."
         : toCheck
         ? `${toCheck} typed ${toCheck === 1 ? "answer is" : "answers are"} close. Check ${toCheck === 1 ? "it" : "them"} under Scoring first, or after the reveal.`
-        : `Question ${qz.index + 1} of ${qz.total}: answers are in.`;
+        : `Question ${n} of ${qz.total}: answers are in.`;
       onClick = () => act("quiz.reveal", { at: qz.index });
     } else if (qz.question?.match?.nextRevealTeamId) {
       const t = view.teams.find((x) => x.id === qz.question!.match!.nextRevealTeamId);
@@ -395,9 +400,13 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
       label = `Next: ${t ? teamDisplayName(t) : "the next team"}'s turn`;
       hint = `Who's who? ${qz.question.match.turns - qz.question.match.turn} more ${qz.question.match.turns - qz.question.match.turn === 1 ? "team" : "teams"} to go, each with their own set.`;
       onClick = () => act("quiz.open", { at: qz.index });
-    } else if (qz.index + 1 < qz.total) {
-      label = `Open question ${qz.index + 2}`;
-      hint = `${qz.total - qz.index - 1} ${qz.total - qz.index - 1 === 1 ? "question" : "questions"} to go in ${quizName}.`;
+    } else if (qz.index + 1 < entries.length) {
+      const toGo = entries.slice(qz.index + 1).filter((x) => x.type !== "section").length;
+      label = stepTo(qz.index + 1);
+      hint =
+        qz.question?.type === "section"
+          ? `The section "${qz.question.prompt}" is on the TV. Introduce it, then carry on.`
+          : `${toGo} ${toGo === 1 ? "question" : "questions"} to go in ${quizName}.`;
       onClick = () => act("quiz.open", { at: qz.index });
     } else {
       label = "Show the round results";

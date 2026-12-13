@@ -117,6 +117,8 @@ export interface Question {
   imageId: string | null;
   /** A clip that plays on the TV when the question opens. */
   videoId?: string | null;
+  /** Section dividers: the line under the title. */
+  subtitle?: string;
   /** "What happens next?": the clip freezes this many seconds in for the question, and plays on at the reveal (null = plays first, whole). */
   videoPause?: number | null;
   /** Multiple choice: a clip for each option ("" for none), all playing side by side on the TV. */

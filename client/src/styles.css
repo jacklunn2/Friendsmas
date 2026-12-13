@@ -6983,3 +6983,76 @@ img.member__emoji {
   height: 100vh;
   max-height: none;
 }
+
+/* A section divider in a quiz round: a title card, over its cover photo if it has one */
+.section-card {
+  position: relative;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  overflow: hidden;
+}
+.section-card__cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: section-zoom 12s ease-out both;
+}
+.section-card.has-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(6, 14, 10, 0.25) 0%, rgba(6, 14, 10, 0.75) 100%);
+}
+.section-card__text {
+  position: relative;
+  z-index: 1;
+  max-width: 80vw;
+  animation: pop-in 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.section-card__kicker {
+  margin: 0 0 1vw;
+  font-size: 1.8vw;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+.section-card__title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 7vw;
+  line-height: 1.02;
+  color: var(--snow);
+  text-shadow: 0 0.4vw 2vw rgba(0, 0, 0, 0.5);
+}
+.section-card__sub {
+  margin: 1.6vw 0 0;
+  font-size: 2.4vw;
+  font-weight: 600;
+  color: var(--snow);
+  opacity: 0.9;
+}
+@keyframes section-zoom {
+  from {
+    transform: scale(1.08);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+/* A section divider in the question list: a brass band so themes stand out. */
+.qlist__row--section {
+  margin-top: 0.6rem;
+  padding: 0.45rem 0.4rem;
+  border-radius: 6px;
+  border-bottom: none;
+  background: rgba(242, 181, 68, 0.12);
+}
+.qlist__row--section .qlist__prompt {
+  font-weight: 700;
+  color: var(--brass);
+}

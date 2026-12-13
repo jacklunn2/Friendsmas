@@ -35,7 +35,8 @@ export const RULES_MAX = 8;
 export const VAPID_PUBLIC_KEY = "BFzgd8nQJhqMQ2yC_yYsZI_SymcfePk4XFxKsEtaEAEiPEZ3IzoKcm-chMyfZb_T2Bp4yFINg1cKdN2MVP6Emw0";
 export const RULE_MAX = 200;
 export type ActivityFormat = "live" | "quiz" | "poll";
-export type QuestionType = "choice" | "truefalse" | "number" | "text" | "poll" | "whowrote" | "facemash" | "match";
+/** "section" is a divider: a title card on the TV between questions, never answered, numbered or scored. */
+export type QuestionType = "choice" | "truefalse" | "number" | "text" | "poll" | "whowrote" | "facemash" | "match" | "section";
 /** "Who's who?": what the survey items are. */
 export type MatchSource = "baby" | "oldest" | "fact" | "screen";
 export const MATCH_SOURCES: MatchSource[] = ["baby", "oldest", "fact", "screen"];
@@ -191,6 +192,8 @@ export interface QuestionView {
   videoId: string | null;
   /** "What happens next?": the clip freezes this many seconds in for the question, and plays on at the reveal (null = plays first, whole). */
   videoPause: number | null;
+  /** Section dividers: the line under the title. */
+  subtitle: string;
   /** Multiple choice: a clip for each option ("" for none), all playing side by side on the TV. */
   optionClips: string[];
   /** Multiple choice with clips: freeze them all this many seconds in (null = play on); they play on at the reveal. */
@@ -223,7 +226,10 @@ export interface QuestionView {
 /** The question as guests and the TV see it while it's open: no answer. */
 export interface LiveQuestion {
   id: string;
+  /** The question's number, counting only questions (not section dividers). */
   number: number;
+  /** Section dividers: the line under the title (null for questions). */
+  subtitle: string | null;
   type: QuestionType;
   prompt: string;
   options: string[];
@@ -1001,4 +1007,5 @@ export const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
   whowrote: "Who wrote this?",
   facemash: "Face mash",
   match: "Who's who? (team by team)",
+  section: "Section divider",
 };

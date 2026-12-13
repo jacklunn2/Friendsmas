@@ -63,6 +63,18 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
     );
   }
 
+  // A section divider on the TV: nothing to answer here.
+  if (q.type === "section") {
+    return (
+      <article className="now-playing quiz-phone">
+        <span className="now-playing__kicker">{a.name}</span>
+        <h2 className="now-playing__name">{q.prompt}</h2>
+        {q.subtitle && <p className="now-playing__who">{q.subtitle}</p>}
+        <p>Eyes on the TV. The next question's answer buttons appear here.</p>
+      </article>
+    );
+  }
+
   const left = qz.endsAt ? qz.endsAt - serverNow() : null;
   const choices = q.type === "choice" || q.type === "truefalse";
   const voteChoices = q.choices;

@@ -66,7 +66,7 @@ export function QuizPad({ activity: a, view, run, players, serverNow }: Props) {
           Run the quiz
         </button>
         <button role="tab" aria-selected={tab === "questions"} className={`tabs__tab${tab === "questions" ? " is-selected" : ""}`} onClick={() => setTab("questions")}>
-          Questions ({questions.length}
+          Questions ({questions.filter((x) => x.type !== "section").length}
           {view.runSheet.includes(a.id) ? ` of ${ROUND_QUESTIONS}` : ""})
         </button>
       </div>
@@ -106,7 +106,7 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
     return (
       <div className="presenter">
         <p className="host__muted">
-          {questions.length} questions{played ? `, ${played} played so far` : ""}.
+          {questions.filter((x) => x.type !== "section").length} questions{played ? `, ${played} played so far` : ""}.
         </p>
         <button className="btn btn--primary" disabled={view.draw.phase !== "complete"} onClick={() => run("quiz.start", { activityId: a.id })}>
           {played ? "Put the quiz back on the TV" : "Start the quiz on the TV"}
@@ -132,17 +132,19 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
       {live.phase === "intro" || !q ? (
         <div className="presenter__card">
           <p className="presenter__meta">The TV shows the round's title. Open the first question when everyone's ready.</p>
-          {next && <NextUp q={next} number={live.index + 2} />}
+          {next && <NextUp q={next} number={questions.slice(0, live.index + 2).filter((x) => x.type !== "section").length} />}
         </div>
       ) : (
         <div className="presenter__card">
           <div className="presenter__meta">
             <span>
-              Question {live.index + 1} of {questions.length} · {QUESTION_TYPE_LABEL[q.type]}
+              {q.type === "section"
+                ? "Section"
+                : `Question ${questions.slice(0, live.index + 1).filter((x) => x.type !== "section").length} of ${questions.filter((x) => x.type !== "section").length} · ${QUESTION_TYPE_LABEL[q.type]}`}
               {q.solo ? " · everyone answers on their own" : ""}
             </span>
             <span className={`phase phase--${live.phase}`}>
-              {live.phase === "open" ? (left !== null ? `Open · ${formatClock(left)}` : "Open · no timer") : live.phase === "closed" ? "Answers closed" : "Answer revealed"}
+              {q.type === "section" ? "On the TV" : live.phase === "open" ? (left !== null ? `Open · ${formatClock(left)}` : "Open · no timer") : live.phase === "closed" ? "Answers closed" : "Answer revealed"}
             </span>
           </div>
           <QuestionBody q={q} view={view} showAnswer />
@@ -195,7 +197,7 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
             )}
           </div>
           {q.type === "match" && <MatchPanel view={view} run={run} />}
-          <Answers view={view} activity={a} q={q} players={players} total={total} run={run} phase={live.phase} />
+          {q.type !== "section" && <Answers view={view} activity={a} q={q} players={players} total={total} run={run} phase={live.phase} />}
         </div>
       )}
 
@@ -211,7 +213,7 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
             </button>
           ) : next ? (
             <button className="btn btn--primary" onClick={() => run("quiz.open", { at: live.index })}>
-              Open question {live.index + 2}
+              {next.type === "section" ? `Show the section: ${next.prompt}` : `Open question ${questions.slice(0, live.index + 2).filter((x) => x.type !== "section").length}`}
             </button>
           ) : (
             <button className="btn btn--primary" onClick={() => run("results.show", { activityId: a.id })}>
@@ -220,7 +222,7 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
           )}
         </div>
       )}
-      {live.phase === "revealed" && next && !view.quiz?.question?.match?.nextTeamId && !view.quiz?.question?.match?.nextRevealTeamId && <NextUp q={next} number={live.index + 2} />}
+      {live.phase === "revealed" && next && !view.quiz?.question?.match?.nextTeamId && !view.quiz?.question?.match?.nextRevealTeamId && <NextUp q={next} number={questions.slice(0, live.index + 2).filter((x) => x.type !== "section").length} />}
 
       <details className="presenter__list">
         <summary>All questions</summary>
@@ -249,6 +251,15 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
 }
 
 function NextUp({ q, number }: { q: QuestionView; number: number }) {
+  if (q.type === "section") {
+    return (
+      <div className="next-up">
+        <p className="host__muted">Next: a section title card</p>
+        <p className="next-up__prompt">§ {q.prompt}</p>
+        {q.subtitle && <p className="host__muted">{q.subtitle}</p>}
+      </div>
+    );
+  }
   return (
     <div className="next-up">
       <p className="host__muted">Next: question {number}</p>
@@ -370,6 +381,18 @@ function QuestionBody({ q, view, showAnswer }: { q: QuestionView; view: HostView
   const code = useContext(EventCodeContext);
   const fact = q.type === "whowrote" ? factLookup(view, q.factId) : null;
   const videoName = q.videoId ? view.videos.find((v) => v.id === q.videoId)?.name : null;
+  if (q.type === "section") {
+    return (
+      <div className="qbody">
+        {q.imageId && <img className="qbody__image" src={imageUrl(q.imageId, code)} alt="" />}
+        <div className="qbody__text">
+          <p className="qbody__prompt">§ {q.prompt}</p>
+          {q.subtitle && <p className="host__muted">{q.subtitle}</p>}
+          <p className="host__muted">A section title card. Introduce it, then open the next question.</p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="qbody">
       {q.imageId && <img className="qbody__image" src={imageUrl(q.imageId, code)} alt="" />}
@@ -557,9 +580,23 @@ function QuestionBank({ activity: a, view, run }: { activity: ActivityView; view
     .filter((x) => x.format === "quiz" && x.id !== a.id && !x.hidden)
     .sort((x, y) => (view.runSheet.indexOf(x.id) + 1 || 999) - (view.runSheet.indexOf(y.id) + 1 || 999));
 
+  // Numbers count questions only: section dividers sit between them, unnumbered.
+  const numberOf = (i: number) => questions.slice(0, i + 1).filter((x) => x.type !== "section").length;
+  const realCount = questions.filter((x) => x.type !== "section").length;
+
   if (editing) {
-    const q = editing === "new" ? undefined : questions.find((x) => x.id === editing);
-    return <QuestionForm activity={a} view={view} question={q} number={q ? questions.indexOf(q) + 1 : questions.length + 1} run={run} onDone={() => setEditing(null)} />;
+    const q = editing === "new" || editing === "new-section" ? undefined : questions.find((x) => x.id === editing);
+    return (
+      <QuestionForm
+        activity={a}
+        view={view}
+        question={q}
+        number={q ? numberOf(questions.indexOf(q)) : realCount + 1}
+        run={run}
+        onDone={() => setEditing(null)}
+        startAs={editing === "new-section" ? "section" : undefined}
+      />
+    );
   }
   if (importing) return <ImportForm activity={a} run={run} onDone={() => setImporting(false)} />;
 
@@ -569,14 +606,17 @@ function QuestionBank({ activity: a, view, run }: { activity: ActivityView; view
         <button className="btn btn--primary btn--small" onClick={() => setEditing("new")}>
           Add a question
         </button>
+        <button className="btn btn--secondary btn--small" onClick={() => setEditing("new-section")}>
+          Add a section divider
+        </button>
         <button className="btn btn--secondary btn--small" onClick={() => setImporting(true)}>
           Paste from a spreadsheet
         </button>
       </div>
       {view.runSheet.includes(a.id) && (
-        <p className={`host__muted bank__count${questions.length === ROUND_QUESTIONS ? " is-full" : ""}`}>
-          {questions.length} of {ROUND_QUESTIONS} questions written
-          {questions.length > ROUND_QUESTIONS ? ` (${questions.length - ROUND_QUESTIONS} more than planned)` : ""}
+        <p className={`host__muted bank__count${realCount === ROUND_QUESTIONS ? " is-full" : ""}`}>
+          {realCount} of {ROUND_QUESTIONS} questions written
+          {realCount > ROUND_QUESTIONS ? ` (${realCount - ROUND_QUESTIONS} more than planned)` : ""}
         </p>
       )}
       {questions.length === 0 ? (
@@ -584,13 +624,14 @@ function QuestionBank({ activity: a, view, run }: { activity: ActivityView; view
       ) : (
         <ol className="qlist">
           {questions.map((q, i) => (
-            <li key={q.id} className="qlist__row">
-              <span className="qlist__num">{i + 1}</span>
+            <li key={q.id} className={`qlist__row${q.type === "section" ? " qlist__row--section" : ""}`}>
+              <span className="qlist__num">{q.type === "section" ? "§" : numberOf(i)}</span>
               <span className="qlist__prompt">
                 {q.type === "whowrote" ? `“${factLookup(view, q.factId)?.text ?? "(fact removed)"}”` : q.prompt}
                 <span className="host__muted qlist__detail">
-                  {QUESTION_TYPE_LABEL[q.type]} ·{" "}
-                  {q.type === "whowrote"
+                  {QUESTION_TYPE_LABEL[q.type]}
+                  {q.type === "section" ? (q.subtitle ? ` · ${q.subtitle}` : "") : " · "}
+                  {q.type === "section" ? null : q.type === "whowrote"
                     ? `written by ${factLookup(view, q.factId)?.writer ?? "?"}`
                     : q.type === "facemash"
                       ? [...q.pickNames, ...(q.accepted[0] ? [q.accepted[0]] : [])].join(" + ")
@@ -634,7 +675,7 @@ function QuestionBank({ activity: a, view, run }: { activity: ActivityView; view
                 <button
                   className="btn btn--small btn--ghost"
                   onClick={() => {
-                    if (confirm(`Delete question ${i + 1}?`)) run("quiz.question.delete", { activityId: a.id, questionId: q.id });
+                    if (confirm(q.type === "section" ? `Delete the section "${q.prompt}"?` : `Delete question ${numberOf(i)}?`)) run("quiz.question.delete", { activityId: a.id, questionId: q.id });
                   }}
                 >
                   Delete
@@ -655,6 +696,7 @@ function QuestionForm({
   number,
   run,
   onDone,
+  startAs,
 }: {
   activity: ActivityView;
   view: HostView;
@@ -662,9 +704,12 @@ function QuestionForm({
   number: number;
   run: Run;
   onDone: () => void;
+  /** A new entry that starts as this type (a section divider). */
+  startAs?: QuestionType;
 }) {
   const code = useContext(EventCodeContext);
-  const [type, setType] = useState<QuestionType>(question?.type ?? "choice");
+  const [type, setType] = useState<QuestionType>(question?.type ?? startAs ?? "choice");
+  const section = type === "section";
   // Default lines (filled in when left empty) show as empty, so they follow the chosen type.
   const [prompt, setPrompt] = useState(
     question?.type === "whowrote" || (question?.type === "match" && Object.values(MATCH_SOURCE_PROMPT).includes(question.prompt)) ? "" : (question?.prompt ?? ""),
@@ -676,6 +721,7 @@ function QuestionForm({
   const [factId, setFactId] = useState<string>(question?.factId ?? "");
   const [videoId, setVideoId] = useState<string>(question?.videoId ?? "");
   const [videoPause, setVideoPause] = useState(question?.videoPause != null ? String(question.videoPause) : "");
+  const [subtitle, setSubtitle] = useState(question?.subtitle ?? "");
   const [pickNames, setPickNames] = useState<string[]>(question?.pickNames ?? []);
   const [bonus, setBonus] = useState(question?.bonus != null ? String(question.bonus) : "2");
   const [answerImageId, setAnswerImageId] = useState<string | null>(question?.answerImageId ?? null);
@@ -747,6 +793,7 @@ function QuestionForm({
           imageId,
           videoId: videoId || null,
           videoPause: videoId && videoPause !== "" ? Number(videoPause) : null,
+          subtitle,
           // Each kept option's clip, in order.
           optionClips: type === "choice" && withClips ? options.map((o, i) => (o.trim() ? (clips[i] ?? "") : null)).filter((x) => x !== null) : [],
           clipPause: type === "choice" && withClips && clipPause !== "" ? Number(clipPause) : null,
@@ -788,9 +835,15 @@ function QuestionForm({
 
   return (
     <form className="qform" onSubmit={(e) => submit(e, false)}>
-      <h4 className="qform__title">{question ? `Edit question ${number}` : `New question ${number}`}</h4>
-      <div className="segmented" role="radiogroup" aria-label="Question type">
-        {(Object.keys(QUESTION_TYPE_LABEL) as QuestionType[]).map((t) => (
+      <h4 className="qform__title">{section ? (question ? "Edit section" : "New section") : question ? `Edit question ${number}` : `New question ${number}`}</h4>
+      {section && (
+        <p className="host__muted">
+          A title card on the TV between questions, e.g. "How well do you know the House?" or "Time for a poll". Not a question: nothing to
+          answer, not numbered, no points. On the night it comes up full screen, and your next press opens the question after it.
+        </p>
+      )}
+      {!section && <div className="segmented" role="radiogroup" aria-label="Question type">
+        {(Object.keys(QUESTION_TYPE_LABEL) as QuestionType[]).filter((t) => t !== "section").map((t) => (
           <button
             type="button"
             key={t}
@@ -805,12 +858,12 @@ function QuestionForm({
             {QUESTION_TYPE_LABEL[t]}
           </button>
         ))}
-      </div>
+      </div>}
       {type === "whowrote" ? (
         <FactPicker view={view} factId={factId} setFactId={setFactId} currentQuestionId={question?.id} />
       ) : (
         <label className="field">
-          <span className="field__label">Question</span>
+          <span className="field__label">{section ? "Section title" : "Question"}</span>
           <textarea
             className="input input--area"
             rows={2}
@@ -821,6 +874,12 @@ function QuestionForm({
             required={type !== "facemash" && type !== "match"}
             autoFocus
           />
+        </label>
+      )}
+      {section && (
+        <label className="field">
+          <span className="field__label">A line under the title (optional)</span>
+          <input className="input" value={subtitle} maxLength={QUESTION_MAX} placeholder="e.g. Five questions about Jack and Finn" onChange={(e) => setSubtitle(e.target.value)} />
         </label>
       )}
 
@@ -1084,7 +1143,7 @@ function QuestionForm({
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files?.[0])} />
         {uploadError && <p className="form-error">{uploadError}</p>}
       </div>}
-      <label className="field field--inline video-pick">
+      {!section && <label className="field field--inline video-pick">
         <span className="field__label">Video clip (plays on the TV when the question opens; the timer starts after it)</span>
         <select className="input input--small" value={videoId} onChange={(e) => setVideoId(e.target.value)}>
           <option value="">None</option>
@@ -1095,8 +1154,8 @@ function QuestionForm({
           ))}
         </select>
         {!view.videos.length && <span className="host__muted">Upload clips in the Videos panel at the bottom of the page.</span>}
-      </label>
-      {videoId && (
+      </label>}
+      {videoId && !section && (
         <label className="field">
           <span className="field__label">Pause it at (seconds), for "What happens next?"</span>
           <input
@@ -1136,7 +1195,7 @@ function QuestionForm({
           </span>
         </label>
       )}
-      <div className="qform__row">
+      {!section && <div className="qform__row">
         <label className="field field--inline">
           <span className="field__label">{canSolo && solo && type === "poll" ? "Points per person" : canSolo && solo ? "Points for the team" : "Points"}</span>
           <input className="input input--small input--num" type="number" min={0} value={points} placeholder={String(a.perCorrect)} onChange={(e) => setPoints(e.target.value)} />
@@ -1145,15 +1204,15 @@ function QuestionForm({
           <span className="field__label">Seconds (0 for no timer)</span>
           <input className="input input--small input--num" type="number" min={0} value={seconds} placeholder={String(a.questionSeconds)} onChange={(e) => setSeconds(e.target.value)} />
         </label>
-      </div>
+      </div>}
       <label className="field">
         <span className="field__label">Notes for you (optional, never shown to guests)</span>
         <input className="input" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
       </label>
-      <label className="field">
+      {!section && <label className="field">
         <span className="field__label">Fun fact to read out after the answer (optional)</span>
         <input className="input" value={fact} maxLength={500} onChange={(e) => setFact(e.target.value)} />
-      </label>
+      </label>}
       <div className="activity-form__actions">
         <button type="button" className="btn btn--ghost" onClick={onDone}>
           Cancel
@@ -1164,7 +1223,7 @@ function QuestionForm({
           </button>
         )}
         <button className="btn btn--primary" disabled={busy}>
-          {question ? "Save question" : "Save question"}
+          {section ? "Save section" : "Save question"}
         </button>
       </div>
     </form>

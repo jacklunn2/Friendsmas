@@ -130,7 +130,8 @@ function activityView(a: Activity, s: ServerState): ActivityView {
     format: a.format ?? "live",
     speedBonus: a.speedBonus ?? 0,
     questionSeconds: a.questionSeconds ?? 30,
-    questionCount: a.format === "poll" ? (a.polls?.length ?? 0) : (a.questions?.length ?? 0),
+    // Questions only: section dividers aren't counted.
+    questionCount: a.format === "poll" ? (a.polls?.length ?? 0) : (a.questions ?? []).filter((q) => q.type !== "section").length,
     pollKind: a.pollKind ?? "general",
     foolBonus: a.foolBonus ?? 0,
     videoId: a.videoId ?? null,
@@ -300,7 +301,7 @@ export function hostView(s: ServerState, audit: AuditEntry[], now: number, hosts
     revealedQuestions: Object.fromEntries(
       s.activities
         .filter((a) => a.format === "quiz")
-        .map((a) => [a.id, (a.questions ?? []).filter((q) => s.quiz.revealed.includes(q.id)).map((q) => q.id)]),
+        .map((a) => [a.id, (a.questions ?? []).filter((q) => q.type !== "section" && s.quiz.revealed.includes(q.id)).map((q) => q.id)]),
     ),
     questionnaires: Object.fromEntries(
       s.players.filter((p) => p.answers).map((p) => [p.id, questionnaireView(p.answers, s, p)!]),

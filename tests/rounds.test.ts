@@ -367,3 +367,42 @@ describe("moving a question to another round", () => {
     expect(() => runAction(s, HOST, "quiz.question.transfer", { activityId: r1, questionId: one[0].id, toActivityId: r3 }, T0)).toThrow(/already been played/);
   });
 });
+
+describe("section dividers in a quiz round", () => {
+  it("show a title card between questions, aren't numbered, counted or scored, and the next press opens the question", () => {
+    const s = ready();
+    const r1 = round(s, 1);
+    const sec = addQ(s, r1, { type: "section", prompt: "How well do you know the House?", subtitle: "Five questions about Jack and Finn" });
+    addQ(s, r1, { type: "truefalse", prompt: "Jack has run a marathon", correctIndex: 0 });
+    addQ(s, r1, { type: "section", prompt: "Time for a poll" });
+    addQ(s, r1, { type: "number", prompt: "How many km has Jack run?", numberAnswer: 1200 });
+    expect(() => addQ(s, r1, { type: "section", prompt: "" })).toThrow(/section title/);
+    // Only the questions count.
+    expect(hostView(s, [], T0).activities.find((a) => a.id === r1)!.questionCount).toBe(2);
+    expect(hostView(s, [], T0).questions[r1][0]).toMatchObject({ type: "section", subtitle: "Five questions about Jack and Finn" });
+
+    runAction(s, HOST, "quiz.start", { activityId: r1 }, T0);
+    runAction(s, HOST, "quiz.open", { at: s.quiz.index }, T0);
+    // The section card: straight up, nothing to answer.
+    let live = stageView(s, T0).quiz!;
+    expect(live.question).toMatchObject({ id: sec, type: "section", subtitle: "Five questions about Jack and Finn" });
+    expect(live.phase).toBe("revealed");
+    expect(live.total).toBe(2);
+    expect(() => runAction(s, player(s.players[0].id), "quiz.answer", { questionId: sec, value: "0" }, T0)).toThrow();
+    // Next press: question 1 of 2.
+    runAction(s, HOST, "quiz.open", { at: s.quiz.index }, T0);
+    live = stageView(s, T0).quiz!;
+    expect(live.question).toMatchObject({ type: "truefalse", number: 1 });
+    runAction(s, player(s.teams[0].memberIds[0]), "quiz.answer", { questionId: live.question!.id, value: 0 }, T0);
+    runAction(s, HOST, "quiz.close", { at: s.quiz.index }, T0);
+    runAction(s, HOST, "quiz.reveal", { at: s.quiz.index }, T0);
+    // Then the second section, then question 2 of 2.
+    runAction(s, HOST, "quiz.open", { at: s.quiz.index }, T0);
+    expect(stageView(s, T0).quiz!.question!.type).toBe("section");
+    runAction(s, HOST, "quiz.open", { at: s.quiz.index }, T0);
+    expect(stageView(s, T0).quiz!.question).toMatchObject({ type: "number", number: 2 });
+    // Sections never score, and the round counts 1 of 2 questions played so far.
+    expect(s.ledger.some((e) => e.questionId === sec)).toBe(false);
+    expect(hostView(s, [], T0).revealedQuestions[r1]).toHaveLength(1);
+  });
+});

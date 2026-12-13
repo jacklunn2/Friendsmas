@@ -51,6 +51,20 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
     );
   }
 
+  // A section divider: a full-screen title card over its cover photo.
+  if (q.type === "section") {
+    return (
+      <section key={q.id} className={`scene section-card${q.imageId ? " has-cover" : ""}`}>
+        {q.imageId && <img className="section-card__cover" src={imageUrl(q.imageId, view.eventCode)} alt="" />}
+        <div className="section-card__text">
+          <p className="section-card__kicker">{a.name}</p>
+          <h1 className="section-card__title">{q.prompt}</h1>
+          {q.subtitle && <p className="section-card__sub">{q.subtitle}</p>}
+        </div>
+      </section>
+    );
+  }
+
   const revealed = qz.phase === "revealed" && qz.reveal;
   const results = new Map((qz.reveal?.results ?? []).map((r) => [r.answererId, r]));
   const answered = new Set(qz.answeredIds);

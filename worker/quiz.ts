@@ -457,6 +457,7 @@ export function markAnswers(s: ServerState, quiz: Activity, q: Question): HostQu
 
 /** Replaces this question's points in the ledger with fresh ones from the current marking. */
 function grade(s: ServerState, quiz: Activity, q: Question, now: number): void {
+  if (q.type === "section") return;
   for (const e of s.ledger) {
     if (!e.voided && e.questionId === q.id) {
       e.voided = true;
@@ -545,7 +546,19 @@ function parseNumber(v: unknown): number | null {
 /** Validates a question from the editor or an import. Pass the state to check facts and videos exist. */
 export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id" | "imageId"> {
   const type = p.type as QuestionType;
-  if (!["choice", "truefalse", "number", "text", "poll", "whowrote", "facemash", "match"].includes(type)) throw new UserError("Choose a question type.");
+  if (!["choice", "truefalse", "number", "text", "poll", "whowrote", "facemash", "match", "section"].includes(type)) throw new UserError("Choose a question type.");
+  // A section divider: a title, a line under it, and (via imageId) a cover photo. Nothing to answer.
+  if (type === "section") {
+    const title = cleanLine(p.prompt, QUESTION_MAX, "The section title", true);
+    const subtitle = cleanLine(p.subtitle, QUESTION_MAX, "The line under the title");
+    const notes = cleanLine(p.notes, NOTES_MAX, "Host notes");
+    const out: Omit<Question, "id" | "imageId"> = {
+      type, prompt: title, options: [], correctIndex: 0, numberAnswer: null, accepted: [], points: null, seconds: null, notes, fact: "", videoId: null,
+      optionsKind: undefined, factId: null, pickNames: [], bonus: null, answerImageId: null, originals: [], solo: false,
+    };
+    if (subtitle) out.subtitle = subtitle;
+    return out;
+  }
   // "Who wrote this?" shows the fact itself, so the question line is optional.
   const prompt =
     cleanLine(p.prompt, QUESTION_MAX, "The question", type !== "whowrote" && type !== "facemash" && type !== "match") ||
@@ -781,6 +794,16 @@ function openQuestion(s: ServerState, quiz: Activity & { questions: Question[] }
       if (before) s.quiz.matches![q.id] = before;
       throw e;
     }
+  }
+  // A section divider goes straight up as a title card: nothing to answer, the next press moves on.
+  if (q.type === "section") {
+    if (s.video?.activityId === quiz.id) s.video = null;
+    s.quiz.index = index;
+    s.quiz.phase = "revealed";
+    s.quiz.openedAt = now;
+    s.quiz.endsAt = null;
+    if (!s.quiz.revealed.includes(q.id)) s.quiz.revealed.push(q.id);
+    return;
   }
   if (q.type === "whowrote" && !factFor(s, q)) throw new UserError("That secret fact has been removed. Choose another for this question.");
   if (q.type === "poll" && choicesFor(s, q).length < 2) throw new UserError("There aren't enough choices for this poll yet.");
@@ -1300,12 +1323,14 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
     kind: live ? answerKind(quiz, q) : quiz.kind,
     phase: s.quiz.phase,
     index: s.quiz.index,
-    total: questions.length,
+    // Sections aren't questions: "Question 3 of 10" counts only the questions.
+    total: questions.filter((x) => x.type !== "section").length,
     endsAt: s.quiz.phase === "open" ? s.quiz.endsAt : null,
     question: live
       ? {
           id: q.id,
-          number: s.quiz.index + 1,
+          number: questions.slice(0, s.quiz.index + 1).filter((x) => x.type !== "section").length,
+          subtitle: q.type === "section" ? (q.subtitle ?? "") : null,
           type: q.type,
           prompt: q.type === "whowrote" ? (factFor(s, q)?.text ?? "") : q.prompt,
           options: q.options,
@@ -1349,6 +1374,7 @@ export function questionView(q: Question): QuestionView {
     accepted: q.accepted.slice(),
     videoId: q.videoId ?? null,
     videoPause: q.videoPause ?? null,
+    subtitle: q.subtitle ?? "",
     optionClips: [...(q.optionClips ?? [])],
     clipPause: q.clipPause ?? null,
     optionsKind: q.optionsKind ?? "custom",
