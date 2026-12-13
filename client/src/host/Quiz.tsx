@@ -739,6 +739,20 @@ function QuestionForm({
   const [numberAnswer, setNumberAnswer] = useState(question?.numberAnswer !== null && question?.numberAnswer !== undefined ? String(question.numberAnswer) : "");
   const [accepted, setAccepted] = useState((question?.accepted ?? []).join("\n"));
   const [imageId, setImageId] = useState<string | null>(question?.imageId ?? null);
+  // Every section divider in any round, once each: pick one to add the same divider here.
+  const savedSections = useMemo(() => {
+    const seen = new Map<string, { prompt: string; subtitle: string; imageId: string | null; rounds: string[] }>();
+    for (const act of view.activities) {
+      for (const q of view.questions[act.id] ?? []) {
+        if (q.type !== "section") continue;
+        const key = `${q.prompt.trim().toLowerCase()}|${q.subtitle}|${q.imageId ?? ""}`;
+        const s = seen.get(key) ?? { prompt: q.prompt, subtitle: q.subtitle, imageId: q.imageId ?? null, rounds: [] };
+        if (!s.rounds.includes(act.name)) s.rounds.push(act.name);
+        seen.set(key, s);
+      }
+    }
+    return [...seen.values()].sort((a, b) => a.prompt.localeCompare(b.prompt));
+  }, [view.activities, view.questions]);
   const [points, setPoints] = useState(question?.points != null ? String(question.points) : "");
   const [solo, setSolo] = useState(question?.solo ?? false);
   // Guests' baby photos and oldest photos, to use as a question's picture.
@@ -859,6 +873,31 @@ function QuestionForm({
           </button>
         ))}
       </div>}
+      {section && !question && savedSections.length > 0 && (
+        <label className="field">
+          <span className="field__label">Use a section you've made</span>
+          <select
+            className="input"
+            value=""
+            onChange={(e) => {
+              const s = savedSections[Number(e.target.value)];
+              if (!s) return;
+              setPrompt(s.prompt);
+              setSubtitle(s.subtitle);
+              setImageId(s.imageId);
+            }}
+          >
+            <option value="">New section…</option>
+            {savedSections.map((s, i) => (
+              <option key={i} value={i}>
+                {s.prompt}
+                {s.subtitle ? ` · ${s.subtitle}` : ""}
+                {s.imageId ? " · photo" : ""} ({s.rounds.join(", ")})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {type === "whowrote" ? (
         <FactPicker view={view} factId={factId} setFactId={setFactId} currentQuestionId={question?.id} />
       ) : (
