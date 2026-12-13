@@ -22,6 +22,7 @@ import { ErrorText, NameForm, PhotoStep } from "./Profile";
 import { QuestionnaireForm, missingExtras } from "./Questionnaire";
 import { storage, useRoom, useTicker } from "../net";
 import { adoptLinkKey, registerWorker } from "../push";
+import { goToHost, stayOnPlayer } from "../hostLink";
 import { NotifyCard } from "./Notify";
 import { UpdateBanner, useUpdateReady } from "../update";
 import { Avatar, AvatarPicker, ConnectionBanner, EventCodeContext, formatClock, playerMap, TeamCard, teamStyle, Wordmark } from "../ui";
@@ -466,10 +467,16 @@ function InGame({ view, send, serverNow, getToken, code }: InGameProps) {
     );
   }
 
+  // A host's phone is the control room, once their own answers (and photo, before the draw) are done.
+  // In a rehearsal a host can play like anyone else, and then keeps the player screens.
+  const hosting = me.house && !view.rehearsalIds.includes(me.id) && !photoOpen;
+  if (hosting && phase !== "draft") return <HousePhone view={view} serverNow={serverNow} phase={phase} />;
+
   if (view.intermission) return <Waiting title="Short break" body="We'll be back in a moment." />;
 
   if (phase === "draft") {
     if ((!me.photo && !skipped) || photoOpen) return photoPanel(!me.photo && !skipped);
+    if (hosting) return <HousePhone view={view} serverNow={serverNow} phase={phase} />;
     // Before the day, there's nothing to wait for: thank them and let them go.
     if (beforeEventDay()) {
       return (
@@ -503,16 +510,7 @@ function InGame({ view, send, serverNow, getToken, code }: InGameProps) {
 
   // The hosts are the House: no team, no answers to give. In a rehearsal they can play like anyone else.
   if (me.house && !view.rehearsalIds.includes(me.id)) {
-    return (
-      <section className="phone__card house-phone">
-        {phase === "complete" && <NowPlaying view={view} serverNow={serverNow} />}
-        <p className="house-phone__mark" aria-hidden>
-          🏠
-        </p>
-        <h1 className="phone__title">You're the House</h1>
-        <p>You're one of the hosts, so you're not on a team. The House scores the same as the lowest team in each quiz round, and takes its points in Beat the House rounds when nobody beats it.</p>
-      </section>
-    );
+    return <HousePhone view={view} serverNow={serverNow} phase={phase} />;
   }
 
   if ((phase === "locked" || phase === "revealing") && hidden) {
@@ -568,6 +566,30 @@ function InGame({ view, send, serverNow, getToken, code }: InGameProps) {
 }
 
 /** The activity on the TV right now, with its timer. */
+/**
+ * A host's phone: the hosts run the night, so the app goes straight to the
+ * control room (signing in once with the host password). Coming back here on
+ * purpose ("My phone view") stays here until the app is next opened.
+ */
+function HousePhone({ view, serverNow, phase }: { view: PlayerView; serverNow: () => number; phase: string }) {
+  useEffect(() => {
+    if (!stayOnPlayer()) goToHost(view.eventCode);
+  }, [view.eventCode]);
+  return (
+    <section className="phone__card house-phone">
+      {phase === "complete" && <NowPlaying view={view} serverNow={serverNow} />}
+      <p className="house-phone__mark" aria-hidden>
+        🏠
+      </p>
+      <h1 className="phone__title">You're the House</h1>
+      <p>You're one of the hosts, so you're not on a team. The House scores the same as the lowest team in each quiz round, and takes its points in Beat the House rounds when nobody beats it.</p>
+      <button className="btn btn--primary btn--block" onClick={() => goToHost(view.eventCode)}>
+        🎛️ Open the control room
+      </button>
+    </section>
+  );
+}
+
 function NowPlaying({ view, serverNow }: { view: PlayerView; serverNow: () => number }) {
   const a = view.stage.screen === "activity" ? view.activities.find((x) => x.id === view.stage.activityId) : undefined;
   const timer = view.stage.timer;

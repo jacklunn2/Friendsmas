@@ -75,6 +75,8 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
   const updateReady = useUpdateReady();
   // Until the draw starts, the control room opens on Prepare; after that, on Run the night. A choice is remembered.
   const [mode, setModeState] = useState<Mode>(() => {
+    // Opened from a host's Friendsmas app on their phone: the phone remote.
+    if (new URLSearchParams(location.search).has("back") && window.innerWidth < 760) return "phone";
     const saved = modeStore.get();
     if (saved === "prepare" || saved === "run" || saved === "phone") return saved;
     if (window.innerWidth < 760) return "phone";

@@ -5,6 +5,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { MISSION_POINTS, type ActivityView, type HostView } from "../../../shared/types";
+import { goToPlayer, hostBackCode } from "../hostLink";
 import { Avatar } from "../ui";
 import { HouseGamePoints } from "./House";
 import { QuizPad } from "./Quiz";
@@ -29,6 +30,9 @@ export function Remote({ view, run, serverNow, now, banner, onFull }: Props) {
   const quizLive = ready && view.quiz && live?.format === "quiz" && view.quiz.activityId === live.id ? live : null;
   const gameLive = ready && live?.housePlays && view.stage.screen === "activity" ? live : null;
 
+  // Opened from a host's Friendsmas app: a way back to their own phone screens.
+  const back = useMemo(() => hostBackCode(), []);
+
   return (
     <main className="remote">
       <header className="remote__head">
@@ -36,9 +40,16 @@ export function Remote({ view, run, serverNow, now, banner, onFull }: Props) {
           <p className="remote__title">Friendsmas</p>
           <p className="remote__tv">On the TV: {tvStatus(view)}</p>
         </div>
-        <button className="btn btn--small btn--ghost" onClick={onFull}>
-          Full control room
-        </button>
+        <div className="remote__head-actions">
+          {back && (
+            <button className="btn btn--small btn--ghost" onClick={() => goToPlayer(back)}>
+              📱 My phone view
+            </button>
+          )}
+          <button className="btn btn--small btn--ghost" onClick={onFull}>
+            Full control room
+          </button>
+        </div>
       </header>
       {banner}
       <VideoBar view={view} run={run} serverNow={serverNow} />

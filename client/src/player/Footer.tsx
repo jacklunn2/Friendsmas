@@ -10,6 +10,7 @@ import { MissionLayer, RumbledAlert } from "./Mission";
 import { NameForm, PhotoStep } from "./Profile";
 import { NotifyCard } from "./Notify";
 import { QuestionnaireForm } from "./Questionnaire";
+import { goToHost } from "../hostLink";
 
 type Send = <T = unknown>(action: string, payload?: Record<string, unknown>) => Promise<T>;
 type Sheet = "me" | "food" | null;
@@ -47,6 +48,14 @@ export function PhoneFooter({ view, send, getToken }: { view: PlayerView; send: 
           <span className="phone-footer__label">{view.myQuestionnaire ? "Food & facts" : "Answer questions"}</span>
           {!view.myQuestionnaire && <span className="phone-footer__dot" aria-label="Not done yet" />}
         </button>
+        {me.house && (
+          <button className="phone-footer__item" onClick={() => goToHost(view.eventCode)}>
+            <span className="phone-footer__icon" aria-hidden>
+              🎛️
+            </span>
+            <span className="phone-footer__label">Control room</span>
+          </button>
+        )}
         {mission && (
           <button
             className={`phone-footer__item phone-footer__item--mission${!mission.seen ? " is-new" : ""}`}

@@ -1,3 +1,4 @@
+import { goToPlayer, hostBackCode } from "../hostLink";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { HostView } from "../../../shared/types";
 import { storage, useRoom } from "../net";
@@ -53,6 +54,8 @@ function Login({ notice, onSignedIn }: { notice: string | null; onSignedIn: (tok
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(notice);
   const [busy, setBusy] = useState(false);
+  // Opened from a host's Friendsmas app: a way back without signing in.
+  const back = useMemo(() => hostBackCode(), []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -98,6 +101,12 @@ function Login({ notice, onSignedIn }: { notice: string | null; onSignedIn: (tok
         <button className="btn btn--primary btn--block" disabled={busy || !password}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
+        {back && <p className="host__muted">You only need to sign in once on this phone.</p>}
+        {back && (
+          <button type="button" className="btn btn--ghost btn--block" onClick={() => goToPlayer(back)}>
+            📱 Back to my phone view
+          </button>
+        )}
       </form>
     </main>
   );
