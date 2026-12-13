@@ -44,7 +44,7 @@ export function ActivityIntro({ view, serverNow }: { view: StageView; serverNow:
     const sec = Math.ceil(left / 1000);
     if (sec === lastSecond.current) return;
     lastSecond.current = sec;
-    if (sec <= 0) sfx.buzzer();
+    if (sec <= 0) sfx.closed();
     else if (sec <= 10) sfx.pip();
   }, [now, running, left]);
 
@@ -175,9 +175,8 @@ export function Standings({ view }: { view: StageView }) {
       if (i === 0) return;
       timers.push(setTimeout(() => audioOn() && sfx.thud(), delays[i]));
     });
-    if (rows.length > 1 && final) {
-      timers.push(setTimeout(() => audioOn() && sfx.drumroll((leaderAt - delays[1]) / 1000 - 0.3), delays[1] + 300));
-    }
+    // Dramatic music under the reveal, resolving as the leader appears.
+    if (rows.length > 1 && audioOn()) sfx.bed(leaderAt);
     timers.push(setTimeout(() => audioOn() && (final ? sfx.finale() : sfx.victory()), leaderAt));
     if (final) timers.push(setTimeout(() => setShowWinner(true), leaderAt + WINNER_DELAY_MS));
     return () => timers.forEach(clearTimeout);

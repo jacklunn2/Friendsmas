@@ -27,7 +27,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
   const prevPhase = useRef(qz.phase);
   useEffect(() => {
     if (audioOn()) {
-      if (prevPhase.current === "open" && qz.phase === "closed") sfx.buzzer();
+      if (prevPhase.current === "open" && qz.phase === "closed") sfx.closed();
       if (prevPhase.current !== "revealed" && qz.phase === "revealed") sfx.reveal();
     }
     prevPhase.current = qz.phase;

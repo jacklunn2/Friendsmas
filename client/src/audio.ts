@@ -545,6 +545,17 @@ const SOUNDS = {
       cymbal(t + 0.52, 0.2, 1.8);
     },
   },
+  /** Answers close, time's up: a soft two-note "ding-dong" on mellow bells, with a low hum. */
+  closed: {
+    seconds: 3.5,
+    build(t: number) {
+      tone(G5, t, 0.9, "sine", 0.16, 0.4);
+      tone(G5 * 2, t, 0.25, "sine", 0.03, 0.4);
+      tone(C5, t + 0.32, 1.4, "sine", 0.18, 0.45);
+      tone(C5 * 2, t + 0.32, 0.35, "sine", 0.035, 0.45);
+      tone(C3, t + 0.32, 1.2, "sine", 0.08, 0.2);
+    },
+  },
   /** Leading the leaderboard, beating the House: a rising brass call onto a big chord. */
   victory: {
     seconds: 5.5,
@@ -583,12 +594,48 @@ function drumroll(seconds: number): void {
   run(`drumroll:${s}`, s + 4.5, rollBuild(s));
 }
 
+/** Leaderboard music: a tense minor-key bed that builds for `s` seconds and stops just as the leader is revealed. */
+const BED_MIN = 3;
+const BED_MAX = 16;
+const bedLength = (seconds: number) => Math.min(BED_MAX, Math.max(BED_MIN, Math.floor(seconds)));
+function bedBuild(s: number) {
+  return (t: number) => {
+    const beat = 0.5;
+    const beats = Math.floor(s / beat);
+    const Eb3 = 155.56, Ab2 = 103.83, C2 = 65.41;
+    // Low strings: a drone that swells across the whole bed.
+    for (const f of [C2, C2 * 1.5, C3]) brass(f, t, s, f === C3 ? 0.035 : 0.05, Math.min(3, s * 0.6), 0.5);
+    for (let i = 0; i < beats; i++) {
+      const at = t + i * beat;
+      const p = i / Math.max(1, beats - 1);
+      // A heartbeat on the timpani, getting louder.
+      timpani(at, i % 4 === 2 ? Ab2 : G2 * 0.67, 0.18 + 0.4 * p, 0.45);
+      // Stabbing brass on the off-beats: C, C, E flat, C… then A flat near the end.
+      const note = p > 0.7 && i % 4 === 3 ? Ab2 * 2 : [C3, C3, Eb3, C3][i % 4];
+      brass(note, at + beat / 2, 0.16, 0.05 + 0.05 * p, 0.015, 0.3);
+    }
+    // The last stretch: a rising whoosh and a snare roll into the reveal.
+    const rise = Math.min(2.5, s * 0.4);
+    sweep(t + s - rise, rise, 200, 3000, 0.18);
+    snareRoll(t + s - rise, rise, 0.03, 0.22);
+  };
+}
+
+/** Plays the leaderboard music so it stops just as the leader is revealed, `untilLeader` ms from now. */
+function bed(untilLeader: number): void {
+  const s = bedLength(untilLeader / 1000);
+  const wait = Math.max(0, untilLeader - s * 1000);
+  setTimeout(() => run(`bed:${s}`, s + 1.5, bedBuild(s)), wait);
+}
+
 /** Every sound there is, with its file key: what scripts/render-sounds.py records. */
 export function allSounds(): { key: string; seconds: number; build: (t: number) => void }[] {
   const named = (Object.keys(SOUNDS) as SoundName[]).map((name) => ({ key: name as string, seconds: SOUNDS[name].seconds, build: SOUNDS[name].build }));
   const rolls = [];
   for (let s = ROLL_MIN; s <= ROLL_MAX; s += 0.5) rolls.push({ key: `drumroll:${s}`, seconds: s + 4.5, build: rollBuild(s) });
-  return [...named, ...rolls];
+  const beds = [];
+  for (let s = BED_MIN; s <= BED_MAX; s++) beds.push({ key: `bed:${s}`, seconds: s + 1.5, build: bedBuild(s) });
+  return [...named, ...rolls, ...beds];
 }
 
 /** For scripts/render-sounds.py: one sound as a WAV, at an even loudness. */
@@ -626,6 +673,10 @@ export const sfx = {
   ding: () => play("ding"),
   sparkle: () => play("sparkle"),
   victory: () => play("victory"),
+  /** Answers close or time's up: soft, not a buzzer. */
+  closed: () => play("closed"),
+  /** Music under a leaderboard reveal, ending as the leader appears `untilLeader` ms from now. */
+  bed,
   chime: () => play("chime"),
   fanfare: () => play("fanfare"),
   drumroll,
