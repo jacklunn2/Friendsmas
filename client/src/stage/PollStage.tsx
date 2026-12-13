@@ -31,7 +31,7 @@ export function PollStage({ view, serverNow }: { view: StageView; serverNow: () 
   useEffect(() => {
     if (audioOn()) {
       if (prevPhase.current === "open" && pl.phase === "closed") sfx.buzzer();
-      if (prevPhase.current !== "revealed" && pl.phase === "revealed") (whowrote ? sfx.drumroll(1.6) : sfx.fanfare());
+      if (prevPhase.current !== "revealed" && pl.phase === "revealed") (whowrote ? sfx.drumroll(1.6) : sfx.ding());
     }
     prevPhase.current = pl.phase;
   }, [pl.phase, whowrote]);

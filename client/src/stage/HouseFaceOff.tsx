@@ -26,7 +26,7 @@ export function HouseFaceOff({ view }: { view: StageView }) {
       sfx.drumroll(OPEN_MS / 1000 - 0.4);
       timers.push(setTimeout(() => sfx.thud(), OPEN_MS));
       r.rows.forEach((row, i) => timers.push(setTimeout(() => (row.beat ? sfx.chime() : sfx.thud()), OPEN_MS + (i + 1) * STEP_MS)));
-      timers.push(setTimeout(() => (r.houseWins ? sfx.buzzer() : sfx.fanfare()), verdictAt));
+      timers.push(setTimeout(() => (r.houseWins ? sfx.buzzer() : sfx.victory()), verdictAt));
     }
     return () => timers.forEach(clearTimeout);
     // Once per showing.

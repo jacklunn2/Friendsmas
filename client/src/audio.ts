@@ -342,6 +342,27 @@ function noise(at: number, dur: number, level: number, type: BiquadFilterType = 
   src.start(at);
 }
 
+/** A whoosh: noise through a filter that sweeps from `from` Hz to `to` Hz. */
+function sweep(at: number, dur: number, from: number, to: number, level = 0.3, send = 0.4) {
+  if (!ctx) return;
+  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / len);
+  const src = ctx.createBufferSource();
+  const filter = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  filter.type = "bandpass";
+  filter.Q.value = 2.5;
+  filter.frequency.setValueAtTime(from, at);
+  filter.frequency.exponentialRampToValueAtTime(to, at + dur);
+  g.gain.value = level;
+  src.buffer = buf;
+  src.connect(filter).connect(g);
+  out(g, send);
+  src.start(at);
+}
+
 function cymbal(at: number, level = 0.35, dur = 2.6) {
   noise(at, dur, level, "highpass", 5500, 0.5);
   noise(at, dur * 0.6, level * 0.5, "bandpass", 3200, 0.4);
@@ -365,6 +386,7 @@ function snareRoll(at: number, seconds: number, from = 0.06, to = 0.32) {
 // Notes (Hz)
 const C3 = 130.81, G2 = 98, C4 = 261.63, E4 = 329.63, G4 = 392, C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5;
 const Bb3 = 233.08, F4 = 349.23, D5 = 587.33;
+const D4 = 293.66, A4 = 440, F5 = 698.46, A5 = 880, E6 = 1318.5, G6 = 1568;
 
 // Each sound: how long it lasts (with its reverb tail) and how to build it from time t.
 const SOUNDS = {
@@ -473,6 +495,69 @@ const SOUNDS = {
       snareRoll(t, 1.6, 0.04, 0.18);
     },
   },
+  /** An answer reveal: two quick brass chords, "ta-da!". */
+  tada: {
+    seconds: 4,
+    build(t: number) {
+      chord([C4, E4, G4], t, 0.14, 0.08, 0.015);
+      chord([C4, F4, A4, C5], t + 0.17, 1.1, 0.075, 0.02);
+      chord([C3], t + 0.17, 1.1, 0.1, 0.02);
+      timpani(t + 0.17, C3, 0.55, 0.8);
+      cymbal(t + 0.17, 0.18, 1.6);
+    },
+  },
+  /** An answer reveal: a glockenspiel running up, with a shimmer. */
+  sparkle: {
+    seconds: 4,
+    build(t: number) {
+      [C5, E5, G5, C6, E6, G6].forEach((f, i) => bell(f, t + i * 0.07, 1.5, 0.09));
+      bell(C6 * 2, t + 0.5, 2, 0.06);
+      for (let i = 0; i < 10; i++) noise(t + 0.3 + i * 0.04, 0.06, 0.04, "highpass", 8000, 0.4);
+    },
+  },
+  /** An answer reveal: a harp sweeping up onto a warm chord. */
+  harp: {
+    seconds: 4.5,
+    build(t: number) {
+      const notes = [C4, D4, E4, G4, A4, C5, D5, E5, G5, A5, C6];
+      notes.forEach((f, i) => tone(f, t + i * 0.045, 1.4, "triangle", 0.09, 0.5));
+      [C5, E5, G5].forEach((f) => bell(f, t + 0.55, 2.2, 0.07));
+      tone(C3, t + 0.55, 1.8, "sine", 0.18, 0.3);
+    },
+  },
+  /** A game-show "ding ding ding!" with a bass hit. */
+  ding: {
+    seconds: 3.5,
+    build(t: number) {
+      [0, 0.16, 0.32].forEach((d) => bell(E5 * 2, t + d, 1.2, 0.13));
+      bell(G5 * 2, t + 0.32, 1.6, 0.07);
+      timpani(t + 0.32, G2, 0.6, 0.8);
+    },
+  },
+  /** A guest lands on the wheel: a whoosh up into a punchy hit. */
+  whoosh: {
+    seconds: 4,
+    build(t: number) {
+      sweep(t, 0.55, 300, 5000, 0.35);
+      timpani(t + 0.52, G2, 0.85, 1);
+      chord([G4, C5, E5], t + 0.52, 0.7, 0.08, 0.015);
+      chord([C3], t + 0.52, 0.7, 0.12, 0.015);
+      cymbal(t + 0.52, 0.2, 1.8);
+    },
+  },
+  /** Leading the leaderboard, beating the House: a rising brass call onto a big chord. */
+  victory: {
+    seconds: 5.5,
+    build(t: number) {
+      [C4, E4, G4].forEach((f, i) => brass(f, t + i * 0.12, 0.14, 0.1, 0.015));
+      brass(C5, t + 0.36, 0.3, 0.1, 0.02);
+      brass(A4, t + 0.68, 0.14, 0.09, 0.015);
+      chord([F4, A4, C5, F5], t + 0.84, 1.6, 0.07, 0.04);
+      chord([F4 / 2], t + 0.84, 1.6, 0.12, 0.04);
+      timpani(t + 0.84, F4 / 4, 0.85, 1.2);
+      cymbal(t + 0.84, 0.25, 2.2);
+    },
+  },
 };
 
 type SoundName = keyof typeof SOUNDS;
@@ -522,8 +607,25 @@ export async function recordSound(key: string): Promise<Blob> {
   return wav(buf);
 }
 
+/** Picks one of `names` at random, never the one played last time. */
+function rotate(names: SoundName[]): () => void {
+  let last: SoundName | null = null;
+  return () => {
+    const choices = names.filter((n) => n !== last);
+    last = choices[Math.floor(Math.random() * choices.length)];
+    play(last);
+  };
+}
+
 export const sfx = {
   tick: () => play("tick"),
+  /** A quiz answer is revealed: one of four stings, never twice in a row. */
+  reveal: rotate(["tada", "sparkle", "harp", "ding"]),
+  /** A guest lands on the wheel. */
+  landed: rotate(["whoosh", "tada", "fanfare"]),
+  ding: () => play("ding"),
+  sparkle: () => play("sparkle"),
+  victory: () => play("victory"),
   chime: () => play("chime"),
   fanfare: () => play("fanfare"),
   drumroll,

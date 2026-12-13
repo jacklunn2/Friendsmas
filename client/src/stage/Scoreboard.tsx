@@ -178,7 +178,7 @@ export function Standings({ view }: { view: StageView }) {
     if (rows.length > 1 && final) {
       timers.push(setTimeout(() => audioOn() && sfx.drumroll((leaderAt - delays[1]) / 1000 - 0.3), delays[1] + 300));
     }
-    timers.push(setTimeout(() => audioOn() && (final ? sfx.finale() : sfx.fanfare()), leaderAt));
+    timers.push(setTimeout(() => audioOn() && (final ? sfx.finale() : sfx.victory()), leaderAt));
     if (final) timers.push(setTimeout(() => setShowWinner(true), leaderAt + WINNER_DELAY_MS));
     return () => timers.forEach(clearTimeout);
     // Runs once per reveal.

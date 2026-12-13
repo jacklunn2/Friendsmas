@@ -40,7 +40,7 @@ export function MissionsReveal({ view }: { view: StageView }) {
       sound(at + 500, () => sfx.drumroll((STAMP_AT_MS - 600) / 1000));
       sound(at + STAMP_AT_MS, () => (passed(r.status) ? sfx.chime() : sfx.buzzer()));
     });
-    sound(total, () => sfx.fanfare());
+    sound(total, () => sfx.sparkle());
     return () => {
       clearInterval(tick);
       timers.forEach(clearTimeout);

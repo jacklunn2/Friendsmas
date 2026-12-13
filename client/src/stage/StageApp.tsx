@@ -238,7 +238,7 @@ export function StageApp({ code }: { code: string }) {
         </button>
       )}
       <StageScene view={shown} anim={anim} serverNow={serverNow} onSpin={canSpinNow ? spinNow : undefined} onLanded={() => {
-        if (audioOn()) sfx.fanfare();
+        if (audioOn()) sfx.landed();
         setAnim((a) => (a && a.kind === "spin" ? { ...a, phase: "landed" } : a));
       }} />
       {shown.video && <VideoOverlay view={shown} serverNow={serverNow} />}
