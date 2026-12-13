@@ -28,6 +28,8 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
   const noPhoto = guests.filter((p) => !p.photo && p.status !== "excluded");
   // Answered, but not the questions added later (players only: they're optional for the House).
   const missingExtras = done.filter((p) => !p.house && p.status !== "excluded" && (!p.snaps.baby || !p.snaps.oldest || answers[p.id]?.screenMinutes == null));
+  const whatsMissing = (p: HostPlayer) =>
+    [!p.snaps.baby && "baby photo", !p.snaps.oldest && "oldest photo", answers[p.id]?.screenMinutes == null && "screen time"].filter(Boolean).join(", ");
   const code = useContext(EventCodeContext);
   const [editing, setEditing] = useState<string | null>(null);
   const [showFacts, setShowFacts] = useState(false);
@@ -56,13 +58,13 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
           )}
           {noPhoto.length > 0 && (
             <p>
-              <strong>No photo yet:</strong> {noPhoto.map((p) => p.name).join(", ")}
+              <strong>No profile photo yet</strong> (their face on the wheel and leaderboard): {noPhoto.map((p) => p.name).join(", ")}
             </p>
           )}
           {missingExtras.length > 0 && (
             <p>
-              <strong>Still to add their baby photo, oldest photo or screen time:</strong> {missingExtras.map((p) => p.name).join(", ")}. They're
-              taken back to the survey next time they open the link.
+              <strong>Survey not finished:</strong> {missingExtras.map((p) => `${p.name} (no ${whatsMissing(p)})`).join(", ")}. They're
+              taken back to the survey next time they open the link, or fill it in yourself with Edit.
             </p>
           )}
         </div>
@@ -200,6 +202,9 @@ function AnswersEditor({ player, view, run, onClose }: { player: HostPlayer; vie
   const [category, setCategory] = useState<DishCategory>(a?.category ?? "main");
   const [dietary, setDietary] = useState(a?.dietary ?? "");
   const [facts, setFacts] = useState(a ? a.facts.map((f) => f.text).join("\n") : "");
+  const sm = a?.screenMinutes ?? null;
+  const [hours, setHours] = useState(sm == null ? "" : String(Math.floor(sm / 60)));
+  const [mins, setMins] = useState(sm == null ? "" : String(sm % 60));
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -212,6 +217,8 @@ function AnswersEditor({ player, view, run, onClose }: { player: HostPlayer; vie
         dishes: [{ dish, category, dietary }, ...(a?.dishes.slice(1) ?? []).map((d) => ({ dish: d.dish, category: d.category, dietary: d.dietary }))],
         facts: facts.split("\n"),
         sharedWith: sameDish ? a!.sharedWith : null,
+        // Both boxes empty: no screen time.
+        screenMinutes: hours.trim() === "" && mins.trim() === "" ? null : (Number(hours) || 0) * 60 + (Number(mins) || 0),
       },
       `Saved ${player.name}'s answers`,
     );
@@ -247,6 +254,16 @@ function AnswersEditor({ player, view, run, onClose }: { player: HostPlayer; vie
         </span>
         <textarea className="input input--area" rows={3} value={facts} onChange={(e) => setFacts(e.target.value)} required />
       </label>
+      <div className="inline-form__row">
+        <label className="field">
+          <span className="field__label">Screen time a day: hours</span>
+          <input className="input" type="number" inputMode="numeric" min={0} max={24} value={hours} onChange={(e) => setHours(e.target.value)} />
+        </label>
+        <label className="field">
+          <span className="field__label">minutes</span>
+          <input className="input" type="number" inputMode="numeric" min={0} max={59} value={mins} onChange={(e) => setMins(e.target.value)} />
+        </label>
+      </div>
       <div className="row__actions">
         <button className="btn btn--small btn--primary">Save</button>
         <button type="button" className="btn btn--small btn--ghost" onClick={onClose}>
