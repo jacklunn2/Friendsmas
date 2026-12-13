@@ -212,7 +212,8 @@ async function unlockMedia(): Promise<void> {
 
 /** Loads every recorded sound after "Start the stage", one after another, so each plays straight away. */
 function prerender(): void {
-  void allSounds().reduce((p, s) => p.then(() => fileClip(s.key)).then(() => undefined), Promise.resolve());
+  const keys = [...allSounds().map((s) => s.key), "house-call"];
+  void keys.reduce((p, key) => p.then(() => fileClip(key)).then(() => undefined), Promise.resolve());
 }
 
 /** A big hall: decaying stereo noise. */
@@ -734,6 +735,22 @@ function say(text: string, pitch: number, rate: number): Promise<void> {
 /** "Can you beat… THE HOUSE!" in a deep announcer voice, over a brass hit. */
 export async function announceHouse(): Promise<void> {
   if (!audioOn()) return;
+  // The recorded announcement (public/sounds/house-call.mp3: a deep voice, drumroll and brass hit),
+  // which every TV can play. The browser's own voice is only a fallback.
+  const url = await fileClip("house-call");
+  if (url) {
+    const a = new Audio(url);
+    const ended = new Promise<void>((resolve) => {
+      a.onended = () => resolve();
+      a.onerror = () => resolve();
+    });
+    try {
+      await a.play();
+      return ended;
+    } catch {
+      // fall back to the browser's voice below
+    }
+  }
   window.speechSynthesis?.cancel();
   play("houseRoll");
   await say("Can you beat", 0.55, 0.82);
