@@ -233,3 +233,24 @@ describe("Whose screen time is whose?", () => {
     expect(s.quiz.phase).toBe("closed");
   });
 });
+
+describe("Who's who? asked again in a later round", () => {
+  it("shows people who weren't shown earlier in the night first", () => {
+    const s = ready();
+    const [ra, rb] = s.runSheet!.filter((id) => s.activities.find((a) => a.id === id)?.format === "quiz").slice(0, 2);
+    const save = (activityId: string) =>
+      (runAction(s, HOST, "quiz.question.save", { activityId, question: { type: "match", matchSource: "baby", matchCount: 3 } }, T0).data as { questionId: string }).questionId;
+    const qa = save(ra);
+    const qb = save(rb);
+    const team = s.teams[0];
+    runAction(s, HOST, "quiz.start", { activityId: ra }, T0);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0);
+    const first = s.quiz.matches![qa].turns![team.id].map((i) => i.playerId);
+    expect(first).toHaveLength(3);
+    runAction(s, HOST, "quiz.start", { activityId: rb, confirm: true }, T0 + 1000);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0 + 1000);
+    const second = s.quiz.matches![qb].turns![team.id].map((i) => i.playerId);
+    // Six guests outside the team: the second set is the three not shown the first time.
+    expect(second.filter((id) => first.includes(id))).toEqual([]);
+  });
+});

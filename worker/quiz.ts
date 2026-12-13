@@ -205,7 +205,9 @@ function matchNames(s: ServerState, run: MatchRun, q: Question): PollOptionView[
 /** Every team's set so far, in every "Who's who?" of this quiz (this turn's set left out). */
 function shownSets(s: ServerState, quiz: Activity, q: Question, skipTeamId: string | null): { source: MatchSource; items: MatchItem[] }[] {
   const out: { source: MatchSource; items: MatchItem[] }[] = [];
-  for (const x of quiz.questions ?? []) {
+  // Every round's, not just this one: a repeat later in the night shows new faces and facts first.
+  const all = [quiz, ...s.activities.filter((a) => a.id !== quiz.id)].flatMap((a) => a.questions ?? []);
+  for (const x of all) {
     const run = x.type === "match" ? s.quiz.matches?.[x.id] : undefined;
     if (!run) continue;
     for (const [teamId, items] of Object.entries(run.turns ?? { [run.teamId]: run.items })) {
