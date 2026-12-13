@@ -5,48 +5,69 @@
 // sounds like a studio: brass stabs, timpani, cymbals and bells rather than
 // beeps. The Beat the House announcement uses the browser's own speech voice,
 // pitched down, over a low brass hit.
+//
+// How the sound reaches the speakers: each effect is rendered (offline, in
+// the browser) into a short WAV and played through an ordinary <audio>
+// element, the same way video clips play. Some TV browsers report live Web
+// Audio as running yet send nothing to the speakers; ordinary audio always
+// gets through. Browsers without offline rendering play the sound live.
 
-let ctx: AudioContext | null = null;
-let master: GainNode | null = null;
+/** The live audio context: unlocked by "Start the stage", and what says whether sound is on. */
+let live: AudioContext | null = null;
+let liveMix: { dry: GainNode; wet: GainNode } | null = null;
+/** The context a sound is being built in right now (the live one, or an offline one while rendering). */
+let ctx: BaseAudioContext | null = null;
 let dry: GainNode | null = null;
 let wet: GainNode | null = null;
 
+const OFFLINE = typeof OfflineAudioContext !== "undefined";
+const RATE = 44100;
+
+/** The compressor and reverb every sound runs through. */
+function mix(c: BaseAudioContext): { dry: GainNode; wet: GainNode } {
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -14;
+  comp.ratio.value = 4;
+  comp.attack.value = 0.004;
+  comp.release.value = 0.25;
+  const master = c.createGain();
+  master.gain.value = 0.9;
+  master.connect(comp).connect(c.destination);
+  const d = c.createGain();
+  d.connect(master);
+  const reverb = c.createConvolver();
+  reverb.buffer = impulse(c, 3.2, 2.6);
+  const w = c.createGain();
+  w.gain.value = 0.5;
+  w.connect(reverb).connect(master);
+  return { dry: d, wet: w };
+}
+
 export async function enableAudio(): Promise<boolean> {
   try {
-    if (!ctx) {
-      ctx = new AudioContext();
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.ratio.value = 4;
-      comp.attack.value = 0.004;
-      comp.release.value = 0.25;
-      master = ctx.createGain();
-      master.gain.value = 0.9;
-      master.connect(comp).connect(ctx.destination);
-      dry = ctx.createGain();
-      dry.connect(master);
-      const reverb = ctx.createConvolver();
-      reverb.buffer = impulse(ctx, 3.2, 2.6);
-      wet = ctx.createGain();
-      wet.gain.value = 0.5;
-      wet.connect(reverb).connect(master);
+    if (!live) {
+      live = new AudioContext();
+      liveMix = mix(live);
     }
-    await ctx.resume();
+    // A silent clip, played from the click, lets later <audio> playback start on its own.
+    void unlockMedia();
+    await live.resume();
     // Wake the speech engine too, so the first announcement isn't delayed.
     window.speechSynthesis?.getVoices();
-    return ctx.state === "running";
+    if (live.state === "running") prerender();
+    return live.state === "running";
   } catch {
     return false;
   }
 }
 
 export function audioOn(): boolean {
-  return ctx?.state === "running";
+  return live?.state === "running";
 }
 
 /** True once "Start the stage" has turned sound on at least once. */
 export function audioStarted(): boolean {
-  return !!ctx;
+  return !!live;
 }
 
 /**
@@ -56,8 +77,8 @@ export function audioStarted(): boolean {
  * won't allow that without a click, offers a button.
  */
 export function onAudioChange(cb: (on: boolean) => void): () => void {
-  if (!ctx) return () => {};
-  const c = ctx;
+  if (!live) return () => {};
+  const c = live;
   const handler = () => {
     cb(c.state === "running");
     if (c.state !== "running" && c.state !== "closed") c.resume().catch(() => {});
@@ -66,8 +87,117 @@ export function onAudioChange(cb: (on: boolean) => void): () => void {
   return () => c.removeEventListener("statechange", handler);
 }
 
+// ---------------------------------------------------------------------------
+// Rendering and playing
+
+const clips = new Map<string, Promise<string | null>>();
+
+/** A finished sound as a 16-bit stereo WAV. */
+function wav(buf: AudioBuffer): Blob {
+  const channels = buf.numberOfChannels;
+  const frames = buf.length;
+  const bytes = frames * channels * 2;
+  const view = new DataView(new ArrayBuffer(44 + bytes));
+  const text = (at: number, s: string) => [...s].forEach((ch, i) => view.setUint8(at + i, ch.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + bytes, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, buf.sampleRate, true);
+  view.setUint32(28, buf.sampleRate * channels * 2, true);
+  view.setUint16(32, channels * 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, bytes, true);
+  const data = Array.from({ length: channels }, (_, c) => buf.getChannelData(c));
+  let at = 44;
+  for (let i = 0; i < frames; i++) {
+    for (let c = 0; c < channels; c++) {
+      const v = Math.max(-1, Math.min(1, data[c][i]));
+      view.setInt16(at, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+      at += 2;
+    }
+  }
+  return new Blob([view], { type: "audio/wav" });
+}
+
+/** Renders a sound (built by `build`, starting at time `t`) into a WAV, once per key. */
+function clip(key: string, seconds: number, build: (t: number) => void): Promise<string | null> {
+  let made = clips.get(key);
+  if (!made) {
+    made = (async () => {
+      try {
+        const off = new OfflineAudioContext(2, Math.ceil(seconds * RATE), RATE);
+        const was = { ctx, dry, wet };
+        ({ dry, wet } = mix(off));
+        ctx = off;
+        try {
+          build(0);
+        } finally {
+          ({ ctx, dry, wet } = was);
+        }
+        const buf = await off.startRendering();
+        // Keep the loudest moment just under full scale, so nothing distorts.
+        let peak = 0;
+        for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+        if (peak > 0.9) for (let c = 0; c < buf.numberOfChannels; c++) {
+          const d = buf.getChannelData(c);
+          for (let i = 0; i < d.length; i++) d[i] *= 0.9 / peak;
+        }
+        return URL.createObjectURL(wav(buf));
+      } catch {
+        return null;
+      }
+    })();
+    clips.set(key, made);
+  }
+  return made;
+}
+
+/** Plays a sound: rendered and played as audio where possible, live otherwise. */
+function run(key: string, seconds: number, build: (t: number) => void): void {
+  if (!audioOn()) return;
+  if (OFFLINE) {
+    void clip(key, seconds, build).then((url) => {
+      if (!url) return runLive(build);
+      const a = new Audio(url);
+      a.play().catch(() => runLive(build));
+    });
+    return;
+  }
+  runLive(build);
+}
+
+function runLive(build: (t: number) => void): void {
+  if (!live || !liveMix) return;
+  ctx = live;
+  ({ dry, wet } = liveMix);
+  build(live.currentTime);
+}
+
+/** A moment of silence, played from the "Start the stage" click, so the browser lets audio play later. */
+async function unlockMedia(): Promise<void> {
+  try {
+    const a = new Audio(URL.createObjectURL(wav(new AudioBuffer({ length: 441, numberOfChannels: 1, sampleRate: RATE }))));
+    a.volume = 0;
+    await a.play();
+  } catch {
+    // Nothing to unlock, or not allowed: playback will fall back to live sound.
+  }
+}
+
+/** Renders the common sounds ahead of time, one after another, so they play straight away. */
+function prerender(): void {
+  if (!OFFLINE) return;
+  const all = [() => sfx.chimeClip(), () => sfx.fanfareClip(), () => sfx.thudClip(), () => sfx.pipClip(), () => sfx.buzzerClip(), () => sfx.tickClip(), () => sfx.finaleClip(), () => sfx.houseHitClip()];
+  void all.reduce((p, make) => p.then(() => make()).then(() => undefined), Promise.resolve());
+}
+
 /** A big hall: decaying stereo noise. */
-function impulse(c: AudioContext, seconds: number, decay: number): AudioBuffer {
+function impulse(c: BaseAudioContext, seconds: number, decay: number): AudioBuffer {
   const len = Math.floor(c.sampleRate * seconds);
   const buf = c.createBuffer(2, len, c.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
@@ -217,116 +347,150 @@ function snareRoll(at: number, seconds: number, from = 0.06, to = 0.32) {
 const C3 = 130.81, G2 = 98, C4 = 261.63, E4 = 329.63, G4 = 392, C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5;
 const Bb3 = 233.08, F4 = 349.23, D5 = 587.33;
 
-export const sfx = {
+// Each sound: how long it lasts (with its reverb tail) and how to build it from time t.
+const SOUNDS = {
   /** The peg hitting the pointer as the wheel turns. */
-  tick() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    noise(t, 0.025, 0.25, "highpass", 2500, 0.05);
-    tone(2200, t, 0.03, "square", 0.03, 0.05);
+  tick: {
+    seconds: 0.8,
+    build(t: number) {
+      noise(t, 0.025, 0.25, "highpass", 2500, 0.05);
+      tone(2200, t, 0.03, "square", 0.03, 0.05);
+    },
   },
-
   /** Someone joined: a short sparkle of sleigh bells. */
-  chime() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    [C6, E5 * 2, G5 * 2].forEach((f, i) => bell(f, t + i * 0.08, 1.6, 0.08));
-    for (let i = 0; i < 6; i++) noise(t + i * 0.05, 0.08, 0.05, "highpass", 7000, 0.3);
+  chime: {
+    seconds: 4,
+    build(t: number) {
+      [C6, E5 * 2, G5 * 2].forEach((f, i) => bell(f, t + i * 0.08, 1.6, 0.08));
+      for (let i = 0; i < 6; i++) noise(t + i * 0.05, 0.08, 0.05, "highpass", 7000, 0.3);
+    },
   },
-
   /** A name is revealed, an answer lands: a brass fanfare with a timpani and cymbal. */
-  fanfare() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    brass(G4, t, 0.16, 0.1, 0.02);
-    brass(G4, t + 0.18, 0.16, 0.1, 0.02);
-    brass(G4, t + 0.36, 0.16, 0.1, 0.02);
-    chord([C4, E4, G4, C5], t + 0.56, 1.9, 0.075, 0.05);
-    chord([C3], t + 0.56, 1.9, 0.12, 0.05);
-    timpani(t + 0.56, G2, 0.8);
-    cymbal(t + 0.56, 0.28, 2.4);
-    bell(C6, t + 0.6, 2.2, 0.06);
+  fanfare: {
+    seconds: 6.5,
+    build(t: number) {
+      brass(G4, t, 0.16, 0.1, 0.02);
+      brass(G4, t + 0.18, 0.16, 0.1, 0.02);
+      brass(G4, t + 0.36, 0.16, 0.1, 0.02);
+      chord([C4, E4, G4, C5], t + 0.56, 1.9, 0.075, 0.05);
+      chord([C3], t + 0.56, 1.9, 0.12, 0.05);
+      timpani(t + 0.56, G2, 0.8);
+      cymbal(t + 0.56, 0.28, 2.4);
+      bell(C6, t + 0.6, 2.2, 0.06);
+    },
   },
+  /** A row lands on the leaderboard: a deep hit. */
+  thud: {
+    seconds: 4.5,
+    build(t: number) {
+      timpani(t, G2, 0.85, 1.2);
+      brass(C3, t, 0.5, 0.1, 0.02);
+      brass(G2 * 2, t, 0.5, 0.06, 0.02);
+    },
+  },
+  /** Time's up or answers close: a long game-show buzzer. */
+  buzzer: {
+    seconds: 5,
+    build(t: number) {
+      [110, 116.5, 220.5].forEach((f, i) => {
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+        osc.type = "square";
+        osc.frequency.value = f;
+        filter.type = "lowpass";
+        filter.frequency.value = 1400;
+        env(g, t, 0.01, i === 2 ? 0.05 : 0.11, 1.1, 0.3);
+        osc.connect(filter).connect(g);
+        out(g, 0.2);
+        osc.start(t);
+        osc.stop(t + 1.6);
+      });
+    },
+  },
+  /** The last seconds counting down: a ticking clock with a heartbeat. */
+  pip: {
+    seconds: 1.8,
+    build(t: number) {
+      noise(t, 0.04, 0.5, "bandpass", 2400, 0.15);
+      tone(880, t, 0.08, "triangle", 0.12, 0.2);
+      timpani(t, 60, 0.35, 0.4);
+    },
+  },
+  /** The big ones: everyone's on a team, the winners, the Grand Prize. */
+  finale: {
+    seconds: 11,
+    build(t: number) {
+      // Rising call.
+      [G4, C5, E5, G5].forEach((f, i) => brass(f, t + i * 0.16, 0.22, 0.09, 0.02));
+      // Hold the big chord, with a second swell.
+      chord([C4, E4, G4, C5, E5], t + 0.7, 2.6, 0.06, 0.08);
+      chord([C3], t + 0.7, 2.6, 0.12, 0.08);
+      timpani(t + 0.7, G2, 0.9, 1.6);
+      cymbal(t + 0.7, 0.35, 3.2);
+      chord([Bb3, D5, F4], t + 3.1, 0.5, 0.06, 0.04);
+      chord([C4, E4, G4, C5, G5], t + 3.6, 3.2, 0.065, 0.1);
+      chord([C3], t + 3.6, 3.2, 0.13, 0.1);
+      timpani(t + 3.6, G2, 1, 2);
+      cymbal(t + 3.6, 0.4, 4);
+      [C6, E5 * 2, G5 * 2, C6 * 2].forEach((f, i) => bell(f, t + 3.7 + i * 0.12, 2.4, 0.06));
+    },
+  },
+  /** Under "THE HOUSE": a deep, ominous brass hit. */
+  houseHit: {
+    seconds: 7.5,
+    build(t: number) {
+      boom(t, 1);
+      chord([C3 / 2, C3, 155.56, G2 * 2], t, 2.8, 0.13, 0.05);
+      timpani(t, 49, 1, 2.4);
+      cymbal(t, 0.3, 3.5);
+    },
+  },
+  /** Before "Can you beat… THE HOUSE!": a quiet snare roll. */
+  houseRoll: {
+    seconds: 4,
+    build(t: number) {
+      snareRoll(t, 1.6, 0.04, 0.18);
+    },
+  },
+};
 
-  /** Before something big: a snare roll that builds, ending on a crash. */
-  drumroll(seconds: number) {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const s = Math.max(1, seconds);
+type SoundName = keyof typeof SOUNDS;
+const play = (name: SoundName) => run(name, SOUNDS[name].seconds, SOUNDS[name].build);
+const render = (name: SoundName) => clip(name, SOUNDS[name].seconds, SOUNDS[name].build);
+
+/** Before something big: a snare roll that builds, ending on a crash. Lengths are rounded to the half second, so each is rendered once. */
+function drumroll(seconds: number): void {
+  const s = Math.max(1, Math.round(seconds * 2) / 2);
+  run(`drumroll:${s}`, s + 4.5, (t) => {
     snareRoll(t, s);
     // Low timpani rumble underneath, building.
     for (let i = 0; i < s * 6; i++) timpani(t + i / 6, G2 * 0.75, 0.12 + (i / (s * 6)) * 0.35, 0.3);
     cymbal(t + s, 0.4, 3);
     timpani(t + s, G2, 0.9, 1.8);
-  },
+  });
+}
 
-  /** A row lands on the leaderboard: a deep hit. */
-  thud() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    timpani(t, G2, 0.85, 1.2);
-    brass(C3, t, 0.5, 0.1, 0.02);
-    brass(G2 * 2, t, 0.5, 0.06, 0.02);
-  },
-
-  /** Time's up or answers close: a long game-show buzzer. */
-  buzzer() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    [110, 116.5, 220.5].forEach((f, i) => {
-      if (!ctx) return;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-      osc.type = "square";
-      osc.frequency.value = f;
-      filter.type = "lowpass";
-      filter.frequency.value = 1400;
-      env(g, t, 0.01, i === 2 ? 0.05 : 0.11, 1.1, 0.3);
-      osc.connect(filter).connect(g);
-      out(g, 0.2);
-      osc.start(t);
-      osc.stop(t + 1.6);
-    });
-  },
-
-  /** The last seconds counting down: a ticking clock with a heartbeat. */
-  pip() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    noise(t, 0.04, 0.5, "bandpass", 2400, 0.15);
-    tone(880, t, 0.08, "triangle", 0.12, 0.2);
-    timpani(t, 60, 0.35, 0.4);
-  },
-
-  /** The big ones: everyone's on a team, the winners, the Grand Prize. */
-  finale() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    // Rising call.
-    [G4, C5, E5, G5].forEach((f, i) => brass(f, t + i * 0.16, 0.22, 0.09, 0.02));
-    // Hold the big chord, with a second swell.
-    chord([C4, E4, G4, C5, E5], t + 0.7, 2.6, 0.06, 0.08);
-    chord([C3], t + 0.7, 2.6, 0.12, 0.08);
-    timpani(t + 0.7, G2, 0.9, 1.6);
-    cymbal(t + 0.7, 0.35, 3.2);
-    chord([Bb3, D5, F4], t + 3.1, 0.5, 0.06, 0.04);
-    chord([C4, E4, G4, C5, G5], t + 3.6, 3.2, 0.065, 0.1);
-    chord([C3], t + 3.6, 3.2, 0.13, 0.1);
-    timpani(t + 3.6, G2, 1, 2);
-    cymbal(t + 3.6, 0.4, 4);
-    [C6, E5 * 2, G5 * 2, C6 * 2].forEach((f, i) => bell(f, t + 3.7 + i * 0.12, 2.4, 0.06));
-  },
-
-  /** Under "THE HOUSE": a deep, ominous brass hit. */
-  houseHit() {
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    boom(t, 1);
-    chord([C3 / 2, C3, 155.56, G2 * 2], t, 2.8, 0.13, 0.05);
-    timpani(t, 49, 1, 2.4);
-    cymbal(t, 0.3, 3.5);
-  },
+export const sfx = {
+  tick: () => play("tick"),
+  chime: () => play("chime"),
+  fanfare: () => play("fanfare"),
+  drumroll,
+  thud: () => play("thud"),
+  buzzer: () => play("buzzer"),
+  pip: () => play("pip"),
+  finale: () => play("finale"),
+  houseHit: () => play("houseHit"),
+  // Rendered ahead of time after "Start the stage".
+  tickClip: () => render("tick"),
+  chimeClip: () => render("chime"),
+  fanfareClip: () => render("fanfare"),
+  thudClip: () => render("thud"),
+  buzzerClip: () => render("buzzer"),
+  pipClip: () => render("pip"),
+  finaleClip: () => render("finale"),
+  houseHitClip: () => render("houseHit"),
 };
 
 // ---------------------------------------------------------------------------
@@ -377,7 +541,7 @@ function say(text: string, pitch: number, rate: number): Promise<void> {
 export async function announceHouse(): Promise<void> {
   if (!audioOn()) return;
   window.speechSynthesis?.cancel();
-  if (ctx) snareRoll(ctx.currentTime, 1.6, 0.04, 0.18);
+  play("houseRoll");
   await say("Can you beat", 0.55, 0.82);
   await new Promise((r) => setTimeout(r, 350));
   sfx.houseHit();
