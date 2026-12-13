@@ -406,3 +406,25 @@ describe("section dividers in a quiz round", () => {
     expect(hostView(s, [], T0).revealedQuestions[r1]).toHaveLength(1);
   });
 });
+
+describe("reopening a revealed question", () => {
+  it("takes back the reveal and its points, lets a late team answer, and re-scores on the next reveal", () => {
+    const s = ready();
+    const r1 = round(s, 1);
+    addQ(s, r1, { type: "truefalse", prompt: "Noss has run a marathon", correctIndex: 0 });
+    const [t1, t2] = s.teams;
+    const qid = play(s, r1, 0, { [t1.id]: 0 });
+    expect(roundPoints(s, r1, t1.id)).toBe(1);
+    expect(roundPoints(s, r1, t2.id)).toBe(0);
+    // Team 2 missed it: reopen after the reveal.
+    runAction(s, HOST, "quiz.reopen", { seconds: 15, at: s.quiz.index }, T0 + 100);
+    expect(s.quiz.phase).toBe("open");
+    expect(s.quiz.revealed).not.toContain(qid);
+    expect(roundPoints(s, r1, t1.id)).toBe(0);
+    runAction(s, player(t2.memberIds[0]), "quiz.answer", { questionId: qid, value: 0 }, T0 + 200);
+    runAction(s, HOST, "quiz.reveal", { at: s.quiz.index }, T0 + 300);
+    // Both score once; nothing counted twice.
+    expect(roundPoints(s, r1, t1.id)).toBe(1);
+    expect(roundPoints(s, r1, t2.id)).toBe(1);
+  });
+});

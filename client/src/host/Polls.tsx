@@ -158,9 +158,14 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
               </button>
             )}
             {live.phase === "closed" && (
+              <>
               <button className="btn btn--ghost" onClick={() => run("poll.reopen", { seconds: 15 })}>
                 Reopen for 15 seconds
               </button>
+              <button className="btn btn--ghost" onClick={() => run("poll.reopen", { seconds: 30 })}>
+                Reopen for 30 seconds
+              </button>
+              </>
             )}
           </div>
           <LiveVotes view={view} players={players} total={voterCount} correctKey={writer?.id ?? null} />

@@ -7056,3 +7056,8 @@ img.member__emoji {
   font-weight: 700;
   color: var(--brass);
 }
+
+.presenter__reopen {
+  margin: 0.4rem 0 0;
+  font-size: 0.9rem;
+}

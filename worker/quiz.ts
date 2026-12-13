@@ -1145,9 +1145,22 @@ export const quizHost: Record<string, Handler> = {
 
   /** Gives more time after closing. */
   "quiz.reopen": (s, _a, p, now) => {
-    const { quiz } = currentQuestion(s);
-    if (s.quiz.phase !== "closed") throw new UserError("Only a closed question can be reopened.");
+    const { quiz, q } = currentQuestion(s);
     sameStep(s, p);
+    if (s.quiz.phase === "revealed") {
+      // Someone missed it: take the reveal back (and its points), and open it again. Revealing again re-scores it.
+      if (q.type === "section") throw new UserError("A section divider has no answers to reopen.");
+      if (q.type === "match") throw new UserError("A Who's who? question can't be reopened once it's revealed.");
+      for (const e of s.ledger) {
+        if (!e.voided && e.questionId === q.id) {
+          e.voided = true;
+          e.voidedAt = now;
+        }
+      }
+      s.quiz.revealed = s.quiz.revealed.filter((id) => id !== q.id);
+    } else if (s.quiz.phase !== "closed") {
+      throw new UserError("Only a closed question can be reopened.");
+    }
     const extra = p.seconds === undefined ? 15 : int(p, "seconds", { min: 5, max: MAX_SECONDS, label: "the extra time" });
     s.quiz.phase = "open";
     s.quiz.endsAt = now + extra * 1000;

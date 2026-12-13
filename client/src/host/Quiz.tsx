@@ -190,8 +190,11 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
                       : "Reveal everyone's answers"
                     : "Reveal the answer"}
                 </button>
-                <button className="btn btn--ghost" onClick={() => run("quiz.reopen", { seconds: 15, at: live.index })}>
+                <button className="btn btn--ghost" onClick={() => run("quiz.reopen", { seconds: 15, at: live.index }, "Reopened for 15 seconds")}>
                   Reopen for 15 seconds
+                </button>
+                <button className="btn btn--ghost" onClick={() => run("quiz.reopen", { seconds: 30, at: live.index }, "Reopened for 30 seconds")}>
+                  Reopen for 30 seconds
                 </button>
               </>
             )}
@@ -201,6 +204,18 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
         </div>
       )}
 
+      {live.phase === "revealed" && q && q.type !== "section" && q.type !== "match" && (
+        <p className="presenter__reopen">
+          Someone missed it?{" "}
+          <button
+            className="btn btn--small btn--ghost"
+            onClick={() => run("quiz.reopen", { seconds: 15, at: live.index }, "Reopened for 15 seconds. Reveal again to re-score it.")}
+          >
+            Reopen for 15 seconds
+          </button>{" "}
+          <span className="host__muted">Takes back the reveal and its points; reveal again when they're in.</span>
+        </p>
+      )}
       {live.phase === "revealed" && q && (
         <div className="presenter__actions">
           {view.quiz?.question?.match?.nextRevealTeamId ? (

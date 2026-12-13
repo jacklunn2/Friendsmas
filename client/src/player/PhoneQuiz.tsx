@@ -18,6 +18,26 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
   const [typed, setTyped] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
 
+  // Typed but not locked in as time runs out: send it just before the buzzer, so it still counts.
+  // Never over a teammate's answer, and never for picks (Who's who, face mash), which need a deliberate lock-in.
+  const draft = typed.trim();
+  const mineValue = view.myQuizAnswer?.value ?? null;
+  const mineBy = view.myQuizAnswer?.byPlayerId ?? null;
+  const endsAt = qz?.endsAt ?? null;
+  const qId = q?.id ?? null;
+  const qType = q?.type ?? null;
+  useEffect(() => {
+    if (!open || !endsAt || !qId || (qType !== "text" && qType !== "number")) return;
+    if (!draft || draft === mineValue) return;
+    if (mineBy && mineBy !== view.me?.id) return;
+    const wait = Math.max(300, endsAt - serverNow() - 1500);
+    const timer = setTimeout(() => {
+      send("quiz.answer", { questionId: qId, value: draft }).catch(() => {});
+    }, wait);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, endsAt, qId, qType, draft, mineValue, mineBy, view.me?.id]);
+
   // New question: clear the form and buzz.
   const lastQ = useRef<string | null>(null);
   useEffect(() => {
