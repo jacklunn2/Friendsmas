@@ -65,6 +65,8 @@ export const MAX_MASH_GUESTS = 4;
 
 /** Question types that can be answered by everyone on their own in a team round. */
 export const SOLO_TYPES: QuestionType[] = ["poll", "number"];
+/** A poll question's points for each vote with the majority (everyone votes on their own). */
+export const POLL_POINTS = 1;
 
 /** Face mash: one person's original photo, by their name in the mash. */
 export interface MashOriginal {

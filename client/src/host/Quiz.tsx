@@ -5,6 +5,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from
 import {
   ANSWER_MAX,
   MAX_MASH_GUESTS,
+  POLL_POINTS,
   SOLO_TYPES,
   MATCH_SOURCES,
   MATCH_SOURCE_LABEL,
@@ -774,7 +775,8 @@ function QuestionForm({
   const surveyPhotos = view.roster.flatMap((p) =>
     SNAP_KINDS.flatMap((kind) => (p.snaps[kind] ? [{ id: p.snaps[kind]!, kind, name: p.name }] : [])),
   ).sort((x, y) => x.name.localeCompare(y.name));
-  const canSolo = a.kind === "team" && SOLO_TYPES.includes(type);
+  // Polls are always everyone-on-their-own; only closest-number questions have the choice.
+  const canSolo = a.kind === "team" && SOLO_TYPES.includes(type) && type !== "poll";
   const [seconds, setSeconds] = useState(question?.seconds != null ? String(question.seconds) : "");
   const [notes, setNotes] = useState(question?.notes ?? "");
   const [fact, setFact] = useState(question?.fact ?? "");
@@ -834,7 +836,7 @@ function QuestionForm({
           bonus: bonus === "" ? null : Number(bonus),
           answerImageId,
           originals,
-          solo: canSolo && solo,
+          solo: type === "poll" || (canSolo && solo),
           points: points === "" ? null : Number(points),
           seconds: seconds === "" ? null : Number(seconds),
           notes,
@@ -1229,6 +1231,11 @@ function QuestionForm({
         </label>
       )}
 
+      {type === "poll" && a.kind === "team" && (
+        <p className="host__muted qform__solo">
+          Everyone votes on their own phone, so teammates can hedge or double down. Each vote with the majority scores {POLL_POINTS} for their team.
+        </p>
+      )}
       {canSolo && (
         <label className="check qform__solo">
           <input
@@ -1242,17 +1249,15 @@ function QuestionForm({
           <span>
             <strong>Everyone answers on their own</strong>
             <span className="host__muted">
-              {type === "poll"
-                ? " Each person votes on their own phone, and everyone in the majority scores the points for their team."
-                : " Each person guesses on their own phone. If either teammate is closest, the team scores the points once."}
+              {" Each person guesses on their own phone. If either teammate is closest, the team scores the points once."}
             </span>
           </span>
         </label>
       )}
       {!section && <div className="qform__row">
         <label className="field field--inline">
-          <span className="field__label">{canSolo && solo && type === "poll" ? "Points per person" : canSolo && solo ? "Points for the team" : "Points"}</span>
-          <input className="input input--small input--num" type="number" min={0} value={points} placeholder={String(a.perCorrect)} onChange={(e) => setPoints(e.target.value)} />
+          <span className="field__label">{type === "poll" ? "Points per vote with the majority" : canSolo && solo ? "Points for the team" : "Points"}</span>
+          <input className="input input--small input--num" type="number" min={0} value={points} placeholder={String(type === "poll" ? POLL_POINTS : a.perCorrect)} onChange={(e) => setPoints(e.target.value)} />
         </label>
         <label className="field field--inline">
           <span className="field__label">Seconds (0 for no timer)</span>

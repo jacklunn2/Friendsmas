@@ -99,17 +99,40 @@ describe("everyone answers on their own", () => {
     expect(hostView(s, [], T0).quizAnswers.map((a) => a.answererId)).toContain(t2.memberIds[1]);
   });
 
-  it("only applies to polls and Closest to, and can't switch once answers are in", () => {
+  it("only applies to Closest to (polls are always everyone-on-their-own), and can't switch once answers are in", () => {
     const s = ready();
     const choice = addQ(s, { type: "choice", prompt: "2+2?", options: ["3", "4"], correctIndex: 1, solo: true });
     expect(s.activities.find((a) => a.id === r1(s))!.questions!.find((q) => q.id === choice)!.solo).toBe(false);
-    const poll = addQ(s, { type: "poll", optionsKind: "custom", prompt: "Elf?", options: ["Yes", "No"] });
+    addQ(s, { type: "poll", optionsKind: "custom", prompt: "Elf?", options: ["Yes", "No"] });
+    const num = addQ(s, { type: "number", prompt: "How tall is the tree?", numberAnswer: 3 });
     runAction(s, HOST, "quiz.start", { activityId: r1(s) }, T0);
     runAction(s, HOST, "quiz.open", { index: 1 }, T0);
+    // Polls: everyone votes, even without the box ticked.
+    expect(stageView(s, T0).quiz!.kind).toBe("individual");
+    runAction(s, HOST, "quiz.close", { at: 1 }, T0 + 5);
+    runAction(s, HOST, "quiz.reveal", { at: 1 }, T0 + 6);
+    runAction(s, HOST, "quiz.open", { index: 2 }, T0 + 7);
     expect(stageView(s, T0).quiz!.kind).toBe("team");
-    runAction(s, player(s.teams[0].memberIds[0]), "quiz.answer", { questionId: poll, value: "0" }, T0 + 10);
+    runAction(s, player(s.teams[0].memberIds[0]), "quiz.answer", { questionId: num, value: "4" }, T0 + 10);
     expect(() =>
-      runAction(s, HOST, "quiz.question.save", { activityId: r1(s), questionId: poll, question: { type: "poll", optionsKind: "custom", prompt: "Elf?", options: ["Yes", "No"], solo: true } }, T0),
+      runAction(s, HOST, "quiz.question.save", { activityId: r1(s), questionId: num, question: { type: "number", prompt: "How tall is the tree?", numberAnswer: 3, solo: true } }, T0),
     ).toThrow(/can't switch/);
+  });
+
+  it("polls: each vote with the majority scores 1 for its team, so hedging and doubling down both count", () => {
+    const s = ready();
+    const poll = addQ(s, { type: "poll", optionsKind: "custom", prompt: "Best elf?", options: ["Buddy", "Hermey"] });
+    const [t1, t2] = s.teams;
+    runAction(s, HOST, "quiz.start", { activityId: r1(s) }, T0);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0);
+    // Team 1 doubles down on Buddy; team 2 hedges.
+    runAction(s, player(t1.memberIds[0]), "quiz.answer", { questionId: poll, value: "0" }, T0 + 1);
+    runAction(s, player(t1.memberIds[1]), "quiz.answer", { questionId: poll, value: "0" }, T0 + 1);
+    runAction(s, player(t2.memberIds[0]), "quiz.answer", { questionId: poll, value: "0" }, T0 + 1);
+    runAction(s, player(t2.memberIds[1]), "quiz.answer", { questionId: poll, value: "1" }, T0 + 1);
+    runAction(s, HOST, "quiz.close", { at: 0 }, T0 + 5);
+    runAction(s, HOST, "quiz.reveal", { at: 0 }, T0 + 6);
+    expect(pts(s, poll, t1.id)).toBe(2);
+    expect(pts(s, poll, t2.id)).toBe(1);
   });
 });

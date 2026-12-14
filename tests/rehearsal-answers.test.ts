@@ -51,16 +51,21 @@ describe("test guests in a rehearsal", () => {
       expect(Object.keys(s.quiz.answers[quiz]?.[qid] ?? {})).toHaveLength(0);
       runAction(s, HOST, "quiz.close", { at: i }, now + 5000);
       const answered = Object.keys(s.quiz.answers[quiz][qid]);
-      const expected = questions[i].type === "match" ? [testTeams(s)[0].id] : testTeams(s).map((t) => t.id);
+      // Polls: every test guest votes on their own. Everything else: one answer per test team.
+      const expected =
+        questions[i].type === "match" ? [testTeams(s)[0].id] : questions[i].type === "poll" ? s.players.filter((p) => p.isTest && p.teamId).map((p) => p.id) : testTeams(s).map((t) => t.id);
       expect(answered.sort()).toEqual(expected.sort());
       expect(answered).not.toContain(jackTeam);
+      expect(answered).not.toContain(jack);
       // The answers are all ones a phone could have sent, and marking takes them.
       runAction(s, HOST, "quiz.reveal", { at: i }, now + 6000);
     }
-    // Over eight questions, test teams score something, Jack's team nothing (he never answered).
+    // Over eight questions, test teams score something; nothing is ever scored for Jack (he never answered).
+    // (His team can score from his test teammate's own poll votes.)
+    expect(s.ledger.some((e) => !e.voided && e.playerId === jack)).toBe(false);
     const total = (teamId: string) => s.ledger.filter((e) => !e.voided && e.teamId === teamId && e.activityId === quiz).reduce((n, e) => n + e.points, 0);
     expect(testTeams(s).reduce((n, t) => n + total(t.id), 0)).toBeGreaterThan(0);
-    expect(total(jackTeam)).toBe(0);
+    expect(s.ledger.filter((e) => !e.voided && e.teamId === jackTeam && e.activityId === quiz).every((e) => e.playerId !== null && e.playerId !== jack)).toBe(true);
   });
 
   it("keep a real guest's own answer, and vote in polls on phones", () => {

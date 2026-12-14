@@ -19,6 +19,7 @@ import {
   DEFAULT_MASH_NAMES,
   MASH_NAME_MAX,
   MAX_MASH_GUESTS,
+  POLL_POINTS,
   SOLO_TYPES,
   MATCH_SOURCES,
   MATCH_SOURCE_PROMPT,
@@ -75,6 +76,8 @@ function currentQuestion(s: ServerState): { quiz: Activity & { questions: Questi
 /** Who answers this question: one answer per team, or everyone on their own. */
 export function answerKind(quiz: Activity, q: Question): "team" | "individual" {
   if (q.type === "match") return "team";
+  // Polls: everyone votes on their own phone, so a team can hedge or double down.
+  if (q.type === "poll") return "individual";
   return q.solo && SOLO_TYPES.includes(q.type) ? "individual" : quiz.kind === "team" ? "team" : "individual";
 }
 
@@ -83,7 +86,8 @@ function answersFor(s: ServerState, activityId: string, questionId: string): Rec
 }
 
 export function pointsFor(quiz: Activity, q: Question): number {
-  return q.points ?? quiz.perCorrect;
+  // A poll: 1 point for each vote with the majority, unless the question says otherwise.
+  return q.points ?? (q.type === "poll" ? POLL_POINTS : quiz.perCorrect);
 }
 
 export function secondsFor(quiz: Activity, q: Question): number {
@@ -1398,7 +1402,7 @@ export function questionView(q: Question): QuestionView {
     bonus: q.bonus ?? null,
     answerImageId: q.answerImageId ?? null,
     originals: (q.originals ?? []).map((o) => ({ ...o })),
-    solo: !!q.solo && SOLO_TYPES.includes(q.type),
+    solo: q.type === "poll" || (!!q.solo && SOLO_TYPES.includes(q.type)),
     matchSource: q.matchSource ?? "baby",
     matchCount: q.matchCount ?? 4,
   };
