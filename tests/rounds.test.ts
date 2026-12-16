@@ -298,6 +298,38 @@ describe("the House in quiz rounds", () => {
   });
 });
 
+describe("the House in every quiz round, through to the final results", () => {
+  it("matches the lowest team in all four rounds, and the final results count every one", () => {
+    const s = ready();
+    const [t1, t2, t3] = s.teams;
+    // Each round: one question per team-score pattern. Lowest per round: 2, 0, 3, 4.
+    const plan: Record<string, number>[] = [
+      { [t1.id]: 2, [t2.id]: 4, [t3.id]: 6 },
+      { [t1.id]: 5, [t2.id]: 0, [t3.id]: 1 },
+      { [t1.id]: 3, [t2.id]: 3, [t3.id]: 7 },
+      { [t1.id]: 9, [t2.id]: 4, [t3.id]: 4 },
+    ];
+    let now = T0;
+    plan.forEach((scores, i) => {
+      const r = round(s, i + 1);
+      // One question per scoring team, worth its score: only that team gets it right.
+      const scorers = Object.entries(scores).filter(([, v]) => v > 0);
+      for (const [team, v] of scorers) addQ(s, r, { type: "truefalse", prompt: `For ${team}`, correctIndex: 0, points: v });
+      scorers.forEach(([owner], qi) => {
+        play(s, r, qi, Object.fromEntries(Object.keys(scores).map((team) => [team, team === owner ? 0 : 1])), (now += 1000));
+      });
+      for (const [team, v] of Object.entries(scores)) expect(roundPoints(s, r, team)).toBe(v);
+      expect(roundPoints(s, r, HOUSE_ID)).toBe(Math.min(...Object.values(scores)));
+    });
+    // The finale: no leaderboard after the last round, straight to the final results.
+    runAction(s, HOST, "standings.final", {}, (now += 10));
+    runAction(s, HOST, "standings.finalNext", { all: true }, (now += 10));
+    const st = stageView(s, now).standings!;
+    expect(st.house!.points).toBe(2 + 0 + 3 + 4);
+    expect(st.rows.find((r) => r.teamId === t1.id)!.points).toBe(2 + 5 + 3 + 9);
+  });
+});
+
 describe("multiple choice with a clip for each option", () => {
   it("sends the clips and pause time to the TV, refuses a missing clip, and forgets a deleted one", () => {
     const s = ready();

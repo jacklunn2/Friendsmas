@@ -325,6 +325,8 @@ export function onAlarm(s: ServerState, now: number): boolean {
   }
   if (quizAlarm(s, now)) changed = true;
   if (videoAlarm(s, now)) changed = true;
+  // Points can change without a host tap (a question closing when its time runs out): keep the House level with the lowest team.
+  if (changed && syncHouseRounds(s, now)) changed = true;
   return changed;
 }
 
