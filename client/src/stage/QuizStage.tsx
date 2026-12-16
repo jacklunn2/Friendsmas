@@ -110,10 +110,10 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
           )}
           {q.solo && (
             <p className="quiz-q__kicker">
-              📱 Everyone answers on their own!{" "}
+              📱 Everyone on their own ·{" "}
               {q.type === "poll"
-                ? `${q.points} ${q.points === 1 ? "point" : "points"} each for being in the majority`
-                : `${q.points} ${q.points === 1 ? "point" : "points"} to the team if either of you is closest`}
+                ? `+${q.points} each for voting with the majority`
+                : `+${q.points} to the team if either of you is closest`}
             </p>
           )}
           <h1 className={`quiz-q__prompt${q.type === "whowrote" ? " quiz-q__prompt--fact" : ""}`}>{q.type === "whowrote" ? `“${q.prompt}”` : q.prompt}</h1>
@@ -136,9 +136,11 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
             ) : (
               <>
                 <VoteChoices q={q} players={players} teams={teamMap} />
-                <p className="quiz-q__type-hint">
-                  {q.type === "whowrote" ? "Guess who wrote it on your phone. Their own team can't score." : "Vote on your phone. Teams that pick the most popular answer score."}
-                </p>
+                {!q.solo && (
+                  <p className="quiz-q__type-hint">
+                    {q.type === "whowrote" ? "Guess who wrote it on your phone. Their own team can't score." : "Vote on your phone. Teams that pick the most popular answer score."}
+                  </p>
+                )}
               </>
             )
           ) : mash ? (
@@ -193,8 +195,32 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
           )}
         </div>
       </div>
+      {/* Everyone answering on their own: one chip per team (faces light up as they answer), not one per person. */}
+      {!q.match && qz.kind === "individual" && (
+        <ul className="quiz-status quiz-status--teams">
+          {view.teams.map((t) => {
+            const members = t.memberIds.map((id) => players.get(id)).filter((p): p is PublicPlayer => !!p);
+            const inCount = members.filter((p) => answered.has(p.id)).length;
+            const pts = members.reduce((n, p) => n + (results.get(p.id)?.correct ? (results.get(p.id)?.points ?? 0) : 0), 0);
+            const state = revealed ? (pts > 0 ? "right" : "wrong") : inCount === members.length && members.length ? "in" : "waiting";
+            return (
+              <li key={t.id} className={`quiz-chip quiz-chip--${state}`} style={teamStyle(t)}>
+                <span className="quiz-chip__members">
+                  {members.map((p) => {
+                    const r = results.get(p.id);
+                    const mark = revealed ? (r?.correct ? " is-right" : " is-out") : answered.has(p.id) ? "" : " is-out";
+                    return <Avatar key={p.id} player={p} className={`quiz-chip__avatar${mark}`} />;
+                  })}
+                </span>
+                <span className="quiz-chip__name">{teamDisplayName(t)}</span>
+                <span className="quiz-chip__mark">{revealed ? (pts > 0 ? signed(pts) : "✗") : `${inCount}/${members.length}`}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {/* Who's who?: just the set while a team plays; the team's score shows at the reveal. */}
-      {(!q.match || revealed) && <ul className={`quiz-status${qz.kind === "individual" ? " quiz-status--players" : ""}`}>
+      {(!q.match || revealed) && qz.kind !== "individual" && <ul className="quiz-status">
         {answerers.map((x) => {
           const r = results.get(x.id);
           const state = revealed ? (r?.correct ? "right" : "wrong") : answered.has(x.id) ? "in" : "waiting";
@@ -225,7 +251,7 @@ function VoteChoices({ q, players, teams }: { q: LiveQuestion; players: Map<stri
   const list = q.choices ?? [];
   if (q.optionsKind === "players") {
     return (
-      <ul className="quiz-faces">
+      <ul className={`quiz-faces${list.length > 12 ? " quiz-faces--lots" : list.length > 8 ? " quiz-faces--many" : ""}`}>
         {list.map((c) => {
           const p = players.get(c.key);
           return (
@@ -239,7 +265,7 @@ function VoteChoices({ q, players, teams }: { q: LiveQuestion; players: Map<stri
     );
   }
   return (
-    <ol className={`quiz-options quiz-options--${Math.min(list.length, 6)}`}>
+    <ol className={`quiz-options quiz-options--${Math.min(list.length, 6)}${list.length > 6 ? " quiz-options--many" : ""}`}>
       {list.map((c, i) => {
         const t = teams.get(c.key);
         return (
@@ -269,10 +295,14 @@ function VoteBars({
   teams: Map<string, PublicTeam>;
 }) {
   const max = Math.max(1, ...Object.values(counts));
-  const ranked = (q.choices ?? []).filter((c) => counts[c.key]).sort((x, y) => counts[y.key] - counts[x.key]);
-  if (!ranked.length) return <p className="poll-stage__empty">Nobody voted!</p>;
+  const all = (q.choices ?? []).filter((c) => counts[c.key]).sort((x, y) => counts[y.key] - counts[x.key]);
+  if (!all.length) return <p className="poll-stage__empty">Nobody voted!</p>;
+  // Lots of names with a vote or two: the top six (and every winner), then the rest in one line.
+  const keep = Math.max(6, all.filter((c) => winners.includes(c.key)).length);
+  const ranked = all.length > keep + 1 ? all.slice(0, keep) : all;
+  const rest = all.slice(ranked.length);
   return (
-    <ol className="poll-bars quiz-q__bars">
+    <ol className={`poll-bars quiz-q__bars${ranked.length > 4 ? " poll-bars--many" : ""}`}>
       {ranked.map((c, i) => {
         const p = players.get(c.key);
         const t = teams.get(c.key);
@@ -300,6 +330,12 @@ function VoteBars({
           </li>
         );
       })}
+      {rest.length > 0 && (
+        <li className="poll-bars__rest" style={{ animationDelay: `${ranked.length * 350}ms` } as CSSProperties}>
+          …and {rest.length} more with {new Set(rest.map((c) => counts[c.key])).size === 1 ? `${counts[rest[0].key]} ${counts[rest[0].key] === 1 ? "vote" : "votes"} each` : "fewer votes"}:{" "}
+          {rest.map((c) => (teams.get(c.key) ? teamDisplayName(teams.get(c.key)!) : c.label)).join(", ")}
+        </li>
+      )}
     </ol>
   );
 }
