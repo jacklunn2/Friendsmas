@@ -266,6 +266,7 @@ function startTurn(s: ServerState, quiz: Activity & { questions: Question[] }, q
   s.quiz.openedAt = now;
   const secs = secondsFor(quiz, q);
   s.quiz.endsAt = secs > 0 ? now + secs * 1000 : null;
+  s.quiz.pausedMs = null;
 }
 
 /** Picks a team's set for its turn: guests from other teams, the least-shown first. */
@@ -817,6 +818,7 @@ function openQuestion(s: ServerState, quiz: Activity & { questions: Question[] }
     s.quiz.phase = "revealed";
     s.quiz.openedAt = now;
     s.quiz.endsAt = null;
+    s.quiz.pausedMs = null;
     if (!s.quiz.revealed.includes(q.id)) s.quiz.revealed.push(q.id);
     return;
   }
@@ -845,12 +847,14 @@ function openQuestion(s: ServerState, quiz: Activity & { questions: Question[] }
   const paused = clip && q.videoPause ? q.videoPause * 1000 + 1500 : null;
   if (clip && paused === null) playClip(s, clip.id, quiz.id, now);
   s.quiz.endsAt = secs > 0 ? now + (paused ?? clip?.durationMs ?? 0) + secs * 1000 : null;
+  s.quiz.pausedMs = null;
 }
 
 function closeQuestion(s: ServerState, now: number): void {
   rehearsalAnswers(s, now);
   s.quiz.phase = "closed";
   s.quiz.endsAt = null;
+  s.quiz.pausedMs = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1097,6 +1101,7 @@ export const quizHost: Record<string, Handler> = {
         s.quiz.phase = "revealed";
       }
       s.quiz.endsAt = null;
+      s.quiz.pausedMs = null;
     }
     const wasOn = s.stage.screen === "quiz" && s.stage.activityId === quiz.id;
     s.stage = { screen: "quiz", activityId: quiz.id, timer: null };
@@ -1169,6 +1174,25 @@ export const quizHost: Record<string, Handler> = {
   },
 
   /** Gives more time after closing. */
+  /** Freezes the clock on the open question (quiz or poll). Answers still come in; nothing closes until it's resumed. */
+  "timer.pause": (s, _a, _p, now) => {
+    if (s.quiz.phase !== "open" || (s.stage.screen !== "quiz" && s.stage.screen !== "poll")) throw new UserError("There's no question open.");
+    if (s.quiz.pausedMs != null) return { noChange: true };
+    if (s.quiz.endsAt === null) throw new UserError("This question has no timer.");
+    s.quiz.pausedMs = Math.max(1000, s.quiz.endsAt - now);
+    s.quiz.endsAt = null;
+    return { audit: ["timer.pause", `Timer paused with ${Math.ceil(s.quiz.pausedMs / 1000)}s left`] };
+  },
+
+  /** Starts the paused clock again from where it stopped. */
+  "timer.resume": (s, _a, _p, now) => {
+    if (s.quiz.pausedMs == null) return { noChange: true };
+    if (s.quiz.phase !== "open") throw new UserError("There's no question open.");
+    s.quiz.endsAt = now + s.quiz.pausedMs;
+    s.quiz.pausedMs = null;
+    return { audit: ["timer.resume", "Timer running again"] };
+  },
+
   "quiz.reopen": (s, _a, p, now) => {
     const { quiz, q } = currentQuestion(s);
     sameStep(s, p);
@@ -1189,6 +1213,7 @@ export const quizHost: Record<string, Handler> = {
     const extra = p.seconds === undefined ? 15 : int(p, "seconds", { min: 5, max: MAX_SECONDS, label: "the extra time" });
     s.quiz.phase = "open";
     s.quiz.endsAt = now + extra * 1000;
+    s.quiz.pausedMs = null;
     return { audit: ["quiz.reopen", `${quiz.name}: Q${s.quiz.index + 1} reopened`] };
   },
 
@@ -1367,6 +1392,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
     // Sections aren't questions: "Question 3 of 10" counts only the questions.
     total: questions.filter((x) => x.type !== "section").length,
     endsAt: s.quiz.phase === "open" ? s.quiz.endsAt : null,
+    pausedMs: s.quiz.phase === "open" ? (s.quiz.pausedMs ?? null) : null,
     question: live
       ? {
           id: q.id,

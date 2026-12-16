@@ -427,7 +427,7 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
       hint = `${quizName} is on the TV. Open the first question when everyone's ready.`;
       onClick = () => act("quiz.open", { at: qz.index });
     } else if (qz.phase === "open") {
-      const left = qz.endsAt ? ` · ${formatClock(qz.endsAt - serverNow())} left` : "";
+      const left = qz.endsAt ? ` · ${formatClock(qz.endsAt - serverNow())} left` : qz.pausedMs != null ? ` · ⏸ paused, ${formatClock(qz.pausedMs)} left` : "";
       label = "Close answers";
       const m = qz.question?.match;
       const teamOf = (id: string) => view.teams.find((t) => t.id === id);
@@ -435,6 +435,7 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
         ? `Question ${n} of ${qz.total}: ${teamOf(m.teamId) ? teamDisplayName(teamOf(m.teamId)!) : "A team"}'s turn (${m.turn} of ${m.turns})${view.quizAnswers.some((x) => x.answererId === m.teamId) ? ", answered" : ""}${left}`
         : `Question ${n} of ${qz.total}: ${view.quizAnswers.length} of ${total} answered${left}`;
       onClick = () => act("quiz.close", { at: qz.index });
+      if (qz.endsAt !== null || qz.pausedMs != null) secondary = <PauseTimer paused={qz.pausedMs != null} act={act} />;
     } else if (qz.phase === "closed" && qz.question?.match?.held && qz.question.match.nextTeamId) {
       // Who's who?: no reveal between turns, or later teams would know who's who.
       const m = qz.question.match;
@@ -483,10 +484,11 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
       hint = `${pollName} is on the TV. Open the first question when everyone's ready.`;
       onClick = () => act("poll.open");
     } else if (pl.phase === "open" || pl.phase === "closed") {
-      const left = pl.endsAt ? ` · ${formatClock(pl.endsAt - serverNow())} left` : "";
+      const left = pl.endsAt ? ` · ${formatClock(pl.endsAt - serverNow())} left` : pl.pausedMs != null ? ` · ⏸ paused, ${formatClock(pl.pausedMs)} left` : "";
       label = "Reveal the votes";
       hint = `Question ${pl.index + 1} of ${pl.total}: ${view.pollVotes.length} voted${pl.phase === "open" ? left : " · voting closed"}`;
       onClick = () => act("poll.reveal");
+      if (pl.phase === "open" && (pl.endsAt !== null || pl.pausedMs != null)) secondary = <PauseTimer paused={pl.pausedMs != null} act={act} />;
     } else if (pl.index + 1 < pl.total) {
       label = `Open question ${pl.index + 2}`;
       hint = `${pl.total - pl.index - 1} to go in ${pollName}.`;
@@ -1583,5 +1585,15 @@ function StartFresh({ run }: { run: Run }) {
         </dialog>
       )}
     </>
+  );
+}
+
+
+/** Pauses (or resumes) the open question's clock: answers can still come in while it's paused. */
+function PauseTimer({ paused, act }: { paused: boolean; act: (action: string, payload?: Record<string, unknown>) => void }) {
+  return (
+    <button className={`btn ${paused ? "btn--primary" : "btn--ghost"}`} onClick={() => act(paused ? "timer.resume" : "timer.pause", {})}>
+      {paused ? "▶ Resume the timer" : "⏸ Pause the timer"}
+    </button>
   );
 }

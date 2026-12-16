@@ -68,7 +68,7 @@ export function PollStage({ view, serverNow }: { view: StageView; serverNow: () 
           {whowrote ? "Who wrote this?" : "Poll"} {q.number} <span className="quiz-q__of">of {pl.total}</span>
         </span>
         <span className={`quiz-q__clock${open && left !== null && left <= 5000 ? " is-low" : ""}`}>
-          {open ? (left !== null ? formatClock(left) : "") : pl.phase === "closed" ? "Votes are in" : ""}
+          {open ? (left !== null ? formatClock(left) : pl.pausedMs != null ? `⏸ ${formatClock(pl.pausedMs)}` : "") : pl.phase === "closed" ? "Votes are in" : ""}
         </span>
       </header>
 

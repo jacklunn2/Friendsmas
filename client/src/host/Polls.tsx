@@ -137,7 +137,7 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
               {!q.factId && ` · ${POLL_SCORING_LABEL[q.scoring]}${q.scoring !== "none" ? ` (${q.points})` : ""}`}
             </span>
             <span className={`phase phase--${live.phase}`}>
-              {live.phase === "open" ? (left !== null ? `Open · ${formatClock(left)}` : "Open · no timer") : live.phase === "closed" ? "Voting closed" : "Votes revealed"}
+              {live.phase === "open" ? (left !== null ? `Open · ${formatClock(left)}` : live.pausedMs != null ? `Open · ⏸ paused at ${formatClock(live.pausedMs)}` : "Open · no timer") : live.phase === "closed" ? "Voting closed" : "Votes revealed"}
             </span>
           </div>
           <p className="qbody__prompt">{title(q)}</p>
@@ -147,6 +147,11 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
             </p>
           )}
           <div className="presenter__actions">
+            {live.phase === "open" && (live.endsAt !== null || live.pausedMs != null) && (
+              <button className={`btn ${live.pausedMs != null ? "btn--primary" : "btn--ghost"}`} onClick={() => run(live.pausedMs != null ? "timer.resume" : "timer.pause", {})}>
+                {live.pausedMs != null ? "▶ Resume the timer" : "⏸ Pause the timer"}
+              </button>
+            )}
             {live.phase === "open" && (
               <button className="btn btn--secondary" onClick={() => run("poll.close")}>
                 Close voting now

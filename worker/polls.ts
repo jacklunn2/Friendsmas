@@ -226,6 +226,7 @@ function openQuestion(s: ServerState, poll: PollActivity, index: number, now: nu
   s.quiz.phase = "open";
   s.quiz.openedAt = now;
   s.quiz.endsAt = secs > 0 ? now + secs * 1000 : null;
+  s.quiz.pausedMs = null;
 }
 
 export const pollsHost: Record<string, Handler> = {
@@ -286,6 +287,7 @@ export const pollsHost: Record<string, Handler> = {
         s.quiz.phase = "revealed";
       }
       s.quiz.endsAt = null;
+      s.quiz.pausedMs = null;
     }
     const wasOn = s.stage.screen === "poll" && s.stage.activityId === poll.id;
     s.stage = { screen: "poll", activityId: poll.id, timer: null };
@@ -309,6 +311,7 @@ export const pollsHost: Record<string, Handler> = {
     testVotes(s, now);
     s.quiz.phase = "closed";
     s.quiz.endsAt = null;
+    s.quiz.pausedMs = null;
     return { audit: ["poll.close", `${poll.name}: question ${s.quiz.index + 1} closed`] };
   },
 
@@ -318,6 +321,7 @@ export const pollsHost: Record<string, Handler> = {
     const extra = p.seconds === undefined ? 15 : int(p, "seconds", { min: 5, max: MAX_SECONDS, label: "the extra time" });
     s.quiz.phase = "open";
     s.quiz.endsAt = now + extra * 1000;
+    s.quiz.pausedMs = null;
     return { audit: ["poll.reopen", `${poll.name}: question ${s.quiz.index + 1} reopened`] };
   },
 
@@ -327,6 +331,7 @@ export const pollsHost: Record<string, Handler> = {
       testVotes(s, now);
       s.quiz.phase = "closed";
       s.quiz.endsAt = null;
+      s.quiz.pausedMs = null;
     }
     if (s.quiz.phase !== "closed") throw new UserError("Those votes are already revealed.");
     s.quiz.phase = "revealed";
@@ -394,6 +399,7 @@ export function pollView(s: ServerState): PollView | null {
     index: s.quiz.index,
     total: polls.length,
     endsAt: s.quiz.phase === "open" ? s.quiz.endsAt : null,
+    pausedMs: s.quiz.phase === "open" ? (s.quiz.pausedMs ?? null) : null,
     question: live
       ? {
           id: q.id,

@@ -76,6 +76,7 @@ export function PhonePoll({ view, send, serverNow }: { view: PlayerView; send: S
           {whowrote ? "Who wrote this?" : "Poll"} · {q.number} of {pl.total}
         </span>
         {open && left !== null && <span className="naming__clock">{formatClock(left)}</span>}
+        {open && left === null && pl.pausedMs != null && <span className="naming__clock">⏸ {formatClock(pl.pausedMs)}</span>}
       </div>
       <p className="quiz-phone__prompt">{whowrote ? `“${q.prompt}”` : q.prompt}</p>
 

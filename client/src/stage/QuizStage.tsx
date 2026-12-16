@@ -95,7 +95,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
           Question {q.number} <span className="quiz-q__of">of {qz.total}</span>
         </span>
         <span className={`quiz-q__clock${open && left !== null && left <= 5000 ? " is-low" : ""}`}>
-          {open ? (left !== null ? formatClock(left) : "") : qz.phase === "closed" ? "Answers are in" : ""}
+          {open ? (left !== null ? formatClock(left) : qz.pausedMs != null ? `⏸ ${formatClock(qz.pausedMs)}` : "") : qz.phase === "closed" ? "Answers are in" : ""}
         </span>
       </header>
       <div className="quiz-q__body">

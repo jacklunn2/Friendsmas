@@ -149,7 +149,7 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
               {q.solo ? " · everyone answers on their own" : ""}
             </span>
             <span className={`phase phase--${live.phase}`}>
-              {q.type === "section" ? "On the TV" : live.phase === "open" ? (left !== null ? `Open · ${formatClock(left)}` : "Open · no timer") : live.phase === "closed" ? "Answers closed" : "Answer revealed"}
+              {q.type === "section" ? "On the TV" : live.phase === "open" ? (left !== null ? `Open · ${formatClock(left)}` : live.pausedMs != null ? `Open · ⏸ paused at ${formatClock(live.pausedMs)}` : "Open · no timer") : live.phase === "closed" ? "Answers closed" : "Answer revealed"}
             </span>
           </div>
           <QuestionBody q={q} view={view} showAnswer />
@@ -173,6 +173,11 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
             </div>
           )}
           <div className="presenter__actions">
+            {live.phase === "open" && (live.endsAt !== null || live.pausedMs != null) && (
+              <button className={`btn ${live.pausedMs != null ? "btn--primary" : "btn--ghost"}`} onClick={() => run(live.pausedMs != null ? "timer.resume" : "timer.pause", {})}>
+                {live.pausedMs != null ? "▶ Resume the timer" : "⏸ Pause the timer"}
+              </button>
+            )}
             {live.phase === "open" && (
               <button className="btn btn--secondary" onClick={() => run("quiz.close", { at: live.index })}>
                 Close answers now

@@ -139,7 +139,7 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
         <span className="now-playing__kicker">
           Question {q.number} of {qz.total}
         </span>
-        <span className="naming__clock">{open ? (left !== null ? formatClock(left) : "") : qz.phase === "closed" ? "Closed" : ""}</span>
+        <span className="naming__clock">{open ? (left !== null ? formatClock(left) : qz.pausedMs != null ? `⏸ ${formatClock(qz.pausedMs)}` : "") : qz.phase === "closed" ? "Closed" : ""}</span>
       </div>
       <p className="quiz-phone__prompt">{q.type === "whowrote" ? `Who wrote this? “${q.prompt}”` : q.prompt}</p>
       {q.imageId && <img className="quiz-phone__image" src={imageUrl(q.imageId, view.eventCode)} alt="" />}
@@ -373,10 +373,12 @@ function PhoneMatch({
   }
 
   if (!ours) {
+    const upNext = !!me.teamId && match.nextTeamId === me.teamId && !match.playedTeamIds.includes(me.teamId);
     return (
       <div className="match-phone__watch">
+        {upNext && <UpNext />}
         <p className="quiz-phone__verdict">🎯 {teamName}'s turn</p>
-        <p className="phone__muted">
+        {!upNext && <p className="phone__muted">
           {me.teamId && match.playedTeamIds.includes(me.teamId)
             ? match.held
               ? "Your answers are locked in. They're revealed once every team has had its turn."
@@ -389,7 +391,7 @@ function PhoneMatch({
                   ? "Your team is up next, with its own set to match. Watch the TV for now."
                   : `Your team gets its own set after ${ahead} more ${ahead === 1 ? "team" : "teams"}. Watch the TV for now.`;
               })()}
-        </p>
+        </p>}
       </div>
     );
   }
@@ -530,5 +532,19 @@ function MashForm({
         {hasAnswer ? "Change our answer" : "Lock it in"}
       </button>
     </form>
+  );
+}
+
+
+/** Who's who: your team plays after the one that's on now. Buzzes once when it appears. */
+function UpNext() {
+  useEffect(() => {
+    navigator.vibrate?.([80, 60, 80]);
+  }, []);
+  return (
+    <div className="up-next" role="status">
+      <p className="up-next__title">⏭ You're up next!</p>
+      <p className="up-next__text">Get ready: your team gets its own set to match after this turn.</p>
+    </div>
   );
 }

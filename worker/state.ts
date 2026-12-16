@@ -164,6 +164,8 @@ export interface QuizState {
   phase: QuizPhase;
   openedAt: number | null;
   endsAt: number | null;
+  /** The host paused the clock: how long was left (endsAt is null meanwhile). */
+  pausedMs?: number | null;
   /** activityId → questionId → answererId (team or guest) → answer */
   answers: Record<string, Record<string, Record<string, QuizAnswer>>>;
   /** Host decisions that override automatic marking: questionId → answererId → correct */

@@ -294,6 +294,8 @@ export interface QuizView {
   index: number;
   total: number;
   endsAt: number | null;
+  /** The host paused the clock: how long is left (endsAt is null meanwhile). */
+  pausedMs: number | null;
   question: LiveQuestion | null;
   /** Who has answered the current question. */
   answeredIds: string[];
@@ -715,6 +717,8 @@ export interface PollView {
   index: number;
   total: number;
   endsAt: number | null;
+  /** The host paused the clock: how long is left (endsAt is null meanwhile). */
+  pausedMs: number | null;
   question: {
     id: string;
     number: number;

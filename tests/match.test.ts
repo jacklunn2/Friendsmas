@@ -254,3 +254,45 @@ describe("Who's who? asked again in a later round", () => {
     expect(second.filter((id) => first.includes(id))).toEqual([]);
   });
 });
+
+describe("Who's who? on the phones: the team up next", () => {
+  it("tells every phone which team plays after the one that's on", () => {
+    const s = ready();
+    addQ(s, { type: "match", matchSource: "baby", matchCount: 2 });
+    runAction(s, HOST, "quiz.start", { activityId: r1(s) }, T0);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0);
+    const [t1, t2, t3] = s.teams;
+    const next = (teamId: string) => playerView(s, s.teams.find((t) => t.id === teamId)!.memberIds[0], T0).quiz!.question!.match!.nextTeamId;
+    // Team 1's turn: team 2 is next, and every phone is told so.
+    expect(stageView(s, T0).quiz!.question!.match!.teamId).toBe(t1.id);
+    expect([next(t1.id), next(t2.id), next(t3.id)]).toEqual([t2.id, t2.id, t2.id]);
+    runAction(s, HOST, "quiz.close", { at: 0 }, T0 + 2);
+    runAction(s, HOST, "quiz.open", { at: 0 }, T0 + 3);
+    // Team 2's turn: team 3 is next.
+    expect(stageView(s, T0).quiz!.question!.match!.teamId).toBe(t2.id);
+    expect(next(t3.id)).toBe(t3.id);
+  });
+});
+
+describe("pausing the timer", () => {
+  it("freezes the clock (answers still come in), and resumes with the time that was left", () => {
+    const s = ready();
+    const qid = addQ(s, { type: "truefalse", prompt: "Snow?", correctIndex: 0, seconds: 30 });
+    runAction(s, HOST, "quiz.start", { activityId: r1(s) }, T0);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0);
+    const ends = s.quiz.endsAt!;
+    runAction(s, HOST, "timer.pause", {}, ends - 12_000);
+    expect(s.quiz.endsAt).toBeNull();
+    expect(stageView(s, T0).quiz!.pausedMs).toBe(12_000);
+    // Long after it would have run out: still open, and an answer still counts.
+    runAction(s, player(s.teams[0].memberIds[0]), "quiz.answer", { questionId: qid, value: 0 }, ends + 60_000);
+    expect(s.quiz.phase).toBe("open");
+    runAction(s, HOST, "timer.resume", {}, ends + 100_000);
+    expect(s.quiz.endsAt).toBe(ends + 112_000);
+    expect(stageView(s, T0).quiz!.pausedMs).toBeNull();
+    expect(runAction(s, HOST, "timer.resume", {}, ends + 100_000).noChange).toBe(true);
+    // No timer, nothing to pause.
+    runAction(s, HOST, "quiz.close", { at: 0 }, ends + 101_000);
+    expect(() => runAction(s, HOST, "timer.pause", {}, ends + 101_000)).toThrow(/no question open/);
+  });
+});
