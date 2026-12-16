@@ -3,11 +3,13 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
+  HOUSE_ID,
   imageUrl,
   ordinal,
   placeLabel,
   signed,
   teamDisplayName,
+  type OddsBoardView,
   type PublicPlayer,
   type PublicTeam,
   type StageView,
@@ -49,9 +51,8 @@ export function ActivityIntro({ view, serverNow }: { view: StageView; serverNow:
   }, [now, running, left]);
 
   if (!a) return null;
-  return (
-    <section className={`scene activity-intro${a.imageId ? " activity-intro--photo" : ""}`}>
-      {a.imageId && <img className="activity-intro__photo" src={imageUrl(a.imageId, view.eventCode)} alt="" />}
+  const odds = view.odds?.activityId === a.id ? view.odds : null;
+  const text = (
       <div className="activity-intro__text">
         <p className="activity-intro__kind">{a.kind === "team" ? "Team challenge" : "Every player for their team"}</p>
         <h1 className="activity-intro__name">{a.name}</h1>
@@ -64,7 +65,65 @@ export function ActivityIntro({ view, serverNow }: { view: StageView; serverNow:
         )}
         {timer && <p className="activity-intro__hint">📱 Instructions are on your phones</p>}
       </div>
+  );
+  const photo = a.imageId && <img className="activity-intro__photo" src={imageUrl(a.imageId, view.eventCode)} alt="" />;
+  if (odds) {
+    // The odds board on the left; the photo and the game on the right.
+    return (
+      <section className="scene activity-intro activity-intro--odds">
+        <OddsBoard odds={odds} view={view} />
+        <div className="activity-intro__side">
+          {photo}
+          {text}
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section className={`scene activity-intro${a.imageId ? " activity-intro--photo" : ""}`}>
+      {photo}
+      {text}
     </section>
+  );
+}
+
+/** The odds for this game, set (secretly) by an earlier poll: each tier with its bonus and who's in it. */
+function OddsBoard({ odds, view }: { odds: OddsBoardView; view: StageView }) {
+  const teams = new Map(view.teams.map((t) => [t.id, t]));
+  return (
+    <div className="odds-board">
+      <p className="odds-board__kicker">Remember that poll? 🎲</p>
+      <h2 className="odds-board__title">The odds</h2>
+      <ol className="odds-board__tiers">
+        {odds.tiers.map((tier, i) => (
+          <li key={tier.name} className="odds-tier" style={{ animationDelay: `${300 + i * 350}ms` } as CSSProperties}>
+            <div className="odds-tier__head">
+              <span className="odds-tier__name">{tier.name}</span>
+              <span className="odds-tier__bonus">+{tier.bonus} if they win</span>
+            </div>
+            <div className="odds-tier__who">
+              {tier.entrants.length === 0 && <span className="odds-tier__none">Nobody</span>}
+              {tier.entrants.map((id) => {
+                const t = teams.get(id);
+                if (id === HOUSE_ID || !t)
+                  return (
+                    <span key={id} className="odds-chip odds-chip--house">
+                      🏠 The House
+                    </span>
+                  );
+                return (
+                  <span key={id} className="odds-chip" style={teamStyle(t)}>
+                    <TeamPhoto team={t} className="team-photo--inline" />
+                    {teamDisplayName(t)}
+                  </span>
+                );
+              })}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="odds-board__foot">Win the game and you get your bonus on top.</p>
+    </div>
   );
 }
 

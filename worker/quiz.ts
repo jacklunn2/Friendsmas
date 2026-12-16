@@ -15,6 +15,8 @@ import {
   answerText,
   formatNumber,
   teamDisplayName,
+  HOUSE_ID,
+  HOUSE_LABEL,
   VOTE_TYPES,
   DEFAULT_MASH_NAMES,
   MASH_NAME_MAX,
@@ -42,6 +44,7 @@ import { findPlayer, findTeam, int, requireComplete, UserError, type Actor, type
 import { allFacts } from "./guests";
 import { pick, randomInt, shuffle } from "./random";
 import { testVotes } from "./polls";
+import { checkOddsLink, parseOddsTiers } from "./odds";
 import { playClip, startActivityVideo } from "./show";
 import { newId, type Activity, type MatchItem, type MatchRun, type Question, type QuizAnswer, type ServerPlayer, type ServerState } from "./state";
 
@@ -115,7 +118,8 @@ export function choicesFor(s: ServerState, q: Question): PollOptionView[] {
   if (q.type === "whowrote") return guestsInPlay(s).map((p) => ({ key: p.id, label: p.name }));
   if (q.type !== "poll") return [];
   const kind = q.optionsKind ?? "custom";
-  if (kind === "teams") return s.teams.map((t) => ({ key: t.id, label: teamDisplayName(t) }));
+  // Voting for a team: the House is always one of the choices.
+  if (kind === "teams") return [...s.teams.map((t) => ({ key: t.id, label: teamDisplayName(t) })), { key: HOUSE_ID, label: HOUSE_LABEL }];
   if (kind === "players") return guestsInPlay(s, true).map((p) => ({ key: p.id, label: p.name }));
   return q.options.map((label, i) => ({ key: String(i), label }));
 }
@@ -678,6 +682,9 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
     }
   }
   const out: Omit<Question, "id" | "imageId"> = { type, prompt, options, correctIndex, numberAnswer, accepted, points, seconds, notes, fact, videoId, optionsKind, factId, pickNames, bonus, answerImageId, originals, solo };
+  // Polls for a team can secretly set the odds for a later game (checked against the round when saved).
+  const oddsFor = type === "poll" && optionsKind === "teams" && typeof p.oddsFor === "string" && p.oddsFor ? p.oddsFor : null;
+  Object.assign(out, { oddsFor, oddsTiers: oddsFor ? parseOddsTiers(p.oddsTiers) : null });
   if (optionClips.length) Object.assign(out, { optionClips, clipPause });
   if (videoPause !== null) out.videoPause = videoPause;
   if (matchSource) Object.assign(out, { matchSource, matchCount });
@@ -972,6 +979,7 @@ export const quizHost: Record<string, Handler> = {
   "quiz.question.save": (s, _a, p, now) => {
     const quiz = findQuiz(s, p.activityId);
     const fields = questionFields((p.question ?? {}) as Payload, s);
+    checkOddsLink(s, quiz, { id: typeof p.questionId === "string" ? p.questionId : "", ...fields });
     // Who's who? shows the guests' own photos, never a picture of its own.
     const imageId = fields.type !== "match" && typeof (p.question as Payload)?.imageId === "string" ? ((p.question as Payload).imageId as string) : null;
     if (p.questionId) {
@@ -1041,10 +1049,21 @@ export const quizHost: Record<string, Handler> = {
     if (to.questions.length >= MAX_QUESTIONS) throw new UserError(`${to.name} already has ${MAX_QUESTIONS} questions, the most a quiz can have.`);
     from.questions.splice(i, 1);
     if (s.quiz.activityId === from.id && s.quiz.index >= i && s.quiz.index > -1) s.quiz.index--;
+    // Its odds link only comes too if it still fits (a later game, one per round).
+    let dropped = "";
+    if (q.oddsFor) {
+      try {
+        checkOddsLink(s, to, { ...q, id: q.id });
+      } catch {
+        q.oddsFor = null;
+        q.oddsTiers = null;
+        dropped = " (it no longer sets any odds)";
+      }
+    }
     to.questions.push(q);
     s.quiz.revealed = s.quiz.revealed.filter((id) => id !== q.id);
     if (s.quiz.matches) delete s.quiz.matches[q.id];
-    return { audit: ["quiz.question.transfer", `Moved "${q.prompt.slice(0, 60)}" from ${from.name} to ${to.name} (now Q${to.questions.length})`] };
+    return { audit: ["quiz.question.transfer", `Moved "${q.prompt.slice(0, 60)}" from ${from.name} to ${to.name} (now Q${to.questions.length})${dropped}`] };
   },
 
   "quiz.import": (s, _a, p) => {
@@ -1405,6 +1424,8 @@ export function questionView(q: Question): QuestionView {
     solo: q.type === "poll" || (!!q.solo && SOLO_TYPES.includes(q.type)),
     matchSource: q.matchSource ?? "baby",
     matchCount: q.matchCount ?? 4,
+    oddsFor: q.oddsFor ?? null,
+    oddsTiers: q.oddsTiers ? q.oddsTiers.map((t) => ({ ...t })) : null,
   };
 }
 

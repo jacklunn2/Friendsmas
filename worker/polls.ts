@@ -9,6 +9,8 @@
 // sits that question out.
 
 import {
+  HOUSE_ID,
+  HOUSE_LABEL,
   MAX_OPTIONS,
   MAX_POINTS,
   OPTION_MAX,
@@ -77,7 +79,8 @@ function voters(s: ServerState) {
 /** Everything that can be voted for on a question, before excluding the voter. */
 function optionsFor(s: ServerState, q: PollQuestion): PollOptionView[] {
   if (q.optionsKind === "custom") return q.options.map((label, i) => ({ key: String(i), label }));
-  if (q.optionsKind === "teams") return s.teams.map((t) => ({ key: t.id, label: teamDisplayName(t) }));
+  // Voting for a team: the House is always one of the choices.
+  if (q.optionsKind === "teams") return [...s.teams.map((t) => ({ key: t.id, label: teamDisplayName(t) })), { key: HOUSE_ID, label: HOUSE_LABEL }];
   return voters(s)
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name))

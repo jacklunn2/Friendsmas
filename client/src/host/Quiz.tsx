@@ -17,6 +17,9 @@ import {
   type MashOriginal,
   MAX_OPTIONS,
   OPTION_LETTERS,
+  ODDS_NAME_MAX,
+  ODDS_PRESETS,
+  ODDS_TIERS_MAX,
   OPTION_MAX,
   QUESTION_MAX,
   QUESTION_TYPE_LABEL,
@@ -27,6 +30,7 @@ import {
   imageUrl,
   teamDisplayName,
   type ActivityView,
+  type OddsTier,
   type HostPlayer,
   type HostQuizAnswer,
   type HostView,
@@ -434,7 +438,16 @@ function QuestionBody({ q, view, showAnswer }: { q: QuestionView; view: HostView
         )}
         {q.type === "poll" && (
           <>
-            <p className="host__muted">Teams vote for: {POLL_KIND_LABEL[q.optionsKind]}. Teams that pick the most popular answer score.</p>
+            <p className="host__muted">
+              Guests vote for: {POLL_KIND_LABEL[q.optionsKind]}
+              {q.optionsKind === "teams" ? " (and the House)" : ""}. Each vote with the most popular answer scores.
+            </p>
+            {q.oddsFor && (
+              <p className="qbody__odds">
+                🎲 Secretly sets the odds for <strong>{view.activities.find((x) => x.id === q.oddsFor)?.name ?? "a game"}</strong>:{" "}
+                {(q.oddsTiers ?? []).map((t) => `${t.name} +${t.bonus}`).join(" · ")}
+              </p>
+            )}
             {q.optionsKind === "custom" && (
               <ol className="qbody__options">
                 {q.options.map((o, i) => (
@@ -734,6 +747,9 @@ function QuestionForm({
   const [matchCount, setMatchCount] = useState(String(question?.matchCount ?? 4));
   const [options, setOptions] = useState<string[]>(question?.type === "choice" || question?.type === "poll" ? question.options : ["", "", "", ""]);
   const [optionsKind, setOptionsKind] = useState<PollOptionsKind>(question?.optionsKind ?? "custom");
+  // Odds: a team poll can secretly set the odds for a later Beat the House game.
+  const [oddsFor, setOddsFor] = useState<string>(question?.oddsFor ?? "");
+  const [oddsTiers, setOddsTiers] = useState<OddsTier[]>(question?.oddsTiers ?? ODDS_PRESETS[0].tiers.map((x) => ({ ...x })));
   const [factId, setFactId] = useState<string>(question?.factId ?? "");
   const [videoId, setVideoId] = useState<string>(question?.videoId ?? "");
   const [videoPause, setVideoPause] = useState(question?.videoPause != null ? String(question.videoPause) : "");
@@ -829,6 +845,8 @@ function QuestionForm({
           optionClips: type === "choice" && withClips ? options.map((o, i) => (o.trim() ? (clips[i] ?? "") : null)).filter((x) => x !== null) : [],
           clipPause: type === "choice" && withClips && clipPause !== "" ? Number(clipPause) : null,
           optionsKind,
+          oddsFor: type === "poll" && optionsKind === "teams" && oddsFor ? oddsFor : null,
+          oddsTiers: type === "poll" && optionsKind === "teams" && oddsFor ? oddsTiers : null,
           factId: factId || null,
           pickNames,
           matchSource,
@@ -970,10 +988,13 @@ function QuestionForm({
             {optionsKind === "players"
               ? "Every guest's photo and name appear as the choices."
               : optionsKind === "teams"
-                ? "Every team appears as a choice; a team can't vote for itself."
-                : "Write the choices teams pick between."}{" "}
-            Teams that pick the most popular answer score.
+                ? "Every team appears as a choice, and so does the House. Guests can vote for their own team."
+                : "Write the choices guests pick between."}{" "}
+            Everyone votes on their own; each vote with the most popular answer scores.
           </p>
+          {optionsKind === "teams" && (
+            <OddsEditor view={view} round={a} questionId={question?.id ?? null} oddsFor={oddsFor} setOddsFor={setOddsFor} tiers={oddsTiers} setTiers={setOddsTiers} />
+          )}
         </fieldset>
       )}
 
@@ -1431,5 +1452,145 @@ function ImportForm({ activity: a, run, onDone }: { activity: ActivityView; run:
         </button>
       </div>
     </form>
+  );
+}
+
+
+/**
+ * A team poll can secretly set the odds for a later Beat the House game: one
+ * per round, one per game. Teams and the House are ranked by votes and split
+ * into tiers; the game's winner gets their tier's bonus.
+ */
+function OddsEditor({
+  view,
+  round,
+  questionId,
+  oddsFor,
+  setOddsFor,
+  tiers,
+  setTiers,
+}: {
+  view: HostView;
+  round: ActivityView;
+  questionId: string | null;
+  oddsFor: string;
+  setOddsFor: (id: string) => void;
+  tiers: OddsTier[];
+  setTiers: (t: OddsTier[]) => void;
+}) {
+  const at = view.runSheet.indexOf(round.id);
+  const games =
+    at < 0
+      ? []
+      : view.runSheet
+          .slice(at + 1)
+          .map((id) => view.activities.find((x) => x.id === id))
+          .filter((x): x is ActivityView => !!x && !!x.house && x.format !== "quiz");
+  // Another poll in this round already sets odds?
+  const roundOther = Object.values(view.oddsGames).find((o) => o.roundId === round.id && o.questionId !== questionId);
+  const takenBy = (gameId: string) => {
+    const o = view.oddsGames[gameId];
+    return o && o.questionId !== questionId ? (view.activities.find((x) => x.id === o.roundId)?.name ?? "another round") : null;
+  };
+  const current = oddsFor && !games.some((g) => g.id === oddsFor) ? view.activities.find((x) => x.id === oddsFor) : null;
+  const set = (i: number, patch: Partial<OddsTier>) => setTiers(tiers.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const open = tiers.findIndex((x) => x.places === null);
+  return (
+    <div className="odds-editor">
+      <label className="field">
+        <span className="field__label">🎲 Sets the odds for… (secret)</span>
+        <select className="input" value={oddsFor} onChange={(e) => setOddsFor(e.target.value)} disabled={!!roundOther && !oddsFor}>
+          <option value="">None</option>
+          {current && <option value={current.id}>{current.name} (now before this round: pick again)</option>}
+          {games.map((g) => {
+            const taken = takenBy(g.id);
+            return (
+              <option key={g.id} value={g.id} disabled={!!taken}>
+                {g.name}
+                {taken ? ` (set by a poll in ${taken})` : ""}
+              </option>
+            );
+          })}
+        </select>
+      </label>
+      {roundOther && !oddsFor && (
+        <p className="host__muted">
+          Another poll in this round already sets the odds for {view.activities.find((x) => x.id === Object.keys(view.oddsGames).find((k) => view.oddsGames[k] === roundOther))?.name ?? "a game"}. One per round.
+        </p>
+      )}
+      {!games.length && <p className="host__muted">No Beat the House games come after this round in the running order.</p>}
+      {oddsFor && (
+        <>
+          <p className="host__muted">
+            It plays like any poll and nothing hints at the odds until the game's intro, when the TV shows the odds board. Teams and the House are ranked by votes
+            (most votes: favourites). <strong>Ties get the longer odds</strong>, and anyone with no votes is in the last tier. Whoever wins the game (every tie for first)
+            gets their tier's bonus on top.
+          </p>
+          <label className="field field--inline">
+            <span className="field__label">Start from</span>
+            <select
+              className="input input--small"
+              value=""
+              onChange={(e) => {
+                const p = ODDS_PRESETS[Number(e.target.value)];
+                if (p) setTiers(p.tiers.map((x) => ({ ...x })));
+              }}
+            >
+              <option value="">A preset…</option>
+              {ODDS_PRESETS.map((p, i) => (
+                <option key={p.label} value={i}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <ol className="odds-editor__tiers">
+            {tiers.map((tier, i) => (
+              <li key={i} className="odds-editor__tier">
+                <input className="input input--small" aria-label={`Tier ${i + 1} name`} value={tier.name} maxLength={ODDS_NAME_MAX} onChange={(e) => set(i, { name: e.target.value })} />
+                <label className="odds-editor__bonus">
+                  +
+                  <input
+                    className="input input--small input--num"
+                    type="number"
+                    min={0}
+                    aria-label={`${tier.name} bonus`}
+                    value={tier.bonus}
+                    onChange={(e) => set(i, { bonus: Math.max(0, Number(e.target.value) || 0) })}
+                  />
+                </label>
+                <select
+                  className="input input--small"
+                  aria-label={`${tier.name}: places`}
+                  value={tier.places === null ? "rest" : String(tier.places)}
+                  onChange={(e) => set(i, { places: e.target.value === "rest" ? null : Number(e.target.value) })}
+                >
+                  {(open === -1 || open === i) && <option value="rest">everyone else</option>}
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <option key={n} value={n}>
+                      {open !== -1 && i > open ? `bottom ${n}` : `top ${n}`}
+                    </option>
+                  ))}
+                </select>
+                {tiers.length > 1 && (
+                  <button type="button" className="btn btn--small btn--ghost" aria-label={`Remove ${tier.name}`} onClick={() => setTiers(tiers.filter((_, j) => j !== i))}>
+                    ✕
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+          {tiers.length < ODDS_TIERS_MAX && (
+            <button type="button" className="btn btn--small btn--ghost" onClick={() => setTiers([...tiers, { name: "Long shot", bonus: 6, places: 1 }])}>
+              Add a tier
+            </button>
+          )}
+          <p className="host__muted">
+            Favourites first. Tiers above "everyone else" count from the top, tiers below it from the bottom, and "everyone else" takes whoever's left, however many
+            teams there are.
+          </p>
+        </>
+      )}
+    </div>
   );
 }

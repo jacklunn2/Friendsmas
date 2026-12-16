@@ -546,15 +546,29 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
       onClick = () => act("stage.show", { screen: "standings" });
     } else if (next && !view.standings?.final && view.draw.phase === "complete" && view.stage.activityId === next.id) {
       label = `${next.name} is on the TV`;
-      hint = next.house
-        ? "When the game's done, enter each team's and the House's points under Scoring, then show the results."
-        : "Run it under Scoring.";
+      const odds = view.oddsGames[next.id];
+      hint = next.house ? (
+        <>
+          When the game's done, enter each team's and the House's points under Scoring, then show the results.
+          {odds?.played && " The odds board is on the TV; the winner's odds bonus is added automatically."}
+          {odds && !odds.played && <strong> No odds board: its odds poll hasn't been played yet.</strong>}
+        </>
+      ) : (
+        "Run it under Scoring."
+      );
     } else if (next && !view.standings?.final && view.draw.phase === "complete") {
       const slot = next;
       label = `Start ${slot.name}`;
-      hint = slot.house
-        ? `Next in the running order: ${slot.name}, a Beat the House round. Everyone plays, the House too.`
-        : `Next in the running order: ${slot.name}, ${slot.questionCount} ${slot.questionCount === 1 ? "question" : "questions"}.`;
+      const odds = view.oddsGames[slot.id];
+      hint = slot.house ? (
+        <>
+          Next in the running order: {slot.name}, a Beat the House round. Everyone plays, the House too.
+          {odds?.played && " Its intro shows the odds board."}
+          {odds && !odds.played && <strong> Its odds poll hasn't been played yet, so there'll be no odds board.</strong>}
+        </>
+      ) : (
+        `Next in the running order: ${slot.name}, ${slot.questionCount} ${slot.questionCount === 1 ? "question" : "questions"}.`
+      );
       onClick = () => (slot.format === "quiz" ? act("quiz.start", { activityId: slot.id }) : act("stage.show", { screen: "activity", activityId: slot.id }));
     } else if (!anyPoints) {
       label = "Waiting for points";

@@ -182,6 +182,10 @@ export interface ActivityView {
 export interface QuestionView {
   id: string;
   type: QuestionType;
+  /** Polls: the Beat the House game this poll secretly sets the odds for (host only). */
+  oddsFor: string | null;
+  /** The odds tiers, favourites first. */
+  oddsTiers: OddsTier[] | null;
   prompt: string;
   /** Multiple choice: the options in display order. */
   options: string[];
@@ -629,6 +633,8 @@ export interface FoodWarning {
 
 /** The House's id in the ledger and on the leaderboard. It is never a team and can never win. */
 export const HOUSE_ID = "house";
+/** How the House is named where guests vote for it. */
+export const HOUSE_LABEL = "🏠 The House";
 export type HouseDirection = "high" | "low";
 
 export interface HouseSettingsView {
@@ -798,6 +804,8 @@ export interface StageView extends PublicView {
   memories: Memory[];
   /** Every mission and how it went, only while the missions reveal is on the TV. */
   missionsReveal: MissionRevealRow[] | null;
+  /** The odds board, only while its game's intro is on the TV (and only once its poll has been played). */
+  odds: OddsBoardView | null;
   role: "stage";
   /** The food everyone is bringing, for the welcome screen. */
   menu: MenuItem[];
@@ -851,6 +859,8 @@ export interface HostView extends PublicView {
   role: "host";
   /** The day's running order: activity ids, quiz rounds and Beat the House rounds alternating. */
   runSheet: string[];
+  /** Running order activities that can't move, and why ("it's on the TV", "it's been played"). */
+  runSheetLocks: Record<string, string>;
   /** The names teams pick from in face mash questions. */
   mashNames: string[];
   /** Pairs of guests the draw keeps on different teams. */
@@ -891,6 +901,8 @@ export interface HostView extends PublicView {
   videos: VideoInfo[];
   /** Beat-the-House activities: the House's secret score and the teams' scores. */
   house: Record<string, HostHouseView>;
+  /** Each Beat the House game with an odds-setting poll, by game id. */
+  oddsGames: Record<string, HostOddsView>;
   /** The House's total, including points not yet revealed. */
   liveHouseTotal: number;
   memories: Memory[];
@@ -1026,3 +1038,67 @@ export const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
   match: "Who's who? (team by team)",
   section: "Section divider",
 };
+
+
+// ---------------------------------------------------------------------------
+// Odds: a poll in a quiz round secretly sets the odds for a later Beat the House game
+
+/**
+ * One band of the odds board, favourites first. places: how many places it
+ * covers, counted from the top for tiers above the "everyone else" tier and
+ * from the bottom for tiers below it. null: everyone else (at most one tier).
+ */
+export interface OddsTier {
+  name: string;
+  /** Points for winning the game from this tier. */
+  bonus: number;
+  places: number | null;
+}
+
+export const ODDS_TIERS_MAX = 5;
+export const ODDS_NAME_MAX = 30;
+
+export const ODDS_PRESETS: { label: string; tiers: OddsTier[] }[] = [
+  {
+    label: "Favourites, contenders, long shot",
+    tiers: [
+      { name: "Favourites", bonus: 2, places: 2 },
+      { name: "Contenders", bonus: 4, places: null },
+      { name: "Long shot", bonus: 6, places: 1 },
+    ],
+  },
+  {
+    label: "Favourite v the field",
+    tiers: [
+      { name: "Favourite", bonus: 1, places: 1 },
+      { name: "The field", bonus: 4, places: null },
+    ],
+  },
+  {
+    label: "Big underdog payout",
+    tiers: [
+      { name: "Favourites", bonus: 1, places: 1 },
+      { name: "In with a shot", bonus: 3, places: null },
+      { name: "Long shots", bonus: 8, places: 2 },
+    ],
+  },
+];
+
+/** The odds for a game: each tier with who's in it (team ids, or HOUSE_ID). */
+export interface OddsBoardView {
+  activityId: string;
+  tiers: { name: string; bonus: number; entrants: string[] }[];
+}
+
+export interface HostOddsView {
+  /** The poll, and the quiz round it's in. */
+  questionId: string;
+  roundId: string;
+  /** Has the poll been played (revealed)? No board until it has. */
+  played: boolean;
+  board: OddsBoardView | null;
+  /** Votes for each team (and the House), once played. */
+  votes: Record<string, number>;
+  /** Is the poll's round still before the game in the running order? */
+  inOrder: boolean;
+}

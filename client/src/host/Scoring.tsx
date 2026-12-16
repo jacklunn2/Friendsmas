@@ -190,10 +190,62 @@ function RunSheet({ view, run, selectedId, onSelect }: { view: HostView; run: Ru
       </button>
     );
   };
+  // Moving: ↑ ↓ beside each slot. The one on the TV and played ones are locked, and so are swaps with them.
+  const move = (a: ActivityView, direction: "up" | "down") => run("runSheet.move", { activityId: a.id, direction });
+  const lock = (a: ActivityView | undefined) => (a ? view.runSheetLocks[a.id] : undefined);
+  const isGame = (a: ActivityView) => !!a.house && a.format !== "quiz";
+  const clashes = slots.slice(1).flatMap((a, i) => {
+    const prev = slots[i];
+    if (a.format === "quiz" && prev.format === "quiz") return [`${prev.name} and ${a.name} are two quiz rounds in a row.`];
+    if (isGame(a) && isGame(prev)) return [`${prev.name} and ${a.name} are two games in a row.`];
+    return [];
+  });
   return (
     <nav className="activity-list run-sheet" aria-label="Running order">
       <p className="run-sheet__title">Running order</p>
-      {slots.map((a, i) => item(a, i + 1))}
+      {slots.map((a, i) => {
+        const mine = lock(a);
+        const upBlock = i === 0 ? "Already first" : (mine ?? lock(slots[i - 1]));
+        const downBlock = i === slots.length - 1 ? "Already last" : (mine ?? lock(slots[i + 1]));
+        return (
+          <div key={a.id} className={`run-sheet__row${mine ? " is-locked" : ""}`}>
+            {item(a, i + 1)}
+            <span className="run-sheet__move" role="group" aria-label={`Move ${a.name}`}>
+              {mine && (
+                <span className="run-sheet__lock" title={`Can't move: ${mine}`} aria-label={`Locked: ${mine}`}>
+                  🔒
+                </span>
+              )}
+              <button
+                type="button"
+                className="btn btn--small btn--ghost"
+                disabled={!!upBlock}
+                title={upBlock ? (upBlock.startsWith("Already") ? upBlock : `Can't move: ${upBlock === mine ? mine : `${slots[i - 1].name}: ${upBlock}`}`) : `Move ${a.name} up`}
+                aria-label={`Move ${a.name} up`}
+                onClick={() => move(a, "up")}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                className="btn btn--small btn--ghost"
+                disabled={!!downBlock}
+                title={downBlock ? (downBlock.startsWith("Already") ? downBlock : `Can't move: ${downBlock === mine ? mine : `${slots[i + 1].name}: ${downBlock}`}`) : `Move ${a.name} down`}
+                aria-label={`Move ${a.name} down`}
+                onClick={() => move(a, "down")}
+              >
+                ↓
+              </button>
+            </span>
+          </div>
+        );
+      })}
+      {clashes.length > 0 && (
+        <div className="run-sheet__warn" role="note">
+          ⚠️ {clashes.join(" ")} That's allowed, but the night usually alternates.
+        </div>
+      )}
+      {slots.some((a) => lock(a)) && <p className="run-sheet__note">🔒 The activity on the TV and anything already played stay where they are.</p>}
       {extras.length > 0 && (
         <details className="run-sheet__extras">
           <summary>Other activities ({extras.length})</summary>
@@ -528,6 +580,7 @@ function LiveActivityPad({ activity: a, view, run, scored, players, serverNow, o
           </p>
         ))}
       {houseSlot && <ActivityPhoto activity={a} run={run} />}
+      {houseSlot && <OddsSummary view={view} game={a} />}
       <ActivityVideoPicker activity={a} view={view} run={run} />
       {!houseSlot && <HousePad activity={a} view={view} run={run} />}
 
@@ -1110,5 +1163,43 @@ function History({
         })}
       </ol>
     </details>
+  );
+}
+
+
+/** A game's odds, for the host: which poll sets them, and (once it's played) the board. */
+function OddsSummary({ view, game }: { view: HostView; game: ActivityView }) {
+  const o = view.oddsGames[game.id];
+  if (!o) {
+    return (
+      <p className="host__muted odds-summary">
+        🎲 No odds for this game. To add some, edit a poll (guests voting for a team) in an earlier round and choose this game under "Sets the odds for…".
+      </p>
+    );
+  }
+  const round = view.activities.find((x) => x.id === o.roundId);
+  const name = (id: string) => (id === HOUSE_ID ? "🏠 The House" : teamDisplayName(view.teams.find((t) => t.id === id) ?? { order: 0, name: null }));
+  return (
+    <div className="odds-summary">
+      <p>
+        🎲 <strong>Odds</strong> set by a poll in {round?.name ?? "a round"}
+        {!o.inOrder && <strong> (that round now comes after this game: move one of them, or pick another poll)</strong>}.
+      </p>
+      {!o.played ? (
+        <p className="host__muted">That poll hasn't been played yet, so there's no odds board. If the game starts before it's played, it runs without odds.</p>
+      ) : (
+        <ul className="odds-summary__tiers">
+          {o.board?.tiers.map((t) => (
+            <li key={t.name}>
+              <strong>
+                {t.name} +{t.bonus}
+              </strong>
+              : {t.entrants.length ? t.entrants.map((id) => `${name(id)} (${o.votes[id] ?? 0})`).join(", ") : "nobody"}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="host__muted">Ties get the longer odds. The game's winner (every tie for first) gets their tier's bonus automatically.</p>
+    </div>
   );
 }

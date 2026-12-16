@@ -2,6 +2,8 @@
 // leave the server: the stage, the host and the phones only receive what has
 // already been revealed.
 
+import { hostOddsView, stageOddsView } from "./odds";
+import { runSheetLock } from "./runsheet";
 import type {
   ActivityView,
   ResultsView,
@@ -189,6 +191,7 @@ export function stageView(s: ServerState, now: number, canSpin = false): StageVi
     canSpin,
     menu: menuView(s),
     missionsReveal: missionsRevealView(s),
+    odds: stageOddsView(s),
     memories: s.memories.map((m) => ({ ...m })),
     preloadVideos: preloadVideos(s),
   };
@@ -262,6 +265,13 @@ export function hostView(s: ServerState, audit: AuditEntry[], now: number, hosts
     ...view,
     role: "host",
     runSheet: [...(s.runSheet ?? [])],
+    runSheetLocks: Object.fromEntries(
+      (s.runSheet ?? []).flatMap((id) => {
+        const a = s.activities.find((x) => x.id === id);
+        const why = a ? runSheetLock(s, a) : null;
+        return why ? [[id, why]] : [];
+      }),
+    ),
     mashNames: [...(s.mashNames ?? DEFAULT_MASH_NAMES)],
     keepApart: livePairs(s).map(([a, b]) => [a, b] as [string, string]),
     roster: s.players.map((p) => ({
@@ -315,6 +325,7 @@ export function hostView(s: ServerState, audit: AuditEntry[], now: number, hosts
     pollVotes: hostPollVotes(s),
     videos: s.videos.map((v) => ({ ...v })),
     house: hostHouseView(s),
+    oddsGames: hostOddsView(s),
     liveHouseTotal: houseTotal(liveEntries(s)),
     memories: s.memories.map((m) => ({ ...m })),
   };

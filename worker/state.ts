@@ -1,4 +1,4 @@
-import { DEFAULT_MASH_NAMES, DEFAULT_RULES, type MashOriginal, type MatchSource, type SnapKind } from "../shared/types";
+import { DEFAULT_MASH_NAMES, DEFAULT_RULES, type MashOriginal, type MatchSource, type OddsTier, type SnapKind } from "../shared/types";
 import type {
   AgendaItem,
   Memory,
@@ -142,6 +142,10 @@ export interface Question {
   /** "Who's who?": what's shown, and how many. */
   matchSource?: MatchSource;
   matchCount?: number;
+  /** Polls (team options): secretly sets the odds for this later Beat the House game. */
+  oddsFor?: string | null;
+  /** The odds tiers, favourites first. */
+  oddsTiers?: OddsTier[] | null;
   points: number | null;
   seconds: number | null;
   notes: string;

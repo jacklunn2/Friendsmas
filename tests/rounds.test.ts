@@ -100,7 +100,8 @@ describe("question types in a round", () => {
     runAction(s, HOST, "quiz.start", { activityId: r1 }, T0);
     runAction(s, HOST, "quiz.open", { index: 0 }, T0);
     const live = stageView(s, T0).quiz!.question!;
-    expect(live.choices!.map((c) => c.key)).toEqual(s.teams.map((t) => t.id));
+    // Every team, and the House.
+    expect(live.choices!.map((c) => c.key)).toEqual([...s.teams.map((t) => t.id), HOUSE_ID]);
     // Voting for your own team is fine.
     expect(() => runAction(s, player(t1.memberIds[0]), "quiz.answer", { questionId: live.id, value: t1.id }, T0)).not.toThrow();
     runAction(s, player(t1.memberIds[0]), "quiz.answer", { questionId: live.id, value: t2.id }, T0);

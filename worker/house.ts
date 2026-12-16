@@ -6,6 +6,7 @@
 
 import { HOUSE_ID, MAX_POINTS, teamDisplayName, type HostHouseView, type HouseRevealView } from "../shared/types";
 import { findTeam, requireComplete, UserError, type Handler, type Payload } from "./common";
+import { oddsTag } from "./odds";
 import { newId, type Activity, type HouseConfig, type ServerState } from "./state";
 
 const MAX_SCORE = 1_000_000;
@@ -199,7 +200,8 @@ export const houseHost: Record<string, Handler> = {
     }
     let changed = 0;
     for (const id of who) {
-      const mine = s.ledger.filter((e) => !e.voided && e.activityId === a.id && e.teamId === id);
+      // The odds bonus is kept in step separately (see odds.ts).
+      const mine = s.ledger.filter((e) => !e.voided && e.activityId === a.id && e.teamId === id && e.questionId !== oddsTag(a.id));
       const before = mine.reduce((n, e) => n + e.points, 0);
       const after = next.get(id) ?? 0;
       if (before === after && mine.length <= 1) continue;
@@ -227,7 +229,7 @@ export const houseHost: Record<string, Handler> = {
       changed++;
     }
     if (!changed) return { noChange: true };
-    h.settled = s.ledger.some((e) => !e.voided && e.activityId === a.id);
+    h.settled = s.ledger.some((e) => !e.voided && e.activityId === a.id && e.questionId !== oddsTag(a.id));
     return { audit: ["house.points", `${a.name}: points saved`] };
   },
 

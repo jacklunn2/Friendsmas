@@ -26,6 +26,8 @@ import {
 import { pick, randomDigits, randomToken, shuffle } from "./random";
 import { guestsHost, guestsPlayer } from "./guests";
 import { houseHost, syncHouseRounds } from "./house";
+import { syncOdds } from "./odds";
+import { runSheetHost } from "./runsheet";
 import { pollsHost, pollsPlayer } from "./polls";
 import { autoAssignMissions, clearMissionAssignments, missionsHost, missionsPlayer, tidyMissions } from "./missions";
 import { quizAlarm, quizHost, quizPlayer } from "./quiz";
@@ -672,6 +674,7 @@ const host: Record<string, Handler> = {
   ...missionsHost,
   ...pollsHost,
   ...houseHost,
+  ...runSheetHost,
 };
 
 const player: Record<string, Handler> = {
@@ -763,8 +766,9 @@ const player: Record<string, Handler> = {
 export function runAction(s: ServerState, actor: Actor, action: string, payload: Payload, now: number): ActionResult {
   if (actor.role === "host" && host[action]) {
     const r = host[action](s, actor, payload, now);
-    // The House's score in each quiz round follows the lowest team's.
-    if (syncHouseRounds(s, now) && r.noChange) return { ...r, noChange: false };
+    // The House's score in each quiz round follows the lowest team's; odds bonuses follow each game's winners.
+    const synced = syncHouseRounds(s, now);
+    if ((syncOdds(s, now) || synced) && r.noChange) return { ...r, noChange: false };
     return r;
   }
   if (actor.role === "player" && player[action]) {
