@@ -264,6 +264,18 @@ describe("rehearsals with the hosts playing", () => {
     }
   });
 
+  it("puts the two real players together even when they're not marked as hosts", () => {
+    for (let run = 0; run < 25; run++) {
+      const s = migrate(freshState(T0));
+      runAction(s, HOST, "guest.add", { names: "Jack\nNoss" }, T0);
+      for (const p of s.players) runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
+      const [jack, noss] = s.players;
+      runAction(s, HOST, "rehearsal.start", { count: 10, playerIds: [jack.id, noss.id] }, T0);
+      runAction(s, HOST, "draw.lock", {}, T0);
+      expect(jack.teamId).toBe(noss.teamId);
+    }
+  });
+
   it("can't keep them together if they're on the keep-apart list", () => {
     const s = migrate(freshState(T0));
     runAction(s, HOST, "guest.add", { names: "Jack\nFinn" }, T0);
