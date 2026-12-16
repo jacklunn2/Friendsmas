@@ -70,7 +70,7 @@ export function ActivityIntro({ view, serverNow }: { view: StageView; serverNow:
   if (a.housePlays && a.house) {
     // A Beat the House game: how the points work (and the odds, once set) on the left; the photo and the game on the right.
     return (
-      <section className="scene activity-intro activity-intro--odds">
+      <section className={`scene activity-intro activity-intro--odds ${odds ? "activity-intro--has-odds" : "activity-intro--no-odds"}`}>
         <div className="odds-board">
           <HousePoints teamPoints={a.house.teamPoints} housePoints={a.house.housePoints} odds={!!odds} />
           {odds && <OddsBoard odds={odds} view={view} />}

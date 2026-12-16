@@ -7851,3 +7851,13 @@ img.member__emoji {
 .quiz-status--teams .quiz-chip__name {
   max-width: 22vw;
 }
+/* Challenge intros: a bigger photo. (Classes, not :has, so the TV browser gets it too.) */
+.activity-intro--odds.activity-intro--has-odds .activity-intro__photo {
+  max-height: 46vh;
+}
+.activity-intro--odds.activity-intro--no-odds .activity-intro__photo {
+  max-height: 54vh;
+}
+.activity-intro--odds.activity-intro--no-odds {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+}

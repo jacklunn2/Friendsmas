@@ -65,8 +65,17 @@ describe("ranking the odds", () => {
     expect(rankOdds({ a: 5, b: 3, c: 3, d: 2, [HOUSE_ID]: 1 }, five, tiers)).toMatchObject({ a: 0, b: 1, c: 1 });
     // c, d and the House got nothing: all long shots.
     expect(rankOdds({ a: 5, b: 3 }, five, tiers)).toEqual({ a: 0, b: 0, c: 2, d: 2, [HOUSE_ID]: 2 });
-    // Everyone tied: everyone's a long shot.
-    expect(new Set(Object.values(rankOdds({ a: 1, b: 1, c: 1, d: 1, [HOUSE_ID]: 1 }, five, tiers)))).toEqual(new Set([2]));
+    // Everyone tied: nobody stands out, so everyone's a contender.
+    expect(new Set(Object.values(rankOdds({ a: 1, b: 1, c: 1, d: 1, [HOUSE_ID]: 1 }, five, tiers)))).toEqual(new Set([1]));
+  });
+
+  it("makes everyone joint first a favourite and everyone joint last a long shot", () => {
+    // Three tie for first: all three favourites, even though favourites has 2 places.
+    expect(rankOdds({ a: 4, b: 4, c: 4, d: 2, [HOUSE_ID]: 1 }, five, tiers)).toEqual({ a: 0, b: 0, c: 0, d: 1, [HOUSE_ID]: 2 });
+    // Two tie for last: both long shots, even though long shot has 1 place.
+    expect(rankOdds({ a: 5, b: 4, c: 3, d: 1, [HOUSE_ID]: 1 }, five, tiers)).toEqual({ a: 0, b: 0, c: 1, d: 2, [HOUSE_ID]: 2 });
+    // Two tie for first and three tie for last.
+    expect(rankOdds({ a: 3, b: 3, c: 1, d: 1, [HOUSE_ID]: 1 }, five, tiers)).toEqual({ a: 0, b: 0, c: 2, d: 2, [HOUSE_ID]: 2 });
   });
 
   it("lets the everyone-else tier take up whatever's left, however many teams there are", () => {

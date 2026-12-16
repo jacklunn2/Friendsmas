@@ -1592,7 +1592,7 @@ function OddsEditor({
           )}
           <p className="host__muted">
             Favourites first. Tiers above "everyone else" count from the top, tiers below it from the bottom, and "everyone else" takes whoever's left, however many
-            teams there are.
+            teams there are. Everyone tied for the most votes goes in the top tier, and everyone tied for the fewest in the bottom tier.
           </p>
         </>
       )}

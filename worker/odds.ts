@@ -1,7 +1,7 @@
 // Odds (Beat the House games): one poll in a quiz round can secretly set the
 // odds for a later game in the running order. When the poll is revealed the
 // teams and the House are ranked by votes (most votes = favourites) and
-// split into tiers, shown on the game's intro. The host adds the winner's
+// split into tiers (joint first are all favourites, joint last all long shots), shown on the game's intro. The host adds the winner's
 // bonus themselves when they enter the game's points.
 // Nothing about the odds reaches phones, and the TV only sees the board on
 // the game's intro screen.
@@ -66,6 +66,24 @@ export function rankOdds(votes: Record<string, number>, entrants: string[], tier
     for (let j = k; j < n; j++) if ((votes[order[j]] ?? 0) === v) worst = Math.max(worst, slot[j]);
     // No votes at all: a long shot.
     out[order[k]] = v === 0 ? last : worst;
+  }
+  // Ties at the very top or bottom: everyone joint first is a favourite (the
+  // top tier), everyone joint last is a long shot (the bottom tier), however
+  // many places those tiers normally have. All on the same votes: nobody
+  // stands out, so everyone takes the middle ("everyone else") tier.
+  if (n) {
+    const vs = order.map((id) => votes[id] ?? 0);
+    const max = Math.max(...vs);
+    const min = Math.min(...vs);
+    if (max === min) {
+      if (open !== -1) for (const id of order) out[id] = open;
+    } else {
+      for (const id of order) {
+        const v = votes[id] ?? 0;
+        if (v === max) out[id] = 0;
+        else if (v === min) out[id] = last;
+      }
+    }
   }
   return out;
 }
