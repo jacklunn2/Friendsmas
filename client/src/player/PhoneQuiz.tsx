@@ -121,6 +121,8 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
   const myFact = view.myFactOnTv;
   const myId = team ? me.teamId : me.id;
   const result = qz.reveal?.results.find((r) => r.answererId === myId);
+  // Face mash: how many of the faces (and the celebrity) they got.
+  const mashScore = q.type === "facemash" && result && result.total ? { right: result.right ?? 0, total: result.total } : null;
   const teammateClosest =
     q?.solo && q.type === "number" && !result?.correct
       ? qz.reveal?.results.find((r) => r.correct && r.points > 0 && r.answererId !== me.id && view.players.find((p) => p.id === r.answererId)?.teamId === me.teamId)
@@ -165,9 +167,16 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
           onSubmit={(picks) => answer(picks)}
         />
       ) : qz.phase === "revealed" ? (
-        <div className={`quiz-phone__result ${result?.correct || teammateClosest ? "is-right" : "is-wrong"}`} role="status">
+        <div
+          className={`quiz-phone__result ${
+            mashScore ? (mashScore.right === mashScore.total ? "is-right" : mashScore.right > 0 ? "is-partial" : "is-wrong") : result?.correct || teammateClosest ? "is-right" : "is-wrong"
+          }`}
+          role="status"
+        >
           <p className="quiz-phone__verdict">
-            {result?.correct
+            {mashScore
+              ? `${mashScore.right} of ${mashScore.total} right${mashScore.right === mashScore.total ? "!" : ""} ${signed(result!.points)}`
+              : result?.correct
               ? `${q.type === "poll" ? "With the majority!" : q.type === "number" ? "Closest!" : "Right!"} ${signed(result.points)}${result.fastest ? " ⚡ fastest" : ""}`
               : teammateClosest
                 ? `Your teammate was closest! ${signed(teammateClosest.points)} for your team`
@@ -179,9 +188,22 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
             {q.type === "poll" ? "Most popular: " : q.type === "whowrote" ? "It was " : "The answer: "}
             <strong>{qz.reveal!.answer}</strong>
           </p>
-          {mine && !result?.correct && <p className="phone__muted">{team ? "Your team" : "You"} said {shown(mine.value)}.</p>}
+          {q.type === "facemash" && mine ? (
+            <p className="mash-mine">
+              {team ? "Your team put" : "You put"}: <strong>{shown(mine.value)}</strong>
+            </p>
+          ) : (
+            mine && !result?.correct && <p className="phone__muted">{team ? "Your team" : "You"} said {shown(mine.value)}.</p>
+          )}
         </div>
       ) : q.mash ? (
+        <>
+        {mine && (
+          <p className="mash-mine">
+            🔒 {team ? "Your team put" : "You put"}: <strong>{shown(mine.value)}</strong>
+            {team && <span className="phone__muted"> (from {partnerName(mine.byPlayerId)})</span>}
+          </p>
+        )}
         <MashForm
           key={q.id}
           need={q.mash.guests}
@@ -197,6 +219,7 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
           hasAnswer={!!mine}
           onSubmit={() => answer({ guests: picked, celebrity: typed.trim() })}
         />
+        </>
       ) : voteChoices ? (
         <ul className={`poll-options poll-options--${q.optionsKind ?? "custom"}`}>
           {voteChoices
@@ -259,7 +282,11 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
 
       {qz.phase !== "revealed" && !q.match && (
         <p className="quiz-phone__mine" aria-live="polite">
-          {mine
+          {mine && q.type === "facemash"
+            ? open
+              ? "You can change it until time's up."
+              : "Locked in."
+            : mine
             ? `${team ? "Your team's answer" : "Your answer"}: ${shown(mine.value)}${team ? ` (from ${partnerName(mine.byPlayerId)})` : ""}${open ? ". You can change it until time's up." : "."}`
             : open
               ? team

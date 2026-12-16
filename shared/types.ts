@@ -281,6 +281,9 @@ export interface QuizResult {
   value: string | null;
   points: number;
   fastest: boolean;
+  /** Face mash: how many of the people (and the celebrity) they got right, out of how many. */
+  right?: number | null;
+  total?: number | null;
 }
 
 export interface QuizView {
@@ -335,6 +338,9 @@ export interface HostQuizAnswer {
   points: number;
   /** Face mash: how it went, e.g. "2 of 2 friends, celebrity right". */
   detail: string | null;
+  /** Face mash: how many right, out of how many. */
+  right?: number | null;
+  total?: number | null;
 }
 
 /** A face mash answer as phones send it and the server stores it. */

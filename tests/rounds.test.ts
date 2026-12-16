@@ -176,6 +176,16 @@ describe("face mash", () => {
     const reveal = stageView(s, T0).quiz!.reveal!;
     expect(reveal.pickNames).toEqual(["Jack", "Fleur", "Ned"]);
     expect(reveal.answer).toBe("Jack + Fleur + Ned");
+    // Each phone gets how many it got, out of how many: 3 of 3, 1 of 3, 0 of 3.
+    const score = (t: (typeof s.teams)[number]) => {
+      const r = playerView(s, t.memberIds[0], T0).quiz!.reveal!.results.find((x) => x.answererId === t.id)!;
+      return [r.right, r.total];
+    };
+    expect([score(t1), score(t2), score(t3)]).toEqual([
+      [3, 3],
+      [1, 3],
+      [0, 3],
+    ]);
   });
 
   it("only takes names from the list, no more than the mash has, and the host can change the list", () => {

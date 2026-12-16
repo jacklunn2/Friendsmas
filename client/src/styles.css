@@ -7502,3 +7502,19 @@ img.member__emoji {
 .odds-board:not(:has(.odds-board__odds)) .house-points__pts {
   font-size: 2.5vw;
 }
+
+/* Face mash on the phone: some of them right (yellow), and what your team put. */
+.quiz-phone__result.is-partial {
+  background: rgba(242, 181, 68, 0.16);
+  border: 1px solid var(--brass);
+}
+.quiz-phone__result.is-partial .quiz-phone__verdict {
+  color: var(--brass);
+}
+.mash-mine {
+  margin: 0.6rem 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}

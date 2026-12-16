@@ -424,7 +424,7 @@ export function markAnswers(s: ServerState, quiz: Activity, q: Question): HostQu
         const right = set.filter((it, i) => picks[i] === it.playerId).length;
         const points = right * base + (total > 0 && right === total ? (q.bonus ?? 0) : 0);
         const auto: "correct" | "wrong" = total > 0 && right === total ? "correct" : "wrong";
-        return { answererId, value: a.value, byPlayerId: a.by, at: a.at, auto, override: null, correct: points > 0, points, detail: `${right} of ${total} right` };
+        return { answererId, value: a.value, byPlayerId: a.by, at: a.at, auto, override: null, correct: points > 0, points, detail: `${right} of ${total} right`, right: null, total: null };
       }
       if (q.type === "facemash") {
         // The host's override decides the celebrity; picked guests can't be misspelled.
@@ -437,7 +437,7 @@ export function markAnswers(s: ServerState, quiz: Activity, q: Question): HostQu
         const points = right * base + (total > 0 && right === total ? (q.bonus ?? 0) : 0);
         const auto: "correct" | "close" | "wrong" = m.celebrity === "close" ? "close" : right === total ? "correct" : "wrong";
         const detail = `${m.guestsRight} of ${guests} ${guests === 1 ? "person" : "people"}${celebRight === null ? "" : celebRight ? ", celebrity right" : ", celebrity wrong"}`;
-        return { answererId, value: a.value, byPlayerId: a.by, at: a.at, auto, override, correct: points > 0, points, detail };
+        return { answererId, value: a.value, byPlayerId: a.by, at: a.at, auto, override, correct: points > 0, points, detail, right, total };
       }
       const auto = autoMark(q, a.value, ctx.closest, { ctx, answererTeamId: teamOf(answererId) });
       const override = answererId in overrides ? overrides[answererId] : null;
@@ -451,6 +451,8 @@ export function markAnswers(s: ServerState, quiz: Activity, q: Question): HostQu
         correct: override ?? auto === "correct",
         points: (override ?? auto === "correct") ? base : 0,
         detail: null as string | null,
+        right: null as number | null,
+        total: null as number | null,
       };
     })
     .sort((a, b) => a.at - b.at)
@@ -1322,6 +1324,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
                 : null,
       points: q.type === "facemash" || q.type === "match" || q.type === "number" ? m.points : m.correct ? pointsFor(quiz, q) + (fastest === m ? quiz.speedBonus! : 0) : 0,
       fastest: fastest === m,
+      ...(q.type === "facemash" ? { right: m.right, total: m.total } : {}),
     }));
     const answer =
       q.type === "poll"
