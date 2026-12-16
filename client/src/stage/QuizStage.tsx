@@ -246,6 +246,16 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
   );
 }
 
+/** Secret facts can be long: the longer they are (and the more of them), the smaller the text, so they always fit on the TV. */
+function textSize(items: { text?: string | null }[]): string {
+  const longest = Math.max(0, ...items.map((i) => (i.text ?? "").length));
+  const total = items.reduce((n, i) => n + (i.text ?? "").length, 0);
+  if (longest > 200 || total > 520) return " match-board--text-xl";
+  if (longest > 130 || total > 360) return " match-board--text-l";
+  if (longest > 70 || total > 220) return " match-board--text-m";
+  return "";
+}
+
 /** What teams can pick in a poll or "Who wrote this?", before the reveal. */
 function VoteChoices({ q, players, teams }: { q: LiveQuestion; players: Map<string, PublicPlayer>; teams: Map<string, PublicTeam> }) {
   const list = q.choices ?? [];
@@ -357,7 +367,7 @@ function MatchBoard({
   const m = q.match!;
   const photos = m.items.some((i) => i.imageId);
   return (
-    <div className={`match-board match-board--${photos ? "photos" : "text"} match-board--${m.items.length}`}>
+    <div className={`match-board match-board--${photos ? "photos" : "text"} match-board--${m.items.length}${photos ? "" : textSize(m.items)}${reveal ? " match-board--revealed" : ""}`}>
       <ol className="match-board__items">
         {m.items.map((it, i) => {
           const who = reveal?.match?.[i];
@@ -389,7 +399,7 @@ function MatchBoard({
       )}
       {!reveal && locked && (
         <p className="match-board__locked" role="status">
-          🔒 Answers locked in. The correct answers are revealed at the end, once every team has had its turn.
+          🔒 Locked in. Revealed once every team has played.
         </p>
       )}
     </div>

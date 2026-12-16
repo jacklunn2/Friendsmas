@@ -7682,3 +7682,80 @@ img.member__emoji {
 .board__rows--many .board-row__earners {
   font-size: 1.35vw;
 }
+
+/* Long secret facts: smaller text, and plain (not italic display) once they're long, so all of them fit. */
+.match-board--text-m .match-item__text {
+  font-size: 1.65vw;
+}
+.match-board--text-l .match-item__text,
+.match-board--text-xl .match-item__text {
+  font-family: var(--text);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+.match-board--text-l .match-item__text {
+  font-size: 1.55vw;
+}
+.match-board--text-xl .match-item__text {
+  font-size: 1.3vw;
+}
+.match-board--text-l,
+.match-board--text-xl {
+  gap: 1vw;
+}
+.match-board--text-l .match-board__items,
+.match-board--text-xl .match-board__items {
+  gap: 0.8vw;
+}
+.match-board--text-l .match-item,
+.match-board--text-xl .match-item {
+  padding: 0.6vw;
+}
+.match-board__locked {
+  padding: 0.6vw 1.2vw;
+  font-size: 1.6vw;
+}
+/* If anything still runs long, keep the top (the question and whose turn it is) and trim the bottom. */
+.quiz-q__body {
+  align-items: start;
+}
+.quiz-q__main {
+  align-self: start;
+  align-self: safe center;
+}
+/* Facts at the reveal: a compact "who wrote it" line, and the text a step smaller, so every card still fits. */
+.match-board--text.match-board--revealed .match-item {
+  gap: 0.4vw;
+}
+.match-board--text.match-board--revealed .match-item__who {
+  font-size: 1.45vw;
+  font-weight: 700;
+  gap: 0.5vw;
+}
+.match-board--text.match-board--revealed .match-item__avatar {
+  width: 2.2vw;
+  height: 2.2vw;
+  font-size: 1.2vw;
+}
+.match-board--text.match-board--revealed .match-item__mark {
+  font-size: 1.15vw;
+}
+.match-board--text.match-board--revealed .match-item__text {
+  font-size: 1.6vw;
+}
+.match-board--text-m.match-board--revealed .match-item__text {
+  font-size: 1.45vw;
+}
+.match-board--text-l.match-board--revealed .match-item__text {
+  font-size: 1.3vw;
+}
+.match-board--text-xl.match-board--revealed .match-item__text {
+  font-size: 1.1vw;
+}
+/* Five or six facts: two rows of three, so there's room for the "who wrote it" line at the reveal. */
+.match-board--text.match-board--5,
+.match-board--text.match-board--6 {
+  --cols: 3;
+}
