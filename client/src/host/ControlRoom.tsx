@@ -552,7 +552,7 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
       hint = next.house ? (
         <>
           When the game's done, enter each team's and the House's points under Scoring, then show the results.
-          {odds?.played && " The odds board is on the TV; the winner's odds bonus is added automatically."}
+          {odds?.played && " The odds board is on the TV: include the winner's odds bonus in the points you enter."}
           {odds && !odds.played && <strong> No odds board: its odds poll hasn't been played yet.</strong>}
         </>
       ) : (

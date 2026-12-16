@@ -1464,7 +1464,7 @@ function ImportForm({ activity: a, run, onDone }: { activity: ActivityView; run:
 /**
  * A team poll can secretly set the odds for a later Beat the House game: one
  * per round, one per game. Teams and the House are ranked by votes and split
- * into tiers; the game's winner gets their tier's bonus.
+ * into tiers, shown on the game's intro; the host adds the winner's bonus to the points.
  */
 function OddsEditor({
   view,
@@ -1528,8 +1528,8 @@ function OddsEditor({
         <>
           <p className="host__muted">
             It plays like any poll and nothing hints at the odds until the game's intro, when the TV shows the odds board. Teams and the House are ranked by votes
-            (most votes: favourites). <strong>Ties get the longer odds</strong>, and anyone with no votes is in the last tier. Whoever wins the game (every tie for first)
-            gets their tier's bonus on top.
+            (most votes: favourites). <strong>Ties get the longer odds</strong>, and anyone with no votes is in the last tier. Nothing is added to the scores for you: when you enter
+            the game's points, add the winner's bonus yourself.
           </p>
           <label className="field field--inline">
             <span className="field__label">Start from</span>

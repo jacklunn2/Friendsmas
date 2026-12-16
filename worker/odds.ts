@@ -1,14 +1,14 @@
 // Odds (Beat the House games): one poll in a quiz round can secretly set the
 // odds for a later game in the running order. When the poll is revealed the
 // teams and the House are ranked by votes (most votes = favourites) and
-// split into tiers. Whoever wins the game (all ties for first) gets their
-// tier's bonus as its own ledger entry, kept in step with the game's points.
+// split into tiers, shown on the game's intro. The host adds the winner's
+// bonus themselves when they enter the game's points.
 // Nothing about the odds reaches phones, and the TV only sees the board on
 // the game's intro screen.
 
 import { HOUSE_ID, MAX_POINTS, ODDS_NAME_MAX, ODDS_PRESETS, ODDS_TIERS_MAX, type HostOddsView, type OddsBoardView, type OddsTier } from "../shared/types";
 import { UserError, type Payload } from "./common";
-import { newId, type Activity, type Question, type ServerState } from "./state";
+import type { Activity, Question, ServerState } from "./state";
 
 export const oddsTag = (gameId: string) => `odds:${gameId}`;
 
@@ -150,68 +150,20 @@ export function checkOddsLink(s: ServerState, round: Activity, q: Pick<Question,
   if (taken && taken.q.id !== q.id) throw new UserError(`Another poll (in ${taken.round.name}) already sets the odds for that game.`);
 }
 
-/** Each team's (and the House's) points in a game, not counting odds bonuses. */
-function gamePoints(s: ServerState, gameId: string): Map<string, number> {
-  const out = new Map<string, number>();
-  const tag = oddsTag(gameId);
-  for (const e of s.ledger) {
-    if (e.voided || e.activityId !== gameId || e.questionId === tag) continue;
-    out.set(e.teamId, (out.get(e.teamId) ?? 0) + e.points);
-  }
-  return out;
-}
-
 /**
- * Keeps every game's odds bonuses in step: the winners (highest points, all
- * ties) get their tier's bonus. Old entries are voided and replaced when
- * anything changes. Returns true if anything changed.
+ * The odds are for show: the host enters every challenge point themselves,
+ * the winner's odds bonus included. Earlier versions added the bonus as its
+ * own ledger entry; any of those still standing are voided here. Returns true
+ * if anything changed.
  */
 export function syncOdds(s: ServerState, now: number): boolean {
   let changed = false;
-  for (const game of s.activities) {
-    if (!game.house) continue;
-    const tag = oddsTag(game.id);
-    const board = oddsBoard(s, game.id);
-    const want = new Map<string, { points: number; reason: string }>();
-    if (board) {
-      const pts = gamePoints(s, game.id);
-      const entrants = new Set(board.tiers.flatMap((t) => t.entrants));
-      const scores = [...pts].filter(([id]) => entrants.has(id));
-      const top = Math.max(0, ...scores.map(([, n]) => n));
-      if (top > 0) {
-        for (const [id, n] of scores) {
-          if (n !== top) continue;
-          const tier = board.tiers.find((t) => t.entrants.includes(id))!;
-          if (tier.bonus > 0) want.set(id, { points: tier.bonus, reason: `${tier.name} bonus` });
-        }
-      }
-    }
-    const have = s.ledger.filter((e) => !e.voided && e.questionId === tag);
-    const same =
-      have.length === want.size && have.every((e) => want.get(e.teamId)?.points === e.points && want.get(e.teamId)?.reason === e.reason && e.activityId === game.id);
-    if (same) continue;
-    for (const e of have) {
+  for (const e of s.ledger) {
+    if (!e.voided && e.questionId?.startsWith("odds:")) {
       e.voided = true;
       e.voidedAt = now;
+      changed = true;
     }
-    for (const [teamId, w] of want) {
-      s.ledger.push({
-        id: newId(s, "e"),
-        at: now,
-        teamId,
-        playerId: null,
-        activityId: game.id,
-        points: w.points,
-        reason: w.reason,
-        kind: "bonus",
-        placement: null,
-        questionId: tag,
-        voided: false,
-        voidedAt: null,
-        revealed: false,
-      });
-    }
-    changed = true;
   }
   return changed;
 }

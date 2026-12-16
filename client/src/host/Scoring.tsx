@@ -1199,7 +1199,7 @@ function OddsSummary({ view, game }: { view: HostView; game: ActivityView }) {
           ))}
         </ul>
       )}
-      <p className="host__muted">Ties get the longer odds. The game's winner (every tie for first) gets their tier's bonus automatically.</p>
+      <p className="host__muted">Ties get the longer odds. Nothing is added for you: include the winner's bonus in the points you enter for this game.</p>
     </div>
   );
 }

@@ -134,39 +134,27 @@ describe("an odds-setting poll", () => {
     expect(JSON.stringify(s.players.map((p) => playerView(s, p.id, T0)))).not.toMatch(/Favourites|Long shot/);
   });
 
-  it("gives the game's winner their tier's bonus, recalculated whenever the points change", () => {
+  it("never adds the bonus to the scores: the host enters every point, and any old bonus entries are voided", () => {
     const { s, r1, g1 } = ready();
     const qid = addPoll(s, r1, { oddsFor: g1 });
-    const [t1, t2, t3, t4] = s.teams;
-    playPoll(s, r1, qid, { 0: t1.id, 1: t1.id, 2: t2.id, 3: t2.id, 4: t2.id, 5: t3.id, 6: t3.id });
-    // Votes: t2 3, t1 2, t3 2. t2 is a favourite; t1 and t3 tie, so both are contenders; t4 and the House (no votes) are long shots.
-    const save = (pts: Record<string, number | null>) => runAction(s, HOST, "house.points", { activityId: g1, points: pts }, T0 + 10);
-    save({ [t1.id]: 3, [t4.id]: 5 });
-    expect(odds(s).map((e) => [e.teamId, e.points, e.reason])).toEqual([[t4.id, 6, "Long shot bonus"]]);
-    // The bonus is its own entry: the game points are untouched.
-    expect(s.ledger.filter((e) => !e.voided && e.activityId === g1 && e.teamId === t4.id).map((e) => e.points).sort()).toEqual([5, 6]);
-    // Saving the same points again changes nothing.
-    save({ [t1.id]: 3, [t4.id]: 5 });
-    expect(odds(s)).toHaveLength(1);
-    // A new winner: the old bonus is voided, a new one replaces it.
-    save({ [t1.id]: 7, [t4.id]: 5 });
-    expect(odds(s).map((e) => [e.teamId, e.points, e.reason])).toEqual([[t1.id, 4, "Contenders bonus"]]);
-    expect(s.ledger.filter((e) => e.voided && e.questionId === `odds:${g1}`)).toHaveLength(1);
-    // A tie for first: both get theirs. The House can win it too.
-    save({ [t1.id]: 7, [t3.id]: 7, [HOUSE_ID]: 7 });
-    expect(odds(s).map((e) => [e.teamId, e.points]).sort()).toEqual(
-      [
-        [t1.id, 4],
-        [t3.id, 4],
-        [HOUSE_ID, 6],
-      ].sort(),
-    );
-    // No points at all: no bonus.
-    save({});
+    const [t1, , , t4] = s.teams;
+    playPoll(s, r1, qid, { 0: t1.id, 1: t1.id });
+    expect(hostView(s, [], T0).oddsGames[g1].board).not.toBeNull();
+    // The host enters the game's points, the long shot's bonus already in them.
+    runAction(s, HOST, "house.points", { activityId: g1, points: { [t1.id]: 3, [t4.id]: 11 } }, T0 + 10);
     expect(odds(s)).toHaveLength(0);
+    expect(s.ledger.filter((e) => !e.voided && e.activityId === g1).map((e) => [e.teamId, e.points])).toEqual([
+      [t1.id, 3],
+      [t4.id, 11],
+    ]);
+    // A bonus entry from before this change: voided on the next action.
+    s.ledger.push({ ...s.ledger.find((e) => !e.voided && e.activityId === g1)!, id: "e-old", points: 6, reason: "Long shot bonus", questionId: `odds:${g1}` });
+    runAction(s, HOST, "house.points", { activityId: g1, points: { [t1.id]: 3, [t4.id]: 11 } }, T0 + 20);
+    expect(odds(s)).toHaveLength(0);
+    expect(s.ledger.find((e) => e.id === "e-old")!.voided).toBe(true);
   });
 
-  it("has no board and no bonus until its poll's been played", () => {
+  it("has no board until its poll's been played", () => {
     const { s, r1, g1 } = ready();
     addPoll(s, r1, { oddsFor: g1 });
     runAction(s, HOST, "stage.show", { screen: "activity", activityId: g1 }, T0);
