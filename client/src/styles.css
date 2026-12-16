@@ -7861,3 +7861,17 @@ img.member__emoji {
 .activity-intro--odds.activity-intro--no-odds {
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
 }
+/* Poll answers written as sentences: a wider label column, wrapping instead of "Her manager, wh…". */
+.poll-bars--long .poll-bar {
+  grid-template-columns: 38vw minmax(0, 1fr) 4vw;
+}
+.poll-bars--long .poll-bar__who {
+  font-size: 1.45vw;
+  line-height: 1.25;
+}
+.poll-bars--long .poll-bar__name {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}

@@ -1,6 +1,6 @@
 // The quiz on the TV.
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { OPTION_LETTERS, imageUrl, signed, teamDisplayName, type LiveQuestion, type PublicPlayer, type PublicTeam, type StageView } from "../../../shared/types";
 import { audioOn, sfx } from "../audio";
 import { useTicker } from "../net";
@@ -33,6 +33,38 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
     }
     prevPhase.current = qz.phase;
   }, [qz.phase]);
+
+  // Long questions and answers: shrink the whole question until it fits the screen.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const fitKey = `${q?.id}|${qz.phase}|${q?.match?.teamId ?? ""}|${(qz.reveal?.results ?? []).length}|${qz.answeredIds.length}`;
+  useLayoutEffect(() => {
+    const fit = () => {
+      const body = bodyRef.current;
+      const main = mainRef.current;
+      if (!body || !main) return;
+      let z = 1;
+      main.style.zoom = "1";
+      // Measured on screen (zoom changes an element's own units, not its on-screen size).
+      const over = () => {
+        const m = main.getBoundingClientRect();
+        const b = body.getBoundingClientRect();
+        return m.bottom > b.bottom + 2 || m.right > b.right + 2;
+      };
+      while (over() && z > 0.5) {
+        z = Math.round((z - 0.05) * 100) / 100;
+        main.style.zoom = String(z);
+      }
+    };
+    fit();
+    // Pictures and fonts arrive late: check again once they have.
+    const timers = [300, 1200].map((ms) => window.setTimeout(fit, ms));
+    window.addEventListener("resize", fit);
+    return () => {
+      timers.forEach((x) => window.clearTimeout(x));
+      window.removeEventListener("resize", fit);
+    };
+  }, [fitKey]);
 
   if (!a) return null;
 
@@ -98,10 +130,10 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
           {open ? (left !== null ? formatClock(left) : qz.pausedMs != null ? `⏸ ${formatClock(qz.pausedMs)}` : "") : qz.phase === "closed" ? "Answers are in" : ""}
         </span>
       </header>
-      <div className="quiz-q__body">
+      <div className="quiz-q__body" ref={bodyRef}>
         {q.imageId && !q.pausedClip && <img className="quiz-q__image" src={imageUrl(q.imageId, view.eventCode)} alt="" />}
         {q.pausedClip && <PausedClip key={q.id} q={q} code={view.eventCode} revealed={!!revealed} />}
-        <div className="quiz-q__main">
+        <div className="quiz-q__main" ref={mainRef}>
           {q.type === "whowrote" && <p className="quiz-q__kicker">Who wrote this?</p>}
           {matchTeam && (
             <p className="quiz-q__kicker match-board__for" style={teamStyle(matchTeam)}>
@@ -320,7 +352,7 @@ function VoteBars({
   const ranked = all.length > keep + 1 ? all.slice(0, keep) : all;
   const rest = all.slice(ranked.length);
   return (
-    <ol className={`poll-bars quiz-q__bars${ranked.length > 4 ? " poll-bars--many" : ""}`}>
+    <ol className={`poll-bars quiz-q__bars${ranked.length > 4 ? " poll-bars--many" : ""}${ranked.some((c) => !teams.get(c.key) && c.label.length > 22) ? " poll-bars--long" : ""}`}>
       {ranked.map((c, i) => {
         const p = players.get(c.key);
         const t = teams.get(c.key);
