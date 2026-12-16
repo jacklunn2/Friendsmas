@@ -7759,3 +7759,95 @@ img.member__emoji {
 .match-board--text.match-board--6 {
   --cols: 3;
 }
+
+/* The question screen never grows wider than the TV: its one column can shrink, and so can the team chips. */
+.quiz-q {
+  grid-template-columns: minmax(0, 1fr);
+}
+.quiz-status--teams .quiz-chip {
+  flex: 0 1 auto;
+}
+.quiz-status--teams .quiz-chip__members {
+  flex: none;
+}
+/* Who's who with five or six photos: two rows of three, short enough for the "who" line at the reveal. */
+.match-board--photos.match-board--5 .match-item__photo,
+.match-board--photos.match-board--6 .match-item__photo {
+  height: 19vh;
+}
+.match-board--photos.match-board--revealed.match-board--5 .match-item__photo,
+.match-board--photos.match-board--revealed.match-board--6 .match-item__photo {
+  height: 15vh;
+}
+.match-board--photos.match-board--revealed .match-item__who {
+  font-size: 1.5vw;
+}
+.match-board--photos.match-board--revealed .match-item__avatar {
+  width: 2.3vw;
+  height: 2.3vw;
+}
+
+/* Long multiple-choice options: smaller text; really long ones one per row. */
+.quiz-options--long .quiz-option {
+  font-size: 1.7vw;
+  padding: 0.9vw 1.2vw;
+  line-height: 1.25;
+}
+.quiz-options--longer {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6vw;
+}
+.quiz-options--longer .quiz-option {
+  font-size: 1.55vw;
+  padding: 0.6vw 1.1vw;
+  line-height: 1.25;
+}
+.quiz-options--long .quiz-option__letter,
+.quiz-options--longer .quiz-option__letter {
+  width: 2.6vw;
+  height: 2.6vw;
+  font-size: 1.4vw;
+  flex: none;
+}
+/* Five or more teams answering: a slimmer strip of chips. */
+.quiz-status--compact {
+  gap: 0.5vw 0.6vw;
+}
+.quiz-status--compact .quiz-chip {
+  font-size: 1.35vw;
+  padding: 0.3vw 0.8vw 0.3vw 0.35vw;
+}
+.quiz-status--compact .quiz-chip__photo {
+  width: 2.6vw;
+  height: 2vw;
+}
+.quiz-status--compact .quiz-chip__avatar {
+  width: 1.9vw;
+  height: 1.9vw;
+  font-size: 1.1vw;
+}
+.quiz-status--compact .quiz-chip__value {
+  max-width: 14vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Missions wall: long team names stay clear of the PASSED / FAILED stamp. */
+.dossier__name {
+  padding-right: 9.5vw;
+  line-height: 1.15;
+}
+/* Who's who reveal with 5–6 photos: a bit shorter again so both rows show whole. */
+.match-board--photos.match-board--revealed.match-board--5 .match-item__photo,
+.match-board--photos.match-board--revealed.match-board--6 .match-item__photo { height: 12.5vh; }
+/* Individual answers: full team names, wrapping onto a second row rather than "Sleigh …". */
+.quiz-status--teams {
+  flex-wrap: wrap;
+  gap: 0.5vw 0.6vw;
+}
+.quiz-status--teams .quiz-chip {
+  flex: 0 0 auto;
+}
+.quiz-status--teams .quiz-chip__name {
+  max-width: 22vw;
+}

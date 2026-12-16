@@ -177,7 +177,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
           ) : q.clips ? (
             <ClipGrid key={q.id} q={q} code={view.eventCode} revealed={!!revealed} correctIndex={correctIndex ?? null} />
           ) : choices ? (
-            <ol className={`quiz-options quiz-options--${q.options.length}`}>
+            <ol className={`quiz-options quiz-options--${q.options.length}${optionsLength(q.options)}`}>
               {q.options.map((o, i) => (
                 <li key={i} className={`quiz-option${revealed ? (i === correctIndex ? " is-correct" : " is-dim") : ""}`}>
                   {q.type === "choice" && <span className="quiz-option__letter">{OPTION_LETTERS[i]}</span>}
@@ -220,7 +220,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
         </ul>
       )}
       {/* Who's who?: just the set while a team plays; the team's score shows at the reveal. */}
-      {(!q.match || revealed) && qz.kind !== "individual" && <ul className="quiz-status">
+      {(!q.match || revealed) && qz.kind !== "individual" && <ul className={`quiz-status${answerers.length > 4 ? " quiz-status--compact" : ""}`}>
         {answerers.map((x) => {
           const r = results.get(x.id);
           const state = revealed ? (r?.correct ? "right" : "wrong") : answered.has(x.id) ? "in" : "waiting";
@@ -244,6 +244,14 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
       </ul>}
     </section>
   );
+}
+
+/** Long answer options: smaller text (and one per row for really long ones), so four fit beside a picture. */
+function optionsLength(options: string[]): string {
+  const longest = Math.max(0, ...options.map((o) => o.length));
+  if (longest > 60) return " quiz-options--longer";
+  if (longest > 24) return " quiz-options--long";
+  return "";
 }
 
 /** Secret facts can be long: the longer they are (and the more of them), the smaller the text, so they always fit on the TV. */
