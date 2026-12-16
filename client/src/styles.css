@@ -7371,3 +7371,134 @@ img.member__emoji {
 .odds-editor__tier > .input:first-child {
   flex: 1 1 9rem;
 }
+
+/* A Beat the House game's intro: how the points work. */
+.house-points {
+  justify-self: center;
+  text-align: left;
+  max-width: 44vw;
+  padding: 1vw 1.6vw;
+  border-radius: 1vw;
+  background: rgba(8, 28, 22, 0.7);
+  border: 0.18vw solid rgba(242, 181, 68, 0.6);
+  animation: pop-in 700ms 900ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.house-points__title {
+  margin: 0 0 0.5vw;
+  font-size: 1.3vw;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--frost);
+}
+.house-points__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45vw;
+}
+.house-points__list li {
+  display: grid;
+  grid-template-columns: 4.2vw 1fr;
+  align-items: baseline;
+  gap: 0.6vw;
+  font-size: 1.55vw;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.house-points__pts {
+  font-weight: 800;
+  color: var(--brass);
+  font-size: 1.9vw;
+  text-align: right;
+}
+.activity-intro--odds .activity-intro__photo {
+  max-height: 26vh;
+}
+.activity-intro--odds .house-points {
+  max-width: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .house-points {
+    animation: none;
+  }
+}
+/* With the odds board beside it, the game's side is tighter so it all fits. */
+.activity-intro--odds .activity-intro__side {
+  gap: 0.8vw;
+}
+.activity-intro--odds .activity-intro__photo {
+  max-height: 22vh;
+}
+.activity-intro--odds .activity-intro__text {
+  gap: 0.6vw;
+}
+.activity-intro--odds .activity-intro__name {
+  font-size: 3.8vw;
+}
+.activity-intro--odds .activity-intro__kind {
+  font-size: 1.5vw;
+}
+.activity-intro--odds .house-call__ask {
+  font-size: 2.2vw;
+}
+.activity-intro--odds .house-call__house {
+  font-size: 3vw;
+}
+.activity-intro--odds .activity-intro__hint {
+  font-size: 1.5vw;
+  margin: 0;
+}
+/* The left-hand panel: how the points work, then the odds (if any). */
+.activity-intro--odds .house-points {
+  max-width: none;
+  padding: 0;
+  background: none;
+  border: none;
+  animation: none;
+}
+.odds-board__odds {
+  margin-top: 1.2vw;
+  padding-top: 1.1vw;
+  border-top: 0.12vw solid rgba(242, 181, 68, 0.4);
+}
+.odds-board__odds .odds-board__title {
+  font-size: 3.2vw;
+  margin-bottom: 0.7vw;
+}
+.odds-board__odds .odds-board__tiers {
+  gap: 0.6vw;
+}
+.odds-board__odds .odds-tier {
+  padding: 0.6vw 1vw;
+}
+.odds-board__odds .odds-tier__name {
+  font-size: 1.9vw;
+}
+.odds-board__odds .odds-tier__bonus {
+  font-size: 1.6vw;
+}
+.odds-board__odds .odds-tier__who {
+  margin-top: 0.4vw;
+}
+.odds-board__odds .odds-chip {
+  font-size: 1.35vw;
+}
+/* With no odds, the photo can be bigger again. */
+.activity-intro--odds:not(:has(.odds-board__odds)) .activity-intro__photo {
+  max-height: 40vh;
+}
+.activity-intro--odds .house-points {
+  justify-self: stretch;
+}
+/* No odds: just the points, a little bigger. */
+.odds-board:not(:has(.odds-board__odds)) .house-points__title {
+  font-size: 1.6vw;
+}
+.odds-board:not(:has(.odds-board__odds)) .house-points__list li {
+  font-size: 2vw;
+}
+.odds-board:not(:has(.odds-board__odds)) .house-points__pts {
+  font-size: 2.5vw;
+}

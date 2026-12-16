@@ -67,11 +67,14 @@ export function ActivityIntro({ view, serverNow }: { view: StageView; serverNow:
       </div>
   );
   const photo = a.imageId && <img className="activity-intro__photo" src={imageUrl(a.imageId, view.eventCode)} alt="" />;
-  if (odds) {
-    // The odds board on the left; the photo and the game on the right.
+  if (a.housePlays && a.house) {
+    // A Beat the House game: how the points work (and the odds, once set) on the left; the photo and the game on the right.
     return (
       <section className="scene activity-intro activity-intro--odds">
-        <OddsBoard odds={odds} view={view} />
+        <div className="odds-board">
+          <HousePoints teamPoints={a.house.teamPoints} housePoints={a.house.housePoints} odds={!!odds} />
+          {odds && <OddsBoard odds={odds} view={view} />}
+        </div>
         <div className="activity-intro__side">
           {photo}
           {text}
@@ -87,11 +90,36 @@ export function ActivityIntro({ view, serverNow }: { view: StageView; serverNow:
   );
 }
 
+/** How a Beat the House game scores, under its name on the TV. The odds line only once there's an odds board. */
+function HousePoints({ teamPoints, housePoints, odds }: { teamPoints: number; housePoints: number; odds: boolean }) {
+  return (
+    <div className="house-points">
+      <p className="house-points__title">How the points work</p>
+      <ul className="house-points__list">
+        <li>
+          <span className="house-points__pts">+{teamPoints}</span>
+          <span>for every team that beats the House</span>
+        </li>
+        <li>
+          <span className="house-points__pts">+{housePoints}</span>
+          <span>to the House if nobody beats it</span>
+        </li>
+        {odds && (
+          <li>
+            <span className="house-points__pts">🎲</span>
+            <span>Win it and collect your odds bonus below (the House included)</span>
+          </li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
 /** The odds for this game, set (secretly) by an earlier poll: each tier with its bonus and who's in it. */
 function OddsBoard({ odds, view }: { odds: OddsBoardView; view: StageView }) {
   const teams = new Map(view.teams.map((t) => [t.id, t]));
   return (
-    <div className="odds-board">
+    <div className="odds-board__odds">
       <p className="odds-board__kicker">Remember that poll? 🎲</p>
       <h2 className="odds-board__title">The odds</h2>
       <ol className="odds-board__tiers">
@@ -122,7 +150,6 @@ function OddsBoard({ odds, view }: { odds: OddsBoardView; view: StageView }) {
           </li>
         ))}
       </ol>
-      <p className="odds-board__foot">Win the game and you get your bonus on top.</p>
     </div>
   );
 }
