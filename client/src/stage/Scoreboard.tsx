@@ -193,7 +193,7 @@ export function ActivityResults({ view }: { view: StageView }) {
         <p className="board__kicker">Results</p>
         <h1 className="board__title">{a.name}</h1>
       </header>
-      <ol className="board__rows">
+      <ol className={boardRows(res.rows.length + (res.house !== null ? 1 : 0))}>
         {res.rows.map((r, i) => {
           const team = teams.get(r.teamId);
           if (!team) return null;
@@ -234,6 +234,11 @@ export function ActivityResults({ view }: { view: StageView }) {
 export function Standings({ view }: { view: StageView }) {
   const final = !!view.standings?.final && view.stage.screen === "final";
   return final ? <FinalBoard view={view} /> : <StandingsBoard view={view} />;
+}
+
+/** The list of places: compact once there are six or more (six teams and the House fit on screen). */
+function boardRows(n: number): string {
+  return `board__rows${n >= 6 ? " board__rows--many" : ""}`;
 }
 
 /** Final steps already played on this TV (seq:hidden), so a reload doesn't replay them. */
@@ -297,7 +302,7 @@ function FinalBoard({ view }: { view: StageView }) {
         <h1 className="board__title">Final results</h1>
         {rows.some((r) => r.missionPoints != null) && <p className="board__sub">With the secret mission points added</p>}
       </header>
-      <ol className="board__rows">
+      <ol className={boardRows(hidden + entries.length)}>
         {Array.from({ length: hidden }, (_, i) => (
           <li key={`hidden-${i}`} className="board-row board-row--mystery">
             <span className="board-row__place">{ordinal(i + 1)}</span>
@@ -369,7 +374,7 @@ function StandingsBoard({ view }: { view: StageView }) {
         <h1 className="board__title">{final ? "Final results" : "The leaderboard"}</h1>
         {final && rows.some((r) => r.missionPoints != null) && <p className="board__sub">With the secret mission points added</p>}
       </header>
-      <ol className="board__rows">
+      <ol className={boardRows(rows.length + (st?.house ? 1 : 0))}>
         {rows.map((r, i) => {
           const team = teams.get(r.teamId);
           if (!team) return null;
