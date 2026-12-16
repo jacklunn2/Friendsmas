@@ -3030,7 +3030,7 @@ img.member__emoji {
   grid-template-areas:
     "head side"
     "menu side"
-    "here side";
+    "menu side";
   gap: 1.4vw 3vw;
 }
 .welcome__head {
@@ -4917,7 +4917,7 @@ img.member__emoji {
   grid-template-areas:
     "head head side"
     "menu photos side"
-    "here here side";
+    "menu photos side";
   column-gap: 2.4vw;
 }
 .welcome__photos {
@@ -5173,7 +5173,7 @@ img.member__emoji {
   grid-template-areas:
     "head photos side"
     "menu photos side"
-    "here photos side";
+    "menu photos side";
   column-gap: 2vw;
 }
 .welcome--photos .welcome__wordmark {

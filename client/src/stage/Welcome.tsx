@@ -88,8 +88,6 @@ export function Welcome({ view, trophyUrl }: { view: StageView; trophyUrl: strin
       .catch(() => setQr(""));
   }, [joinUrl]);
 
-  const joined = view.players.filter((p) => p.status === "joined" || p.status === "left");
-  const expected = view.players.filter((p) => p.status === "expected");
   const menu = view.menu.filter((m) => players.has(m.playerId));
   const groups = DISH_CATEGORIES.map((c) => ({ c, items: menu.filter((m) => m.category === c) })).filter((g) => g.items.length);
   const dense = menu.length > 12;
@@ -165,19 +163,6 @@ export function Welcome({ view, trophyUrl }: { view: StageView; trophyUrl: strin
         </div>
       </aside>
 
-      <footer className="welcome__here">
-        <span className="welcome__count">
-          {joined.length === 0 ? "Waiting for the first guest" : `${joined.length} here${expected.length ? `, ${expected.length} on the way` : ""}`}
-        </span>
-        <ul className="welcome__faces">
-          {joined.map((p) => (
-            <li key={p.id} className="welcome__face" title={p.name}>
-              <Avatar player={p} className="welcome__face-photo" />
-              <span className="welcome__face-name">{p.name}</span>
-            </li>
-          ))}
-        </ul>
-      </footer>
     </section>
   );
 }

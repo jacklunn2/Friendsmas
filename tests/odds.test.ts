@@ -247,3 +247,30 @@ describe("reordering the running order", () => {
     expect(s.runSheet![3]).toBe(r3);
   });
 });
+
+describe("rehearsals with the hosts playing", () => {
+  it("always put Jack and Finn on the same team", () => {
+    for (let run = 0; run < 25; run++) {
+      const s = migrate(freshState(T0));
+      runAction(s, HOST, "guest.add", { names: "Jack\nFinn" }, T0);
+      for (const p of s.players) runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
+      for (const p of s.players) p.house = true;
+      const [jack, finn] = s.players;
+      runAction(s, HOST, "rehearsal.start", { count: 6, playerIds: [jack.id, finn.id] }, T0);
+      runAction(s, HOST, "draw.lock", {}, T0);
+      expect(jack.teamId).toBeTruthy();
+      expect(jack.teamId).toBe(finn.teamId);
+      expect(s.teams.find((t) => t.id === jack.teamId)!.memberIds).toHaveLength(2);
+    }
+  });
+
+  it("can't keep them together if they're on the keep-apart list", () => {
+    const s = migrate(freshState(T0));
+    runAction(s, HOST, "guest.add", { names: "Jack\nFinn" }, T0);
+    for (const p of s.players) runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
+    for (const p of s.players) p.house = true;
+    s.keepApart = [[s.players[0].id, s.players[1].id]];
+    runAction(s, HOST, "rehearsal.start", { count: 4, playerIds: s.players.map((p) => p.id) }, T0);
+    expect(() => runAction(s, HOST, "draw.lock", {}, T0)).toThrow(/keep-apart/);
+  });
+});

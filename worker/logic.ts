@@ -160,6 +160,11 @@ function lockDraw(s: ServerState, now: number): ActionResult {
   // Shuffle until no keep-apart pair shares a team. Every arrangement that keeps
   // them apart is equally likely; it's still a fair random draw.
   const pairs = livePairs(s);
+  // In a rehearsal, the hosts (Jack and Finn) who play are always on the same team.
+  const hosts = s.rehearsal ? eligible.filter((p) => p.house).map((p) => p.id) : [];
+  if (hosts.length > Math.max(...sizes)) throw new UserError("There are more hosts playing than fit on one team.");
+  if (hosts.length > 1 && !apartOk(pairs, hosts)) throw new UserError("The hosts are on the keep-apart list, but in a rehearsal they play on the same team. Remove that pair first.");
+  const together = (ids: string[]) => hosts.length < 2 || hosts.every((h) => ids.includes(h)) || !hosts.some((h) => ids.includes(h));
   let order: string[] = [];
   let shuffledSizes: number[] = [];
   let found = false;
@@ -167,7 +172,10 @@ function lockDraw(s: ServerState, now: number): ActionResult {
     order = shuffle(eligible.map((p) => p.id));
     shuffledSizes = shuffle(sizes);
     let at = 0;
-    found = shuffledSizes.every((size) => apartOk(pairs, order.slice(at, (at += size))));
+    found = shuffledSizes.every((size) => {
+      const ids = order.slice(at, (at += size));
+      return apartOk(pairs, ids) && together(ids);
+    });
   }
   if (!found) throw new UserError("The draw can't keep everyone on the keep-apart list on different teams. Remove a pair and try again.");
   const teams: ServerTeam[] = [];
