@@ -58,7 +58,7 @@ export function TeamCard({ team, players, showSeats, highlightId, size = "md", f
     <article className={`team-card team-card--${size}`} style={teamStyle(team)}>
       <header className="team-card__head">
         <TeamPhoto team={team} className="team-card__photo" />
-        <h3 className={`team-card__name${team.name ? "" : " team-card__name--pending"}`}>{teamDisplayName(team)}</h3>
+        <h3 className={`team-card__name${team.name ? nameSize(teamDisplayName(team)) : " team-card__name--pending"}`}>{teamDisplayName(team)}</h3>
       </header>
       <ul className="team-card__members">
         {team.memberIds.map((id) => {
@@ -117,4 +117,13 @@ export function playerMap(players: PublicPlayer[]): Map<string, PublicPlayer> {
 
 export function Wordmark({ className = "" }: { className?: string }) {
   return <span className={`wordmark ${className}`}>Friendsmas</span>;
+}
+
+/** Longer team names get smaller text so they stay inside their card. */
+function nameSize(name: string): string {
+  const n = [...name].length;
+  if (n > 18) return " team-card__name--xs";
+  if (n > 12) return " team-card__name--s";
+  if (n > 8) return " team-card__name--m";
+  return "";
 }
