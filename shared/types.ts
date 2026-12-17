@@ -944,7 +944,7 @@ export interface ClientRequest {
 export const EVENT_DATE = "2026-12-19";
 export const EVENT_DATE_LABEL = "Saturday 19 December";
 
-export const SPIN_MS = 8000;
+export const SPIN_MS = 11000;
 export const FINAL_REVEAL_MS = 5600;
 export const NAMING_MS = 120_000;
 export const TEAM_NAME_MAX = 24;

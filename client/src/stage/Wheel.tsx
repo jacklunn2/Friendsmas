@@ -25,8 +25,9 @@ const RIM = 252; // marquee ring radius
 const BULBS = 28;
 const SEGMENT_FILLS = ["#1f5747", "#d63c55", "#f2b544", "#2b6c5a", "#b8324a", "#e5a83a"];
 
+/** Fast start, then a long, gentle slow-down that creeps into place (no sudden stop). */
 function ease(t: number) {
-  return 1 - Math.pow(1 - t, 4);
+  return 1 - Math.pow(1 - t, 3.2);
 }
 
 function polar(angleDeg: number, r: number) {
@@ -46,7 +47,7 @@ function segmentPath(start: number, end: number) {
  * land on, and choreographs a spin that ends there.
  */
 export function Wheel({ names, spin, durationMs, winnerId, onTick, onLanded, onHubClick }: Props) {
-  const groupRef = useRef<SVGGElement>(null);
+  const groupRef = useRef<HTMLDivElement>(null);
   const rotation = useRef(0);
   const [spinning, setSpinning] = useState(false);
   const n = names.length;
@@ -62,7 +63,7 @@ export function Wheel({ names, spin, durationMs, winnerId, onTick, onLanded, onH
 
   // Keep the drawn rotation in sync when the list of names changes.
   useEffect(() => {
-    groupRef.current?.setAttribute("transform", `rotate(${rotation.current})`);
+    if (groupRef.current) groupRef.current.style.transform = `rotate(${rotation.current}deg)`;
   }, [names]);
 
   useEffect(() => {
@@ -77,7 +78,7 @@ export function Wheel({ names, spin, durationMs, winnerId, onTick, onLanded, onH
     const finalMod = (((-((index + 0.5) * seg + jitter)) % 360) + 360) % 360;
     const start = rotation.current;
     const startMod = ((start % 360) + 360) % 360;
-    const turns = reduced ? 1 : 5;
+    const turns = reduced ? 1 : 6;
     const end = start + 360 * turns + ((finalMod - startMod + 360) % 360);
     const duration = reduced ? Math.min(1500, durationMs) : durationMs;
     let lastSegment = Math.floor(((((-start) % 360) + 360) % 360) / seg);
@@ -90,7 +91,8 @@ export function Wheel({ names, spin, durationMs, winnerId, onTick, onLanded, onH
       const t = Math.min(1, (now - t0) / duration);
       const angle = start + (end - start) * ease(t);
       rotation.current = angle;
-      groupRef.current?.setAttribute("transform", `rotate(${angle})`);
+      // The wheel face is its own layer: the TV just turns a ready-drawn picture.
+      if (groupRef.current) groupRef.current.style.transform = `rotate(${angle}deg)`;
       const under = Math.floor(((((-angle) % 360) + 360) % 360) / seg);
       if (under !== lastSegment) {
         lastSegment = under;
@@ -121,24 +123,30 @@ export function Wheel({ names, spin, durationMs, winnerId, onTick, onLanded, onH
   );
 
   return (
-    <div className={`wheel${spinning ? " is-spinning" : ""}`}>
-      <svg viewBox="-280 -290 560 570" role="img" aria-label={`Wheel with ${n} names`}>
+    <div className={`wheel${spinning ? " is-spinning" : ""}`} role="img" aria-label={`Wheel with ${n} names`}>
+      <svg viewBox="-280 -290 560 570" className="wheel__layer" aria-hidden>
         <defs>
           <radialGradient id="rim-glow" r="0.5">
             <stop offset="0.86" stopColor="#f2b544" stopOpacity="0" />
             <stop offset="0.95" stopColor="#f2b544" stopOpacity="0.18" />
             <stop offset="1" stopColor="#f2b544" stopOpacity="0" />
           </radialGradient>
-          {/* In each label's own (rotated) coordinates, so one clip fits every segment. */}
-          <clipPath id="wheel-photo-clip">
-            <circle cx={photoX} cy={0} r={photoR} />
-          </clipPath>
         </defs>
         <circle r={RIM + 22} fill="url(#rim-glow)" />
         <circle r={RIM + 13} className="wheel__rim" />
         <circle r={RIM - 13} className="wheel__rim-inner" />
         {bulbs}
-        <g ref={groupRef}>
+      </svg>
+      <div className="wheel__rotor" ref={groupRef}>
+      <svg viewBox="-280 -290 560 570" className="wheel__layer" aria-hidden>
+        <defs>
+          
+          {/* In each label's own (rotated) coordinates, so one clip fits every segment. */}
+          <clipPath id="wheel-photo-clip">
+            <circle cx={photoX} cy={0} r={photoR} />
+          </clipPath>
+        </defs>
+        <g>
           {names.map((x, i) => {
             const start = i * seg;
             const mid = start + seg / 2;
@@ -198,6 +206,9 @@ export function Wheel({ names, spin, durationMs, winnerId, onTick, onLanded, onH
             return <line key={`div-${i}`} x1={0} y1={0} x2={x} y2={y} className="segment__divider" />;
           })}
         </g>
+      </svg>
+      </div>
+      <svg viewBox="-280 -290 560 570" className="wheel__layer wheel__layer--top" aria-hidden={!onHubClick}>
         <circle r={R} className="wheel__edge" />
         <g
           className={`wheel__hub-group${onHubClick && !spinning ? " is-ready" : ""}`}
