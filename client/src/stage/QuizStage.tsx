@@ -87,7 +87,13 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
   if (q.type === "section") {
     return (
       <section key={q.id} className={`scene section-card${q.imageId ? " has-cover" : ""}`}>
-        {q.imageId && <img className="section-card__cover" src={imageUrl(q.imageId, view.eventCode)} alt="" />}
+        {q.imageId && (
+          <>
+            {/* The whole picture, never cropped; a blurred copy fills the edges. */}
+            <img className="section-card__backdrop" src={imageUrl(q.imageId, view.eventCode)} alt="" aria-hidden />
+            <img className="section-card__cover" src={imageUrl(q.imageId, view.eventCode)} alt="" />
+          </>
+        )}
         <div className="section-card__text">
           <p className="section-card__kicker">{a.name}</p>
           <h1 className="section-card__title">{q.prompt}</h1>

@@ -7961,3 +7961,27 @@ img.member__emoji {
 .team-card__head > :not(.team-card__name) {
   flex: none;
 }
+
+/* Section covers: show the whole picture (no cropping), with a blurred copy filling the edges. */
+.section-card__backdrop {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  object-fit: cover;
+  filter: blur(28px) brightness(0.55);
+}
+.section-card__cover {
+  object-fit: contain;
+  animation: section-settle 1.2s ease-out both;
+}
+@keyframes section-settle {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
