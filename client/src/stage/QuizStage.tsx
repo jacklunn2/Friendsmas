@@ -137,7 +137,13 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
         </span>
       </header>
       <div className="quiz-q__body" ref={bodyRef}>
-        {q.imageId && !q.pausedClip && <img className="quiz-q__image" src={imageUrl(q.imageId, view.eventCode)} alt="" />}
+        {q.imageId && !q.pausedClip && (
+          <div className="quiz-q__media">
+            <img className="quiz-q__image" src={imageUrl(q.imageId, view.eventCode)} alt="" />
+            {/* With a picture, the "on your own" line goes under it, leaving the question side for the answers. */}
+            {q.solo && <SoloKicker q={q} />}
+          </div>
+        )}
         {q.pausedClip && <PausedClip key={q.id} q={q} code={view.eventCode} revealed={!!revealed} />}
         <div className="quiz-q__main" ref={mainRef}>
           {q.type === "whowrote" && <p className="quiz-q__kicker">Who wrote this?</p>}
@@ -146,14 +152,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
               <TeamPhoto team={matchTeam} className="team-photo--inline" />🎯 {teamDisplayName(matchTeam)}'s turn{q.match!.turns > 1 ? ` (${q.match!.turn} of ${q.match!.turns})` : ""}
             </p>
           )}
-          {q.solo && (
-            <p className="quiz-q__kicker">
-              📱 Everyone on their own ·{" "}
-              {q.type === "poll"
-                ? `+${q.points} each for voting with the majority`
-                : `+${q.points} to the team if either of you is closest`}
-            </p>
-          )}
+          {q.solo && !(q.imageId && !q.pausedClip) && <SoloKicker q={q} />}
           <h1 className={`quiz-q__prompt${q.type === "whowrote" ? " quiz-q__prompt--fact" : ""}`}>{q.type === "whowrote" ? `“${q.prompt}”` : q.prompt}</h1>
           {q.match ? (
             <MatchBoard
@@ -610,5 +609,13 @@ function PausedClip({ q, code, revealed }: { q: LiveQuestion; code: string; reve
     <div className={`paused-clip${full ? " is-full" : ""}`}>
       <video ref={ref} className="paused-clip__video" src={src} playsInline preload="auto" onEnded={() => setFull(false)} />
     </div>
+  );
+}
+
+function SoloKicker({ q }: { q: LiveQuestion }) {
+  return (
+    <p className="quiz-q__kicker">
+      📱 Everyone on their own · {q.type === "poll" ? `+${q.points} each for voting with the majority` : `+${q.points} to the team if either of you is closest`}
+    </p>
   );
 }

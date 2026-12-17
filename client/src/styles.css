@@ -8777,3 +8777,12 @@ body.is-stage {
   background: #000;
   overflow: hidden;
 }
+
+/* A question's picture, with the "everyone on their own" line under it. */
+.quiz-q__media {
+  display: grid;
+  gap: 1.2vw;
+  gap: 1.2cqw;
+  align-content: start;
+  min-width: 0;
+}
