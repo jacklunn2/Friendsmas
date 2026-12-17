@@ -2,7 +2,7 @@
 // slideshow, the trophy, and the QR code to join. It updates live as guests
 // arrive and answer the questionnaire.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { DISH_CATEGORIES, DISH_CATEGORY_LABEL, imageUrl, type Memory, type PastWinner, type StageView } from "../../../shared/types";
 import { Avatar, playerMap, Wordmark } from "../ui";
@@ -91,6 +91,35 @@ export function Welcome({ view, trophyUrl }: { view: StageView; trophyUrl: strin
   const menu = view.menu.filter((m) => players.has(m.playerId));
   const groups = DISH_CATEGORIES.map((c) => ({ c, items: menu.filter((m) => m.category === c) })).filter((g) => g.items.length);
   const dense = menu.length > 12;
+  // However long the menu gets, shrink it until it fits its corner of the screen.
+  const menuRef = useRef<HTMLDivElement>(null);
+  const groupsRef = useRef<HTMLDivElement>(null);
+  const menuKey = menu.map((m) => `${m.dishId}:${m.dish}:${m.dietary ?? ""}:${m.withIds.length}`).join("|");
+  useLayoutEffect(() => {
+    const fit = () => {
+      const box = menuRef.current;
+      const g = groupsRef.current;
+      if (!box || !g) return;
+      let z = 1;
+      g.style.zoom = "1";
+      const over = () => {
+        const b = box.getBoundingClientRect();
+        const r = g.getBoundingClientRect();
+        return r.bottom > b.bottom + 1 || g.scrollWidth > g.clientWidth + 1;
+      };
+      while (over() && z > 0.5) {
+        z = Math.round((z - 0.05) * 100) / 100;
+        g.style.zoom = String(z);
+      }
+    };
+    fit();
+    const timers = [300, 1500].map((ms) => window.setTimeout(fit, ms));
+    window.addEventListener("resize", fit);
+    return () => {
+      timers.forEach((x) => window.clearTimeout(x));
+      window.removeEventListener("resize", fit);
+    };
+  }, [menuKey]);
   const slides = useMemo(() => slidesFrom(view.memories, view.prize.pastWinners), [view.memories, view.prize.pastWinners]);
   const photo = usePhotoIndex(slides.length);
   const photos = slides.length > 0;
@@ -106,10 +135,10 @@ export function Welcome({ view, trophyUrl }: { view: StageView; trophyUrl: strin
           <Slideshow slides={slides} index={photo} code={view.eventCode} />
         </div>
       )}
-      <div className={`welcome__menu${dense ? " is-dense" : ""}`}>
+      <div className={`welcome__menu${dense ? " is-dense" : ""}`} ref={menuRef}>
         <h2 className="welcome__title">Today's menu</h2>
         {groups.length ? (
-          <div className="welcome__groups">
+          <div className="welcome__groups" ref={groupsRef}>
             {groups.map(({ c, items }) => (
               <section key={c} className="welcome__group">
                 <h3 className="welcome__group-title">
@@ -128,10 +157,7 @@ export function Welcome({ view, trophyUrl }: { view: StageView; trophyUrl: strin
                         </span>
                         <span className="welcome__dish-text">
                           <span className="welcome__dish-name">{m.dish}</span>
-                          <span className="welcome__dish-by">
-                            {cooks.map((c) => c!.name).join(" & ")}
-                            {m.dietary && <span className="welcome__dish-diet"> · {m.dietary}</span>}
-                          </span>
+                          {m.dietary && <span className="welcome__dish-by welcome__dish-diet">{m.dietary}</span>}
                         </span>
                       </li>
                     );

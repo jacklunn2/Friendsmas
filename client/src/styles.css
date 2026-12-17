@@ -7875,3 +7875,28 @@ img.member__emoji {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
+
+/* Today's menu: photos only (no names), whole photos (room for the gold ring), dish names wrap instead of "…". */
+.welcome__menu {
+  padding: 0.3vw 0 0 0.35vw;
+}
+.welcome__dish-photo {
+  flex: none;
+}
+.welcome__dish-name,
+.welcome--photos .welcome__dish-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.welcome__dish-diet {
+  font-size: 1vw;
+}
+/* Dietary notes are short: always shown whole, beside the dish. */
+.welcome--photos .welcome__dish-by.welcome__dish-diet {
+  flex: none;
+  overflow: visible;
+}
