@@ -761,7 +761,7 @@ export async function announceHouse(): Promise<void> {
 
 /** Section dividers with a recorded announcement (public/sounds/section-*.mp3), matched by title. */
 const SECTION_CLIPS: { key: string; titles: string[] }[] = [
-  { key: "section-face-mash", titles: ["face mash", "facemash"] },
+  { key: "section-who-is-in-the-mash", titles: ["who is in the mash", "whos in the mash", "face mash", "facemash"] },
   { key: "section-whos-who", titles: ["whos who"] },
   { key: "section-do-you-know-the-house", titles: ["do you know the house"] },
   { key: "section-polls", titles: ["polls", "poll", "poll time", "the polls"] },
