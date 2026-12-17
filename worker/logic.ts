@@ -159,7 +159,9 @@ function lockDraw(s: ServerState, now: number): ActionResult {
 
   // Shuffle until no keep-apart pair shares a team. Every arrangement that keeps
   // them apart is equally likely; it's still a fair random draw.
-  const pairs = livePairs(s);
+  // Rehearsal stand-ins keep the same keep-apart pairs as the guests they play as.
+  const asStandIn = (id: string) => s.players.find((x) => x.standInFor === id && eligible.includes(x))?.id ?? id;
+  const pairs = s.rehearsal ? livePairs(s).map(([a, b]) => [asStandIn(a), asStandIn(b)] as [string, string]) : livePairs(s);
   // In a rehearsal, the real people playing (Jack and Finn) are always on the same team, hosts or not.
   // With more real guests than fit on one team, just the hosts among them are kept together.
   const real = s.rehearsal ? eligible.filter((p) => !p.isTest) : [];
@@ -385,8 +387,20 @@ const host: Record<string, Handler> = {
       if (pl.status !== "joined") throw new UserError(`${pl.name} hasn't joined on their phone yet, so they can't play.`);
     }
     const count = Math.min(12, Math.max(0, Number.isFinite(Number(p.count)) ? Math.round(Number(p.count)) : 6));
-    if (count + real.length < 2) throw new UserError("A rehearsal needs at least two players.");
-    const existing = s.players.filter((x) => x.isTest).length;
+    // Test guests can stand in for the real guests: same name, photo and survey
+    // answers, so the questions look real, but the test guest does the answering.
+    const playing = new Set(real.map((pl) => pl.id));
+    const standFor = p.asGuests === true ? s.players.filter((pl) => !pl.isTest && !pl.house && !playing.has(pl.id) && pl.status === "joined") : [];
+    if (count + real.length + standFor.length < 2) throw new UserError("A rehearsal needs at least two players.");
+    for (const g of standFor) {
+      s.players.push({
+        id: newId(s, "p"), name: g.name, emoji: g.emoji, status: "joined", teamId: null, isTest: true, token: null, joinedAt: now,
+        rejoinCode: null, rejoinExpires: null, createdAt: now, standInFor: g.id, photo: g.photo ?? null,
+        answers: g.answers ? structuredClone(g.answers) : null, snaps: g.snaps ? { ...g.snaps } : undefined,
+      });
+      fillTestSurvey(s.players[s.players.length - 1], now);
+    }
+    const existing = s.players.filter((x) => x.isTest && !x.standInFor).length;
     for (let i = 1; i <= count; i++) {
       s.players.push({
         id: newId(s, "p"), name: `Test guest ${existing + i}`, emoji: pick(AVATARS), status: "joined",
@@ -395,7 +409,7 @@ const host: Record<string, Handler> = {
       fillTestSurvey(s.players[s.players.length - 1], now);
     }
     s.rehearsal = { startedAt: now, playerIds: real.map((pl) => pl.id), missionsBefore: structuredClone(s.missions.assigned) };
-    const who = [count ? `${count} test guests` : "", ...real.map((pl) => pl.name)].filter(Boolean).join(", ");
+    const who = [standFor.length ? `${standFor.length} test guests playing as your guests` : "", count ? `${count} test guests` : "", ...real.map((pl) => pl.name)].filter(Boolean).join(", ");
     return { audit: ["rehearsal.start", `Rehearsal started: ${who}`] };
   },
 

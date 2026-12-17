@@ -50,6 +50,8 @@ export interface ServerPlayer {
   snaps?: Partial<Record<SnapKind, string>>;
   /** Phones with notifications turned on (Web Push subscriptions). */
   push?: { endpoint: string; keys: { p256dh: string; auth: string } }[];
+  /** Rehearsals: the real guest this test guest plays as (their name, photo and survey answers). */
+  standInFor?: string;
 }
 
 export interface Questionnaire {

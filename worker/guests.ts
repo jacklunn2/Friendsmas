@@ -209,7 +209,12 @@ function joinNames(names: string[]): string {
 
 /** Every secret fact, with its writer. */
 export function allFacts(s: ServerState): { id: string; text: string; playerId: string }[] {
-  return s.players.flatMap((p) => (p.answers?.facts ?? []).map((f) => ({ ...f, playerId: p.id })));
+  // In a rehearsal, a fact copied to a stand-in belongs to the stand-in (who's playing), not the real guest.
+  const owners = s.rehearsal ? [...s.players.filter((p) => p.standInFor), ...s.players.filter((p) => !p.standInFor)] : s.players;
+  const seen = new Set<string>();
+  return owners.flatMap((p) =>
+    (p.answers?.facts ?? []).filter((f) => !seen.has(f.id) && seen.add(f.id)).map((f) => ({ ...f, playerId: p.id })),
+  );
 }
 
 /** Makes a guest one of the hosts (the House) or a player. Only before they're on a team. */

@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { FINAL_REVEAL_MS, SPIN_MS } from "../shared/types";
 import { runAction, type Actor } from "../worker/logic";
+import { factFor } from "../worker/quiz";
+import { stageView } from "../worker/views";
 import { freshState, migrate, type ServerState } from "../worker/state";
 
 const HOST: Actor = { role: "host", playerId: null };
@@ -98,5 +100,69 @@ describe("test guests in a rehearsal", () => {
     runAction(s, HOST, "quiz.open", { index: 0 }, now);
     runAction(s, HOST, "quiz.close", { at: 0 }, now + 1000);
     expect(Object.keys(s.quiz.answers[quiz]?.[qid] ?? {})).toHaveLength(0);
+  });
+});
+
+describe("test guests playing as the real guests", () => {
+  function withGuests() {
+    const s = freshState(T0);
+    runAction(s, HOST, "guest.add", { names: "Jack\nAmy\nCarissa\nTallulah\nFleur\nSam" }, T0);
+    for (const p of [...s.players]) runAction(s, { role: "player", playerId: null }, "player.claim", { playerId: p.id, emoji: "🎅" }, T0);
+    migrate(s);
+    const [jack, amy, carissa] = s.players;
+    amy.photo = 3;
+    amy.snaps = { baby: "snap-amy-baby", oldest: "snap-amy-old" };
+    runAction(s, HOST, "guest.answers", { playerId: amy.id, dishes: [{ dish: "Trifle", category: "dessert", dietary: "" }], facts: ["Amy once met the Pope"], screenMinutes: 200 }, T0);
+    runAction(s, HOST, "guest.answers", { playerId: carissa.id, dishes: [{ dish: "Ham", category: "main", dietary: "" }], facts: ["Carissa has a pet eel"], screenMinutes: 90 }, T0);
+    return { s, jack, amy, carissa };
+  }
+
+  it("copies each real guest's name, photo and answers, leaves the real guests alone, and clears up after", () => {
+    const { s, jack, amy } = withGuests();
+    const before = structuredClone(amy);
+    runAction(s, HOST, "rehearsal.start", { count: 0, asGuests: true, playerIds: [jack.id] }, T0);
+    const standIns = s.players.filter((p) => p.standInFor);
+    // Everyone but Jack (playing himself) gets a stand-in.
+    expect(standIns.map((p) => p.name).sort()).toEqual(["Amy", "Carissa", "Fleur", "Sam", "Tallulah"]);
+    const amyStand = standIns.find((p) => p.standInFor === amy.id)!;
+    expect(amyStand.isTest).toBe(true);
+    expect(amyStand.photo).toBe(3);
+    expect(amyStand.snaps).toEqual(amy.snaps);
+    expect(amyStand.answers!.facts.map((f) => f.text)).toEqual(["Amy once met the Pope"]);
+    expect(amyStand.answers!.screenMinutes).toBe(200);
+    expect(s.players.find((p) => p.id === amy.id)).toEqual(before);
+    runAction(s, HOST, "rehearsal.end", { confirm: true }, T0 + 10);
+    expect(s.players.some((p) => p.isTest)).toBe(false);
+    expect(s.players.find((p) => p.id === amy.id)).toMatchObject({ name: "Amy", photo: 3, snaps: amy.snaps });
+  });
+
+  it("makes the stand-in the writer of a real guest's secret fact, so test teams can guess it", () => {
+    const { s, jack, amy } = withGuests();
+    const factId = amy.answers!.facts[0].id;
+    runAction(s, HOST, "rehearsal.start", { count: 0, asGuests: true, playerIds: [jack.id] }, T0);
+    runAction(s, HOST, "draw.lock", { oddFallback: "three" }, T0);
+    let now = T0 + 1000;
+    while (s.draw.phase !== "complete") {
+      runAction(s, HOST, "draw.spin", { expectedStep: s.draw.step }, now);
+      now += SPIN_MS + FINAL_REVEAL_MS;
+    }
+    const quiz = s.runSheet![0];
+    const { questionId } = runAction(s, HOST, "quiz.question.save", { activityId: quiz, question: { type: "whowrote", factId } }, now).data as { questionId: string };
+    runAction(s, HOST, "quiz.start", { activityId: quiz }, now);
+    runAction(s, HOST, "quiz.open", { index: 0 }, now);
+    runAction(s, HOST, "quiz.close", { at: 0 }, now + 5000);
+    runAction(s, HOST, "quiz.reveal", { at: 0 }, now + 6000);
+    const amyStand = s.players.find((p) => p.standInFor === amy.id)!;
+    expect(factFor(s, s.activities.find((a) => a.id === quiz)!.questions![0])?.playerId).toBe(amyStand.id);
+    expect(stageView(s, now + 6000).quiz?.reveal?.writerId).toBe(amyStand.id);
+    // The test guests answered for their teams.
+    expect(Object.keys(s.quiz.answers[quiz][questionId]).length).toBeGreaterThan(0);
+  });
+
+  it("doesn't make stand-ins for the hosts", () => {
+    const { s, jack } = withGuests();
+    runAction(s, HOST, "guest.house", { id: jack.id, on: true }, T0);
+    runAction(s, HOST, "rehearsal.start", { count: 0, asGuests: true }, T0);
+    expect(s.players.filter((p) => p.standInFor).map((p) => p.name).sort()).toEqual(["Amy", "Carissa", "Fleur", "Sam", "Tallulah"]);
   });
 });

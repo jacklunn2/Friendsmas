@@ -174,8 +174,10 @@ export class EventRoom extends DurableObject<Env> {
 
   private servePhoto(playerId: string, url: URL): Response {
     if (url.searchParams.get("c") !== this.state.eventCode) return new Response("Not found", { status: 404 });
+    // A rehearsal stand-in shows the photo of the guest it plays as.
+    const owner = this.state.players.find((p) => p.id === playerId)?.standInFor ?? playerId;
     const row = this.ctx.storage.sql
-      .exec<{ data: ArrayBuffer }>("SELECT data FROM photos WHERE player_id = ?", playerId)
+      .exec<{ data: ArrayBuffer }>("SELECT data FROM photos WHERE player_id = ?", owner)
       .toArray()[0];
     if (!row) return new Response("Not found", { status: 404 });
     return new Response(row.data, {

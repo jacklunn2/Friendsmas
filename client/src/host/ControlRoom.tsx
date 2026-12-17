@@ -1345,13 +1345,16 @@ function RulesPanel({ view, run }: { view: HostView; run: Run }) {
 // real guests. Ending one clears only what it made.
 
 function RehearsalPanel({ view, run, onStarted }: { view: HostView; run: Run; onStarted: () => void }) {
-  const [count, setCount] = useState("6");
+  const [asGuests, setAsGuests] = useState(true);
+  const [count, setCount] = useState("0");
   const canStart = view.draw.phase === "draft" && !view.ledger.some((e) => !e.voided);
   // Real guests who could play on their own phones: they need to have joined. The hosts are ticked to start with.
   const joined = view.roster.filter((p) => !p.isTest && p.status === "joined").sort((a, b) => Number(!!b.house) - Number(!!a.house) || a.name.localeCompare(b.name));
   const [picked, setPicked] = useState<string[]>(() => joined.filter((p) => p.house).map((p) => p.id));
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
   const notJoined = view.roster.filter((p) => !p.isTest && p.status === "expected");
+  // Who the test guests would play as: everyone else who's joined, except the hosts (the House).
+  const standIns = view.roster.filter((p) => !p.isTest && !p.house && !picked.includes(p.id) && p.status === "joined");
   return (
     <section className="panel rehearsal" aria-labelledby="rehearsal-h">
       <header className="panel__head">
@@ -1369,7 +1372,7 @@ function RehearsalPanel({ view, run, onStarted }: { view: HostView; run: Run; on
           className="rehearsal__form"
           onSubmit={async (e) => {
             e.preventDefault();
-            const ok = await run("rehearsal.start", { count: Number(count) || 0, playerIds: picked.filter((id) => joined.some((p) => p.id === id)) }, "Rehearsal started");
+            const ok = await run("rehearsal.start", { count: Number(count) || 0, asGuests, playerIds: picked.filter((id) => joined.some((p) => p.id === id)) }, "Rehearsal started");
             if (ok !== undefined) onStarted();
           }}
         >
@@ -1395,9 +1398,22 @@ function RehearsalPanel({ view, run, onStarted }: { view: HostView; run: Run; on
               {notJoined.length > 0 && ` Guests who haven't joined on their phone yet can't be picked.`}
             </p>
           </fieldset>
+          <label className="check">
+            <input type="checkbox" checked={asGuests} onChange={(e) => setAsGuests(e.target.checked)} />
+            <span>
+              Test guests play as your real guests ({standIns.length}): their names, photos and survey answers, so the questions look like the
+              real night. The test guests answer, not the real guests, and nobody's phone is touched.
+            </span>
+          </label>
+          {asGuests && (
+            <p className="host__muted">
+              Heads up: this shows their secret facts, baby photos and screen times on the TV, so rehearse where guests can't see.
+              {standIns.length === 0 && " Nobody else has joined yet, so there's nobody to play as."}
+            </p>
+          )}
           <div className="inline-form__row">
             <label className="field field--inline">
-              <span className="field__label">Plus test guests</span>
+              <span className="field__label">{asGuests ? "Plus extra test guests" : "Plus test guests"}</span>
               <input className="input input--small input--num" type="number" min={0} max={12} value={count} onChange={(e) => setCount(e.target.value)} />
             </label>
             <button className="btn btn--primary">Start a rehearsal</button>
