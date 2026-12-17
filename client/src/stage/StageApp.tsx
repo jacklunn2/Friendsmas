@@ -1,3 +1,4 @@
+import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FINAL_REVEAL_MS, SPIN_MS, imageUrl, photoUrl, teamDisplayName, type RevealEventView, type StageView } from "../../../shared/types";
 import { audioOn, enableAudio, onAudioChange, sfx } from "../audio";
@@ -37,6 +38,7 @@ export function StageApp({ code }: { code: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preload]);
   const [started, setStarted] = useState(false);
+  const box = useTvBox(view?.tvFit ?? 100);
   // A newer Friendsmas is live: reload by itself until the stage is started
   // (a reload turns off sound and full screen), then just offer it.
   const updateReady = useUpdateReady(60_000);
@@ -209,6 +211,7 @@ export function StageApp({ code }: { code: string }) {
 
   return (
     <EventCodeContext.Provider value={shown.eventCode}>
+    <div className="stage-box" style={box}>
     <main className="stage">
       <ConnectionBanner status={status} />
       {updateReady && started && (
@@ -250,6 +253,7 @@ export function StageApp({ code }: { code: string }) {
       }} />
       {shown.video && <VideoOverlay view={shown} serverNow={serverNow} />}
     </main>
+    </div>
     </EventCodeContext.Provider>
   );
 }
@@ -427,4 +431,36 @@ function Teams({ view, serverNow }: { view: StageView; serverNow: () => number }
       </div>
     </section>
   );
+}
+
+/**
+ * The TV picture: the biggest 16:9 box that fits what the TV browser really
+ * shows (its toolbars and odd window sizes left out), shrunk by the host's
+ * "TV picture size" when the TV crops its edges, and centred.
+ */
+function useTvBox(fit: number): React.CSSProperties {
+  const measure = () => {
+    const vv = window.visualViewport;
+    return { w: vv?.width || window.innerWidth, h: vv?.height || window.innerHeight };
+  };
+  const [size, setSize] = useState(measure);
+  useEffect(() => {
+    document.body.classList.add("is-stage");
+    const update = () => setSize(measure());
+    window.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("resize", update);
+    document.addEventListener("fullscreenchange", update);
+    const t = window.setInterval(update, 3000);
+    return () => {
+      document.body.classList.remove("is-stage");
+      window.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("resize", update);
+      document.removeEventListener("fullscreenchange", update);
+      window.clearInterval(t);
+    };
+  }, []);
+  const scale = Math.min(100, Math.max(80, fit)) / 100;
+  const width = Math.floor(Math.min(size.w, (size.h * 16) / 9) * scale);
+  const height = Math.floor((width * 9) / 16);
+  return { width, height, marginTop: Math.max(0, Math.floor((size.h - height) / 2)) };
 }

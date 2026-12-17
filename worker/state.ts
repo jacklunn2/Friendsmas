@@ -329,6 +329,8 @@ export interface ServerState {
   mashNames?: string[];
   /** Pairs of guests who must never be drawn into the same team (couples, exes). */
   keepApart?: [string, string][];
+  /** The TV picture size, as a percentage (85–100): smaller if the TV crops its edges. */
+  tvFit?: number;
 }
 
 /** A team's secret mission (keyed by team id in MissionsState.assigned). */

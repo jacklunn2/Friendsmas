@@ -412,6 +412,8 @@ export interface PublicView {
   draw: DrawView;
   naming: NamingView;
   intermission: boolean;
+  /** The TV picture size as a percentage of the screen (smaller if the TV crops its edges). */
+  tvFit: number;
   activities: ActivityView[];
   stage: StageStateView;
   /** The last revealed leaderboard, or null before the first reveal. */

@@ -409,6 +409,16 @@ export function TvControls({ view, run }: { view: HostView; run: Run }) {
       >
         Show the leaderboard
       </button>
+      <label className="field field--inline" title="If the TV cuts off the edges of the picture, make it smaller until everything shows.">
+        <span className="field__label">TV picture size</span>
+        <select className="input input--small" value={view.tvFit} onChange={(e) => run("stage.fit", { percent: Number(e.target.value) })}>
+          {[100, 97, 95, 92, 90, 87, 85].map((v) => (
+            <option key={v} value={v}>
+              {v === 100 ? "100% (full screen)" : `${v}%`}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className="switch">
         <input type="checkbox" checked={view.blackout} onChange={(e) => run("standings.blackout", { on: e.target.checked })} />
         <span>Blackout (freeze the leaderboard until the finale)</span>

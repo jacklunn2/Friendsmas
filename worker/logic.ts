@@ -689,6 +689,12 @@ const host: Record<string, Handler> = {
     return { audit: ["guest.openJoin", s.openJoin ? "Guests can join with their own nickname" : "New nicknames need the host's approval"] };
   },
 
+  "stage.fit": (s, _a, p) => {
+    const v = Math.round(Number(p.percent));
+    if (!Number.isFinite(v) || v < 80 || v > 100) throw new UserError("Choose a size between 80% and 100%.");
+    s.tvFit = v;
+    return { audit: ["stage.fit", `TV picture at ${v}%`] };
+  },
   "stage.intermission": (s, _a, p) => {
     s.intermission = p.on === true;
     return { audit: ["stage.intermission", s.intermission ? "On" : "Off"] };

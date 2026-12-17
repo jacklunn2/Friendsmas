@@ -97,6 +97,7 @@ function base(s: ServerState, viewer: Viewer, now: number): PublicView {
     draw,
     naming: { ...s.naming },
     intermission: s.intermission,
+    tvFit: s.tvFit ?? 100,
     // Guests and the TV only learn about an activity once it's on the TV.
     activities: s.activities
       .filter((a) => viewer.role === "host" || a.id === s.stage.activityId || a.resultsShown)
