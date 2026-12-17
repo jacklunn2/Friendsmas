@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { OPTION_LETTERS, imageUrl, signed, teamDisplayName, type LiveQuestion, type PublicPlayer, type PublicTeam, type StageView } from "../../../shared/types";
-import { audioOn, sfx } from "../audio";
+import { audioOn, sfx, announceSection, sectionClipFor } from "../audio";
 import { useTicker } from "../net";
 import { Avatar, formatClock, playerMap, TeamPhoto, teamStyle } from "../ui";
 import { HouseCall } from "./HouseCall";
@@ -87,6 +87,7 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
   if (q.type === "section") {
     return (
       <section key={q.id} className={`scene section-card${q.imageId ? " has-cover" : ""}`}>
+        <SectionVoice id={q.id} title={q.prompt} />
         {q.imageId && (
           <>
             {/* The whole picture, never cropped; a blurred copy fills the edges. */}
@@ -618,4 +619,18 @@ function SoloKicker({ q }: { q: LiveQuestion }) {
       📱 Everyone on their own · {q.type === "poll" ? `+${q.points} each for voting with the majority` : `+${q.points} to the team if either of you is closest`}
     </p>
   );
+}
+
+/** Section dividers this TV has already announced, so going back to one doesn't repeat it. */
+const announcedSections = new Set<string>();
+
+/** "Face… mash!": plays the divider's recorded announcement once, when it first comes up. */
+function SectionVoice({ id, title }: { id: string; title: string }) {
+  useEffect(() => {
+    const key = sectionClipFor(title);
+    if (!key || announcedSections.has(id)) return;
+    announcedSections.add(id);
+    void announceSection(key);
+  }, [id, title]);
+  return null;
 }

@@ -212,7 +212,7 @@ async function unlockMedia(): Promise<void> {
 
 /** Loads every recorded sound after "Start the stage", one after another, so each plays straight away. */
 function prerender(): void {
-  const keys = [...allSounds().map((s) => s.key), "house-call"];
+  const keys = [...allSounds().map((s) => s.key), "house-call", ...SECTION_CLIPS.map((c) => c.key)];
   void keys.reduce((p, key) => p.then(() => fileClip(key)).then(() => undefined), Promise.resolve());
 }
 
@@ -757,4 +757,37 @@ export async function announceHouse(): Promise<void> {
   await new Promise((r) => setTimeout(r, 350));
   sfx.houseHit();
   await say("THE HOUSE!", 0.1, 0.62);
+}
+
+/** Section dividers with a recorded announcement (public/sounds/section-*.mp3), matched by title. */
+const SECTION_CLIPS: { key: string; titles: string[] }[] = [
+  { key: "section-face-mash", titles: ["face mash", "facemash"] },
+  { key: "section-whos-who", titles: ["whos who"] },
+  { key: "section-do-you-know-the-house", titles: ["do you know the house"] },
+  { key: "section-polls", titles: ["polls", "poll", "poll time", "the polls"] },
+];
+
+const titleKey = (s: string) =>
+  s
+    .toLocaleLowerCase()
+    .replace(/[’'?!.…]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+/** The recorded announcement for a section divider's title, if there is one. */
+export function sectionClipFor(title: string): string | null {
+  const k = titleKey(title);
+  return SECTION_CLIPS.find((c) => c.titles.includes(k))?.key ?? null;
+}
+
+/** Plays a section divider's announcement once its recording has loaded. */
+export async function announceSection(key: string): Promise<void> {
+  if (!audioOn()) return;
+  const url = await fileClip(key);
+  if (!url) return;
+  try {
+    await new Audio(url).play();
+  } catch {
+    // Not allowed to play: the divider just shows without the voice.
+  }
 }
