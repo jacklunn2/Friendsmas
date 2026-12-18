@@ -28,22 +28,23 @@ interface Slide {
 }
 
 /** Memories with past winners mixed in: a winner after every two memories. */
+/**
+ * One lap of the slideshow: every memory and every past-winners photo exactly
+ * once (so each shows as often as any other), with the winners spread evenly
+ * through the memories rather than bunched together.
+ */
 function slidesFrom(memories: Memory[], winners: PastWinner[]): Slide[] {
   const m = memories.map((x) => ({ ...x, winner: false }));
   const w = winners.map((x) => ({ ...x, winner: true }));
   if (!m.length || !w.length) return [...m, ...w];
   const out: Slide[] = [];
+  const gap = (m.length + w.length) / w.length;
   let wi = 0;
-  m.forEach((x, i) => {
-    out.push(x);
-    if (i % 2 === 1) {
-      const x = w[wi % w.length];
-      wi++;
-      out.push({ ...x, id: `${x.id}-${i}` });
-    }
-  });
-  // Every winner appears at least once a lap.
-  while (wi < w.length) out.push(w[wi++]);
+  for (let i = 0; i < m.length + w.length; i++) {
+    // Winner k goes at about position k·gap + gap/2; everything else is a memory.
+    const due = wi < w.length && i >= Math.floor(wi * gap + gap / 2);
+    out.push(due || out.length - wi >= m.length ? w[wi++] : m[out.length - wi]);
+  }
   return out;
 }
 
