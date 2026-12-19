@@ -664,7 +664,9 @@ function PointsPill({ q }: { q: LiveQuestion }) {
       ? null
       : q.type === "poll"
         ? `${pts(n)} each`
-        : q.type === "match" || q.type === "facemash"
+        : q.type === "facemash" && q.mash && q.mash.guests + (q.mash.celebrity ? 1 : 0) <= 4
+          ? mashLadder(n, q.bonus ?? 0, q.mash.guests + (q.mash.celebrity ? 1 : 0))
+          : q.type === "match" || q.type === "facemash"
           ? `${pts(n)} per right answer${q.bonus ? ` · +${q.bonus} for all` : ""}`
           : pts(n);
   if (!text) return null;
@@ -695,4 +697,13 @@ function OddsHow({ tiers }: { tiers: OddsTier[] }) {
       <p className="odds-how__note">Ties at the top are all favourites; ties at the bottom are all long shots. The House is in it too.</p>
     </div>
   );
+}
+
+/** Who's in the mash: what each number right is worth, e.g. "1 right +1 · 2 right +2 · all 3 +4". */
+function mashLadder(per: number, bonus: number, total: number): string {
+  if (total <= 1) return `+${per + bonus} ${per + bonus === 1 ? "pt" : "pts"}`;
+  return Array.from({ length: total }, (_, i) => {
+    const k = i + 1;
+    return k === total ? `all ${k} +${k * per + bonus}` : `${k} right +${k * per}`;
+  }).join(" · ");
 }
