@@ -15,6 +15,7 @@ import {
   type PollKind,
   type HostPlayer,
   type HostView,
+  type OddsTier,
   type LedgerEntryView,
   type PublicTeam,
   type ScoringScheme,
@@ -24,7 +25,7 @@ import { Avatar, formatClock, teamStyle } from "../ui";
 import { PollPad, pollSummary } from "./Polls";
 import { ActivityPhoto, HouseGamePoints, HousePad } from "./House";
 import { ActivityVideoPicker } from "./Show";
-import { QuizPad, quizSummary } from "./Quiz";
+import { OddsTiersEditor, QuizPad, quizSummary } from "./Quiz";
 
 /** Sends an action; resolves to its data (or true) on success, undefined on failure. */
 export type Run = <T = unknown>(action: string, payload?: Record<string, unknown>, okText?: string) => Promise<T | undefined>;
@@ -1192,7 +1193,9 @@ export function GameOddsControls({ view, game, run, serverNow }: { view: HostVie
   const onTv = view.stage.screen === "activity" && view.stage.activityId === game.id;
   if (view.oddsGames[game.id]) return null; // A quiz poll sets this game's odds instead.
   const name = (id: string) => (id === HOUSE_ID ? "🏠 The House" : teamDisplayName(view.teams.find((t) => t.id === id) ?? { order: 0, name: null }));
-  if (!v)
+  if (!v) return null;
+  const tiersEditor = <GameOddsTiers key={JSON.stringify(v.tiers)} game={game} tiers={v.tiers} run={run} />;
+  if (v.phase === "none")
     return (
       <div className="odds-vote-controls">
         <p className="host__muted">🎲 Odds vote: once you've explained the game, everyone votes on their phone for who'll win (any team or the House). No points; it sets the odds.</p>
@@ -1207,6 +1210,7 @@ export function GameOddsControls({ view, game, run, serverNow }: { view: HostVie
             🎲 Start the odds vote
           </button>
         </div>
+        {tiersEditor}
       </div>
     );
   const left = v.endsAt ? Math.max(0, v.endsAt - serverNow()) : null;
@@ -1241,13 +1245,50 @@ export function GameOddsControls({ view, game, run, serverNow }: { view: HostVie
           </div>
         </>
       )}
+      {tiersEditor}
+    </div>
+  );
+}
+
+/** The game's odds: each tier's name, bonus and places. Changing them after the vote re-sorts the board. */
+function GameOddsTiers({ game, tiers: saved, run }: { game: ActivityView; tiers: OddsTier[]; run: Run }) {
+  const [open, setOpen] = useState(false);
+  const [tiers, setTiers] = useState<OddsTier[]>(saved.map((t) => ({ ...t })));
+  const changed = JSON.stringify(tiers) !== JSON.stringify(saved);
+  if (!open)
+    return (
+      <p className="host__muted">
+        Odds: {saved.map((t) => `${t.name} +${t.bonus}`).join(" · ")}{" "}
+        <button type="button" className="btn btn--small btn--ghost" onClick={() => setOpen(true)}>
+          Change the odds
+        </button>
+      </p>
+    );
+  return (
+    <div className="odds-editor">
+      <OddsTiersEditor tiers={tiers} setTiers={setTiers} />
+      <div className="odds-vote-controls__row">
+        <button type="button" className="btn btn--small btn--primary" disabled={!changed} onClick={() => void run("odds.tiers", { gameId: game.id, tiers }, "Odds saved")}>
+          Save the odds
+        </button>
+        <button
+          type="button"
+          className="btn btn--small btn--ghost"
+          onClick={() => {
+            setTiers(saved.map((t) => ({ ...t })));
+            setOpen(false);
+          }}
+        >
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }
 
 function OddsSummary({ view, game }: { view: HostView; game: ActivityView }) {
   const o = view.oddsGames[game.id];
-  if (view.gameOdds[game.id]) return null;
+  if (view.gameOdds[game.id] && view.gameOdds[game.id].phase !== "none") return null;
   if (!o) {
     return (
       <p className="host__muted odds-summary">

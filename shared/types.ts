@@ -1147,7 +1147,9 @@ export interface OddsVoteView {
 
 /** The control room's view of each game's own odds vote. */
 export interface HostGameOddsView {
-  phase: "open" | "closed";
+  /** "none": the vote hasn't started. */
+  phase: "none" | "open" | "closed";
+  tiers: OddsTier[];
   endsAt: number | null;
   voted: number;
   voters: number;

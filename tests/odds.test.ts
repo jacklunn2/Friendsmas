@@ -243,6 +243,27 @@ describe("the odds vote as part of the game", () => {
     expect(() => addPoll(s, r1, { oddsFor: g2 })).toThrow();
   });
 
+  it("uses the game's own odds, which can change before or after the vote", () => {
+    const { s, g2 } = ready();
+    const [t1] = s.teams;
+    const tiers = [
+      { name: "Hot favourite", bonus: 1, places: 1 },
+      { name: "The pack", bonus: 3, places: null },
+      { name: "No hope", bonus: 10, places: 1 },
+    ];
+    runAction(s, HOST, "odds.tiers", { gameId: g2, tiers }, T0);
+    expect(hostView(s, [], T0).gameOdds[g2]).toMatchObject({ phase: "none", tiers });
+    runAction(s, HOST, "stage.show", { screen: "activity", activityId: g2 }, T0);
+    runAction(s, HOST, "odds.vote.open", { gameId: g2, seconds: 0 }, T0);
+    expect(stageView(s, T0).oddsVote!.tiers).toEqual(tiers);
+    for (const p of s.players) runAction(s, player(p.id), "odds.vote", { gameId: g2, choice: t1.id }, T0 + 1);
+    runAction(s, HOST, "odds.vote.close", { gameId: g2 }, T0 + 2);
+    expect(stageView(s, T0).odds!.tiers.map((x) => [x.name, x.bonus])).toEqual([["Hot favourite", 1], ["The pack", 3], ["No hope", 10]]);
+    // Changed afterwards: the board follows.
+    runAction(s, HOST, "odds.tiers", { gameId: g2, tiers: [{ name: "Favourites", bonus: 2, places: 1 }, { name: "Everyone else", bonus: 5, places: null }] }, T0 + 3);
+    expect(stageView(s, T0).odds!.tiers.map((x) => [x.name, x.bonus, x.entrants.includes(t1.id)])).toEqual([["Favourites", 2, true], ["Everyone else", 5, false]]);
+  });
+
   it("closes by itself when time's up", () => {
     const { s, g1 } = ready();
     runAction(s, HOST, "stage.show", { screen: "activity", activityId: g1 }, T0);

@@ -202,6 +202,9 @@ export function freshQuiz(): QuizState {
 }
 
 export interface Activity {
+  /** Beat the House games: the odds tiers for the game's own odds vote. */
+  gameOddsTiers?: OddsTier[];
+
   id: string;
   name: string;
   format?: ActivityFormat;

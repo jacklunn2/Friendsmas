@@ -1504,8 +1504,6 @@ function OddsEditor({
     return o && o.questionId !== questionId ? (view.activities.find((x) => x.id === o.roundId)?.name ?? "another round") : null;
   };
   const current = oddsFor && !games.some((g) => g.id === oddsFor) ? view.activities.find((x) => x.id === oddsFor) : null;
-  const set = (i: number, patch: Partial<OddsTier>) => setTiers(tiers.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-  const open = tiers.findIndex((x) => x.places === null);
   return (
     <div className="odds-editor">
       <label className="field">
@@ -1544,6 +1542,19 @@ function OddsEditor({
             (most votes: favourites). Everyone tied for the most votes is a favourite, everyone tied for the fewest is in the last tier, and other ties get the longer odds. Nothing is added to the scores for you: when you enter
             the game's points, add the winner's bonus yourself.
           </p>
+          <OddsTiersEditor tiers={tiers} setTiers={setTiers} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The odds tiers: a name, a bonus for winning, and how many places each takes. */
+export function OddsTiersEditor({ tiers, setTiers }: { tiers: OddsTier[]; setTiers: (t: OddsTier[]) => void }) {
+  const set = (i: number, patch: Partial<OddsTier>) => setTiers(tiers.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const open = tiers.findIndex((x) => x.places === null);
+  return (
+    <>
           <label className="field field--inline">
             <span className="field__label">Start from</span>
             <select
@@ -1607,8 +1618,6 @@ function OddsEditor({
             Favourites first. Tiers above "everyone else" count from the top, tiers below it from the bottom, and "everyone else" takes whoever's left, however many
             teams there are. Everyone tied for the most votes goes in the top tier, and everyone tied for the fewest in the bottom tier.
           </p>
-        </>
-      )}
-    </div>
+    </>
   );
 }

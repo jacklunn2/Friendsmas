@@ -230,7 +230,7 @@ export const oddsVoteHost: Record<string, Handler> = {
     s.gameOdds[g.id] = {
       phase: "open",
       votes: was?.votes ?? {},
-      tiers: was?.tiers ?? (p.tiers ? parseOddsTiers(p.tiers) : DEFAULT_ODDS_TIERS.map((t) => ({ ...t }))),
+      tiers: gameTiers(g),
       endsAt: secs > 0 ? now + secs * 1000 : null,
     };
     // Rehearsals: the test guests vote straight away.
@@ -239,6 +239,15 @@ export const oddsVoteHost: Record<string, Handler> = {
       for (const pl of voters(s)) if (pl.isTest && !s.gameOdds[g.id].votes[pl.id]) s.gameOdds[g.id].votes[pl.id] = keys[Math.floor(Math.random() * keys.length)];
     }
     return { audit: ["odds.vote.open", `${g.name}: odds vote open`] };
+  },
+  "odds.tiers": (s, _a, p) => {
+    const g = findGame(s, p.gameId);
+    const tiers = parseOddsTiers(p.tiers);
+    g.gameOddsTiers = tiers;
+    // Changing them after the vote re-sorts the board straight away.
+    const v = s.gameOdds?.[g.id];
+    if (v) v.tiers = tiers.map((t) => ({ ...t }));
+    return { audit: ["odds.tiers", `${g.name}: odds ${tiers.map((t) => `${t.name} +${t.bonus}`).join(", ")}`] };
   },
   "odds.vote.close": (s, _a, p) => {
     const g = findGame(s, p.gameId);
@@ -312,6 +321,20 @@ export function oddsVoteView(s: ServerState, playerId: string | null): OddsVoteV
 export function hostGameOddsView(s: ServerState): Record<string, HostGameOddsView> {
   const who = voters(s);
   return Object.fromEntries(
-    Object.entries(s.gameOdds ?? {}).map(([id, v]) => [id, { phase: v.phase, endsAt: v.endsAt, voted: who.filter((p) => v.votes[p.id]).length, voters: who.length, votes: gameVoteCounts(s, id) }]),
+    s.activities
+      .filter((g) => g.house && g.format !== "quiz")
+      .map((g) => {
+        const v = s.gameOdds?.[g.id];
+        return [
+          g.id,
+          v
+            ? { phase: v.phase, tiers: v.tiers.map((t) => ({ ...t })), endsAt: v.endsAt, voted: who.filter((p) => v.votes[p.id]).length, voters: who.length, votes: gameVoteCounts(s, g.id) }
+            : { phase: "none" as const, tiers: gameTiers(g), endsAt: null, voted: 0, voters: who.length, votes: {} },
+        ];
+      }),
   );
+}
+
+function gameTiers(g: Activity): OddsTier[] {
+  return (g.gameOddsTiers?.length ? g.gameOddsTiers : DEFAULT_ODDS_TIERS).map((t) => ({ ...t }));
 }
