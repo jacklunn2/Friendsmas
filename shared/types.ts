@@ -186,6 +186,8 @@ export interface QuestionView {
   oddsFor: string | null;
   /** The odds tiers, favourites first. */
   oddsTiers: OddsTier[] | null;
+  /** Out in the open (not secret): explains the game and the odds, shows the odds at the reveal, no points. */
+  oddsOpen: boolean;
   prompt: string;
   /** Multiple choice: the options in display order. */
   options: string[];
@@ -252,6 +254,10 @@ export interface LiveQuestion {
   /** "What happens next?": the question's clip plays full screen, freezes at `pauseAt` for the question, and plays on at the reveal. */
   pausedClip: { id: string; pauseAt: number } | null;
   points: number;
+  /** Who's who and face mash: extra points for getting every one right. */
+  bonus: number | null;
+  /** An open odds poll: the game it sets the odds for, and the tiers. */
+  odds: { gameId: string; gameName: string; gameImageId: string | null; tiers: OddsTier[] } | null;
   /** Everyone answers on their own for this question, even in a team round. */
   solo: boolean;
   /** "Who's who?": the one team answering, the items (other teams' guests, in a random order) and the names to pick from. */
@@ -317,6 +323,8 @@ export interface QuizView {
     /** "Who's who?": the guest behind each item, in order, and the team's pick for each ("" for none). */
     match: string[] | null;
     matchPicks: string[] | null;
+    /** An open odds poll: the odds the votes set. */
+    odds: OddsBoardView | null;
   } | null;
 }
 
@@ -1099,6 +1107,8 @@ export const ODDS_PRESETS: { label: string; tiers: OddsTier[] }[] = [
 /** The odds for a game: each tier with who's in it (team ids, or HOUSE_ID). */
 export interface OddsBoardView {
   activityId: string;
+  /** Set out in the open (the poll said what it was for), not secretly. */
+  open: boolean;
   tiers: { name: string; bonus: number; entrants: string[] }[];
 }
 

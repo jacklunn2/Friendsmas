@@ -44,7 +44,7 @@ import { findPlayer, findTeam, int, requireComplete, UserError, type Actor, type
 import { allFacts } from "./guests";
 import { pick, randomInt, shuffle } from "./random";
 import { testVotes } from "./polls";
-import { checkOddsLink, parseOddsTiers } from "./odds";
+import { checkOddsLink, DEFAULT_ODDS_TIERS, oddsBoard, parseOddsTiers } from "./odds";
 import { playClip, startActivityVideo } from "./show";
 import { newId, type Activity, type MatchItem, type MatchRun, type Question, type QuizAnswer, type ServerPlayer, type ServerState } from "./state";
 
@@ -89,6 +89,8 @@ function answersFor(s: ServerState, activityId: string, questionId: string): Rec
 }
 
 export function pointsFor(quiz: Activity, q: Question): number {
+  // An open odds poll only sets the odds: nobody scores.
+  if (q.oddsOpen && q.oddsFor) return 0;
   // A poll: 1 point for each vote with the majority, unless the question says otherwise.
   return q.points ?? (q.type === "poll" ? POLL_POINTS : quiz.perCorrect);
 }
@@ -687,7 +689,7 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
   const out: Omit<Question, "id" | "imageId"> = { type, prompt, options, correctIndex, numberAnswer, accepted, points, seconds, notes, fact, videoId, optionsKind, factId, pickNames, bonus, answerImageId, originals, solo };
   // Polls for a team can secretly set the odds for a later game (checked against the round when saved).
   const oddsFor = type === "poll" && optionsKind === "teams" && typeof p.oddsFor === "string" && p.oddsFor ? p.oddsFor : null;
-  Object.assign(out, { oddsFor, oddsTiers: oddsFor ? parseOddsTiers(p.oddsTiers) : null });
+  Object.assign(out, { oddsFor, oddsTiers: oddsFor ? parseOddsTiers(p.oddsTiers) : null, oddsOpen: !!oddsFor && p.oddsOpen === true });
   if (optionClips.length) Object.assign(out, { optionClips, clipPause });
   if (videoPause !== null) out.videoPause = videoPause;
   if (matchSource) Object.assign(out, { matchSource, matchCount });
@@ -1382,6 +1384,7 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
               return run.items.map((_, i) => given[i] ?? "");
             })()
           : null,
+      odds: q.oddsOpen && q.oddsFor ? oddsBoard(s, q.oddsFor) : null,
     };
   }
   return {
@@ -1408,6 +1411,14 @@ export function quizView(s: ServerState, revealAnswers: boolean): QuizView | nul
           clips: q.type === "choice" && q.optionClips?.some(Boolean) ? { ids: [...q.optionClips], pauseAt: q.clipPause ?? null } : null,
           pausedClip: q.videoId && q.videoPause && s.videos.some((v) => v.id === q.videoId) ? { id: q.videoId, pauseAt: q.videoPause } : null,
           points: pointsFor(quiz, q),
+          bonus: q.type === "match" || q.type === "facemash" ? (q.bonus ?? null) : null,
+          odds:
+            q.oddsOpen && q.oddsFor
+              ? (() => {
+                  const g = s.activities.find((a) => a.id === q.oddsFor);
+                  return g ? { gameId: g.id, gameName: g.name, gameImageId: g.imageId ?? null, tiers: (q.oddsTiers?.length ? q.oddsTiers : DEFAULT_ODDS_TIERS).map((x) => ({ ...x })) } : null;
+                })()
+              : null,
           solo: answerKind(quiz, q) === "individual" && quiz.kind === "team",
           match: (() => {
             const run = q.type === "match" ? s.quiz.matches?.[q.id] : undefined;
@@ -1455,6 +1466,7 @@ export function questionView(q: Question): QuestionView {
     matchCount: q.matchCount ?? 4,
     oddsFor: q.oddsFor ?? null,
     oddsTiers: q.oddsTiers ? q.oddsTiers.map((t) => ({ ...t })) : null,
+    oddsOpen: !!q.oddsOpen && !!q.oddsFor,
   };
 }
 

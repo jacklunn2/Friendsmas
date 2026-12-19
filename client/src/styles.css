@@ -8786,3 +8786,79 @@ body.is-stage {
   align-content: start;
   min-width: 0;
 }
+
+/* What a question is worth: a small pill next to "Question 3 of 10". */
+.quiz-q__pts {
+  display: inline-block;
+  margin-left: 0.9vw;
+  margin-left: 0.9cqw;
+  padding: 0.15em 0.65em;
+  border: 1px solid rgba(242, 181, 68, 0.55);
+  border-radius: 999px;
+  color: var(--gold, #f2b544);
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  vertical-align: 0.15em;
+  white-space: nowrap;
+}
+
+/* An open odds poll: how the votes become odds, under the game's photo. */
+.odds-how {
+  display: grid;
+  gap: 0.6vw;
+  gap: 0.6cqw;
+  padding: 1.1vw 1.3vw;
+  padding: 1.1cqw 1.3cqw;
+  border-radius: 1vw;
+  border-radius: 1cqw;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.odds-how__title {
+  margin: 0;
+  font-size: 1.5vw;
+  font-size: 1.5cqw;
+  font-weight: 800;
+  color: var(--gold, #f2b544);
+}
+.odds-how__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.35vw;
+  gap: 0.35cqw;
+}
+.odds-how__list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.8vw;
+  gap: 0.8cqw;
+  align-items: baseline;
+  font-size: 1.35vw;
+  font-size: 1.35cqw;
+}
+.odds-how__name {
+  font-weight: 800;
+}
+.odds-how__who {
+  color: var(--mist);
+}
+.odds-how__bonus {
+  font-weight: 800;
+  color: var(--gold, #f2b544);
+}
+.odds-how__note {
+  margin: 0;
+  font-size: 1.1vw;
+  font-size: 1.1cqw;
+  color: var(--mist);
+}
+.quiz-q--odds .quiz-q__image {
+  max-height: 34vh;
+  max-height: 34cqh;
+}
+.quiz-q--odds .odds-board__odds {
+  width: 100%;
+}

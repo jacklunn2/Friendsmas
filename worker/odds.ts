@@ -115,6 +115,7 @@ export function oddsBoard(s: ServerState, gameId: string): OddsBoardView | null 
   const byVotes = [...entrants].sort((a, b) => votes[b] - votes[a]);
   return {
     activityId: gameId,
+    open: !!found.q.oddsOpen,
     tiers: tiers.map((t, i) => ({ name: t.name, bonus: t.bonus, entrants: byVotes.filter((id) => rank[id] === i) })),
   };
 }

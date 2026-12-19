@@ -169,12 +169,16 @@ export function PhoneQuiz({ view, send, serverNow }: { view: PlayerView; send: S
       ) : qz.phase === "revealed" ? (
         <div
           className={`quiz-phone__result ${
-            mashScore ? (mashScore.right === mashScore.total ? "is-right" : mashScore.right > 0 ? "is-partial" : "is-wrong") : result?.correct || teammateClosest ? "is-right" : "is-wrong"
+            q.odds ? "" : mashScore ? (mashScore.right === mashScore.total ? "is-right" : mashScore.right > 0 ? "is-partial" : "is-wrong") : result?.correct || teammateClosest ? "is-right" : "is-wrong"
           }`}
           role="status"
         >
           <p className="quiz-phone__verdict">
-            {mashScore
+            {q.odds
+              ? mine
+                ? "Vote counted! The odds are on the TV 🎲"
+                : "The odds are on the TV 🎲"
+              : mashScore
               ? `${mashScore.right} of ${mashScore.total} right${mashScore.right === mashScore.total ? "!" : ""} ${signed(result!.points)}`
               : result?.correct
               ? `${q.type === "poll" ? "With the majority!" : q.type === "number" ? "Closest!" : "Right!"} ${signed(result.points)}${result.fastest ? " ⚡ fastest" : ""}`

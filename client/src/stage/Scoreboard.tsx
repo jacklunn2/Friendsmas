@@ -116,11 +116,11 @@ function HousePoints({ teamPoints, housePoints, odds }: { teamPoints: number; ho
 }
 
 /** The odds for this game, set (secretly) by an earlier poll: each tier with its bonus and who's in it. */
-function OddsBoard({ odds, view }: { odds: OddsBoardView; view: StageView }) {
+export function OddsBoard({ odds, view }: { odds: OddsBoardView; view: StageView }) {
   const teams = new Map(view.teams.map((t) => [t.id, t]));
   return (
     <div className="odds-board__odds">
-      <p className="odds-board__kicker">Remember that poll? 🎲</p>
+      <p className="odds-board__kicker">{odds.open ? "Your votes set the odds 🎲" : "Remember that poll? 🎲"}</p>
       <h2 className="odds-board__title">The odds</h2>
       <ol className="odds-board__tiers">
         {odds.tiers.map((tier, i) => (

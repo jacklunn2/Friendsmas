@@ -148,6 +148,8 @@ export interface Question {
   oddsFor?: string | null;
   /** The odds tiers, favourites first. */
   oddsTiers?: OddsTier[] | null;
+  /** Odds polls out in the open: the TV explains the game and the odds, the reveal shows the odds board, and nobody scores. */
+  oddsOpen?: boolean;
   points: number | null;
   seconds: number | null;
   notes: string;

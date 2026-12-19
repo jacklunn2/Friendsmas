@@ -174,6 +174,44 @@ describe("an odds-setting poll", () => {
   });
 });
 
+describe("an odds poll out in the open", () => {
+  it("says which game it's for and how the odds work, scores nothing, and shows the odds at the reveal", () => {
+    const { s, r2, g2 } = ready();
+    const qid = addPoll(s, r2, { oddsFor: g2, oddsOpen: true, prompt: "Who's most likely to win?" });
+    const [t1, t2, t3, t4] = s.teams;
+    runAction(s, HOST, "quiz.start", { activityId: r2 }, T0);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0);
+    const live = stageView(s, T0).quiz!.question!;
+    expect(live.odds?.gameId).toBe(g2);
+    expect(live.odds?.gameName).toBe(s.activities.find((a) => a.id === g2)!.name);
+    expect(live.odds?.tiers.map((x) => x.name)).toEqual(["Favourites", "Contenders", "Long shot"]);
+    expect(live.points).toBe(0);
+    const votes: Record<number, string> = { 0: t1.id, 1: t1.id, 2: t1.id, 3: t2.id, 4: t2.id, 5: HOUSE_ID, 6: t3.id, 7: t3.id };
+    for (const [i, key] of Object.entries(votes)) runAction(s, player(s.players[Number(i)].id), "quiz.answer", { questionId: qid, value: key }, T0 + 1);
+    runAction(s, HOST, "quiz.close", { at: 0 }, T0 + 2);
+    runAction(s, HOST, "quiz.reveal", { at: 0 }, T0 + 3);
+    // Nobody scores.
+    expect(s.ledger.filter((e) => !e.voided && e.questionId === qid && e.points !== 0)).toEqual([]);
+    // The reveal is the odds board: team 1 favourite (most votes), team 4 and nobody else a long shot (no votes).
+    const board = stageView(s, T0).quiz!.reveal!.odds!;
+    expect(board.open).toBe(true);
+    expect(board.tiers[0].entrants).toContain(t1.id);
+    expect(board.tiers[2].entrants).toEqual([t4.id]);
+    // And the game's intro still shows it.
+    runAction(s, HOST, "stage.show", { screen: "activity", activityId: g2 }, T0 + 4);
+    expect(stageView(s, T0).odds).toEqual(board);
+  });
+
+  it("is a normal secret poll unless it's ticked", () => {
+    const { s, r1, g1 } = ready();
+    addPoll(s, r1, { oddsFor: g1 });
+    runAction(s, HOST, "quiz.start", { activityId: r1 }, T0);
+    runAction(s, HOST, "quiz.open", { index: 0 }, T0);
+    expect(stageView(s, T0).quiz!.question!.odds).toBeNull();
+    expect(stageView(s, T0).quiz!.question!.points).toBe(1);
+  });
+});
+
 describe("the House in polls", () => {
   it("is a choice whenever guests vote for a team, and voting with a House majority scores", () => {
     const { s, r1 } = ready();

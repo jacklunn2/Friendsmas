@@ -449,7 +449,7 @@ function QuestionBody({ q, view, showAnswer }: { q: QuestionView; view: HostView
             </p>
             {q.oddsFor && (
               <p className="qbody__odds">
-                🎲 Secretly sets the odds for <strong>{view.activities.find((x) => x.id === q.oddsFor)?.name ?? "a game"}</strong>:{" "}
+                🎲 {q.oddsOpen ? "Openly sets (no points)" : "Secretly sets"} the odds for <strong>{view.activities.find((x) => x.id === q.oddsFor)?.name ?? "a game"}</strong>:{" "}
                 {(q.oddsTiers ?? []).map((t) => `${t.name} +${t.bonus}`).join(" · ")}
               </p>
             )}
@@ -754,6 +754,7 @@ function QuestionForm({
   const [optionsKind, setOptionsKind] = useState<PollOptionsKind>(question?.optionsKind ?? "custom");
   // Odds: a team poll can secretly set the odds for a later Beat the House game.
   const [oddsFor, setOddsFor] = useState<string>(question?.oddsFor ?? "");
+  const [oddsOpen, setOddsOpen] = useState<boolean>(question?.oddsOpen ?? false);
   const [oddsTiers, setOddsTiers] = useState<OddsTier[]>(question?.oddsTiers ?? ODDS_PRESETS[0].tiers.map((x) => ({ ...x })));
   const [factId, setFactId] = useState<string>(question?.factId ?? "");
   const [videoId, setVideoId] = useState<string>(question?.videoId ?? "");
@@ -852,6 +853,7 @@ function QuestionForm({
           optionsKind,
           oddsFor: type === "poll" && optionsKind === "teams" && oddsFor ? oddsFor : null,
           oddsTiers: type === "poll" && optionsKind === "teams" && oddsFor ? oddsTiers : null,
+          oddsOpen: type === "poll" && optionsKind === "teams" && !!oddsFor && oddsOpen,
           factId: factId || null,
           pickNames,
           matchSource,
@@ -998,7 +1000,7 @@ function QuestionForm({
             Everyone votes on their own; each vote with the most popular answer scores.
           </p>
           {optionsKind === "teams" && (
-            <OddsEditor view={view} round={a} questionId={question?.id ?? null} oddsFor={oddsFor} setOddsFor={setOddsFor} tiers={oddsTiers} setTiers={setOddsTiers} />
+            <OddsEditor view={view} round={a} questionId={question?.id ?? null} oddsFor={oddsFor} setOddsFor={setOddsFor} tiers={oddsTiers} setTiers={setOddsTiers} oddsOpen={oddsOpen} setOddsOpen={setOddsOpen} />
           )}
         </fieldset>
       )}
@@ -1474,6 +1476,8 @@ function OddsEditor({
   setOddsFor,
   tiers,
   setTiers,
+  oddsOpen,
+  setOddsOpen,
 }: {
   view: HostView;
   round: ActivityView;
@@ -1482,6 +1486,8 @@ function OddsEditor({
   setOddsFor: (id: string) => void;
   tiers: OddsTier[];
   setTiers: (t: OddsTier[]) => void;
+  oddsOpen: boolean;
+  setOddsOpen: (on: boolean) => void;
 }) {
   const at = view.runSheet.indexOf(round.id);
   const games =
@@ -1503,7 +1509,7 @@ function OddsEditor({
   return (
     <div className="odds-editor">
       <label className="field">
-        <span className="field__label">🎲 Sets the odds for… (secret)</span>
+        <span className="field__label">🎲 Sets the odds for…</span>
         <select className="input" value={oddsFor} onChange={(e) => setOddsFor(e.target.value)} disabled={!!roundOther && !oddsFor}>
           <option value="">None</option>
           {current && <option value={current.id}>{current.name} (now before this round: pick again)</option>}
@@ -1526,9 +1532,16 @@ function OddsEditor({
       {!games.length && <p className="host__muted">No Beat the House games come after this round in the running order.</p>}
       {oddsFor && (
         <>
+          <label className="check">
+            <input type="checkbox" checked={oddsOpen} onChange={(e) => setOddsOpen(e.target.checked)} />
+            <span>
+              <strong>Out in the open</strong>: the TV shows the game's photo, says it's setting the odds for it and explains how the odds work. The reveal goes
+              straight to the odds board, and nobody scores for voting. Ask something like "Who's most likely to win?". Leave it unticked for a secret poll.
+            </span>
+          </label>
           <p className="host__muted">
-            It plays like any poll and nothing hints at the odds until the game's intro, when the TV shows the odds board. Teams and the House are ranked by votes
-            (most votes: favourites). <strong>Ties get the longer odds</strong>, and anyone with no votes is in the last tier. Nothing is added to the scores for you: when you enter
+            {oddsOpen ? "" : "It plays like any poll and nothing hints at the odds until the game's intro, when the TV shows the odds board. "} Teams and the House are ranked by votes
+            (most votes: favourites). Everyone tied for the most votes is a favourite, everyone tied for the fewest is in the last tier, and other ties get the longer odds. Nothing is added to the scores for you: when you enter
             the game's points, add the winner's bonus yourself.
           </p>
           <label className="field field--inline">

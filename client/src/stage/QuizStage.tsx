@@ -1,11 +1,12 @@
 // The quiz on the TV.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { OPTION_LETTERS, imageUrl, signed, teamDisplayName, type LiveQuestion, type PublicPlayer, type PublicTeam, type StageView } from "../../../shared/types";
+import { OPTION_LETTERS, imageUrl, signed, teamDisplayName, type LiveQuestion, type OddsTier, type PublicPlayer, type PublicTeam, type StageView } from "../../../shared/types";
 import { audioOn, sfx, announceSection, sectionClipFor } from "../audio";
 import { useTicker } from "../net";
 import { Avatar, formatClock, playerMap, TeamPhoto, teamStyle } from "../ui";
 import { HouseCall } from "./HouseCall";
+import { OddsBoard } from "./Scoreboard";
 import { clipSrc } from "./videoCache";
 
 export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () => number }) {
@@ -128,17 +129,24 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
         );
 
   return (
-    <section className={`scene quiz-q${q.imageId || q.pausedClip ? " quiz-q--image" : ""}`}>
+    <section className={`scene quiz-q${q.imageId || q.pausedClip || q.odds ? " quiz-q--image" : ""}${q.odds ? " quiz-q--odds" : ""}`}>
       <header className="quiz-q__head">
         <span className="quiz-q__num" key={q.match ? `${q.id}-${q.match.teamId}` : q.id}>
           Question {q.number} <span className="quiz-q__of">of {qz.total}</span>
+          <PointsPill q={q} />
         </span>
         <span className={`quiz-q__clock${open && left !== null && left <= 5000 ? " is-low" : ""}`}>
           {open ? (left !== null ? formatClock(left) : qz.pausedMs != null ? `⏸ ${formatClock(qz.pausedMs)}` : "") : qz.phase === "closed" ? "Answers are in" : ""}
         </span>
       </header>
       <div className="quiz-q__body" ref={bodyRef}>
-        {q.imageId && !q.pausedClip && (
+        {q.odds && (
+          <div className="quiz-q__media">
+            {q.odds.gameImageId && <img className="quiz-q__image" src={imageUrl(q.odds.gameImageId, view.eventCode)} alt="" />}
+            <OddsHow tiers={q.odds.tiers} />
+          </div>
+        )}
+        {q.imageId && !q.pausedClip && !q.odds && (
           <div className="quiz-q__media">
             <img className="quiz-q__image" src={imageUrl(q.imageId, view.eventCode)} alt="" />
             {/* With a picture, the "on your own" line goes under it, leaving the question side for the answers. */}
@@ -153,7 +161,11 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
               <TeamPhoto team={matchTeam} className="team-photo--inline" />🎯 {teamDisplayName(matchTeam)}'s turn{q.match!.turns > 1 ? ` (${q.match!.turn} of ${q.match!.turns})` : ""}
             </p>
           )}
-          {q.solo && !(q.imageId && !q.pausedClip) && <SoloKicker q={q} />}
+          {q.odds ? (
+            <p className="quiz-q__kicker">🎲 Setting the odds for {q.odds.gameName}</p>
+          ) : (
+            q.solo && !(q.imageId && !q.pausedClip) && <SoloKicker q={q} />
+          )}
           <h1 className={`quiz-q__prompt${q.type === "whowrote" ? " quiz-q__prompt--fact" : ""}`}>{q.type === "whowrote" ? `“${q.prompt}”` : q.prompt}</h1>
           {q.match ? (
             <MatchBoard
@@ -169,12 +181,17 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
               q.type === "whowrote" ? (
                 <Writer player={qz.reveal!.writerId ? players.get(qz.reveal!.writerId) : undefined} />
               ) : (
-                <VoteBars q={q} counts={qz.reveal!.counts ?? {}} winners={qz.reveal!.winners} players={players} teams={teamMap} />
+                qz.reveal!.odds ? (
+                  <OddsBoard odds={qz.reveal!.odds} view={view} />
+                ) : (
+                  <VoteBars q={q} counts={qz.reveal!.counts ?? {}} winners={qz.reveal!.winners} players={players} teams={teamMap} />
+                )
               )
             ) : (
               <>
                 <VoteChoices q={q} players={players} teams={teamMap} />
-                {!q.solo && (
+                {q.odds && <p className="quiz-q__type-hint">Vote on your phone. No points: your votes set the odds.</p>}
+                {!q.solo && !q.odds && (
                   <p className="quiz-q__type-hint">
                     {q.type === "whowrote" ? "Guess who wrote it on your phone. Their own team can't score." : "Vote on your phone. Teams that pick the most popular answer score."}
                   </p>
@@ -234,7 +251,8 @@ export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () 
         </div>
       </div>
       {/* Everyone answering on their own: one chip per team (faces light up as they answer), not one per person. */}
-      {!q.match && qz.kind === "individual" && (
+      {/* An open odds poll scores nothing, so once the odds are up the strip has nothing to say. */}
+      {!q.match && qz.kind === "individual" && !(q.odds && revealed) && (
         <ul className="quiz-status quiz-status--teams">
           {view.teams.map((t) => {
             const members = t.memberIds.map((id) => players.get(id)).filter((p): p is PublicPlayer => !!p);
@@ -616,7 +634,7 @@ function PausedClip({ q, code, revealed }: { q: LiveQuestion; code: string; reve
 function SoloKicker({ q }: { q: LiveQuestion }) {
   return (
     <p className="quiz-q__kicker">
-      📱 Everyone on their own · {q.type === "poll" ? `+${q.points} each for voting with the majority` : `+${q.points} to the team if either of you is closest`}
+      📱 Everyone on their own · {q.type === "poll" ? "score by voting with the majority" : "the team scores if either of you is closest"}
     </p>
   );
 }
@@ -633,4 +651,48 @@ function SectionVoice({ id, title }: { id: string; title: string }) {
     void announceSection(key);
   }, [id, title]);
   return null;
+}
+
+/** What a question is worth, small and in the same place every time (next to the question number). */
+function PointsPill({ q }: { q: LiveQuestion }) {
+  if (q.type === "section") return null;
+  const n = q.points;
+  const pts = (x: number) => `+${x} ${x === 1 ? "pt" : "pts"}`;
+  const text = q.odds
+    ? "No points: sets the odds"
+    : n <= 0
+      ? null
+      : q.type === "poll"
+        ? `${pts(n)} each`
+        : q.type === "match" || q.type === "facemash"
+          ? `${pts(n)} per right answer${q.bonus ? ` · +${q.bonus} for all` : ""}`
+          : pts(n);
+  if (!text) return null;
+  return <span className="quiz-q__pts">{text}</span>;
+}
+
+/** An open odds poll: how the votes turn into odds. */
+function OddsHow({ tiers }: { tiers: OddsTier[] }) {
+  const open = tiers.findIndex((t) => t.places === null);
+  const who = (t: OddsTier, i: number) => {
+    if (t.places === null) return "everyone else";
+    const top = open === -1 ? i < tiers.length - 1 : i < open;
+    if (top) return i === 0 ? (t.places === 1 ? "most votes" : `top ${t.places} by votes`) : `the next ${t.places === 1 ? "one" : t.places}`;
+    return i === tiers.length - 1 ? (t.places === 1 ? "fewest votes" : `bottom ${t.places} by votes`) : `the ${t.places === 1 ? "one" : t.places} above them`;
+  };
+  return (
+    <div className="odds-how">
+      <p className="odds-how__title">How the odds work</p>
+      <ul className="odds-how__list">
+        {tiers.map((t, i) => (
+          <li key={i}>
+            <span className="odds-how__name">{t.name}</span>
+            <span className="odds-how__who">{who(t, i)}</span>
+            <span className="odds-how__bonus">+{t.bonus} if they win</span>
+          </li>
+        ))}
+      </ul>
+      <p className="odds-how__note">Ties at the top are all favourites; ties at the bottom are all long shots. The House is in it too.</p>
+    </div>
+  );
 }
