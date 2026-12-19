@@ -8862,3 +8862,53 @@ body.is-stage {
 .quiz-q--odds .odds-board__odds {
   width: 100%;
 }
+
+/* A game's odds vote on the TV (left panel) and in the control room. */
+.odds-vote {
+  display: grid;
+  gap: 0.8vw;
+  gap: 0.8cqw;
+  margin-top: 1vw;
+  margin-top: 1cqw;
+}
+.odds-vote__title {
+  margin: 0;
+  font-size: 2.6vw;
+  font-size: 2.6cqw;
+}
+.odds-vote__count {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 1.6vw;
+  font-size: 1.6cqw;
+  color: var(--mist);
+}
+.odds-vote__clock {
+  font-size: 2.6vw;
+  font-size: 2.6cqw;
+  font-weight: 800;
+  color: var(--gold, #f2b544);
+}
+.odds-vote__clock.is-low {
+  color: #ff7a6b;
+}
+.odds-vote-controls {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  margin: 0.5rem 0;
+  border-radius: 10px;
+  background: rgba(242, 181, 68, 0.08);
+  border: 1px solid rgba(242, 181, 68, 0.35);
+}
+.odds-vote-controls p {
+  margin: 0;
+}
+.odds-vote-controls__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}

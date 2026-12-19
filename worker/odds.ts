@@ -6,8 +6,8 @@
 // Nothing about the odds reaches phones, and the TV only sees the board on
 // the game's intro screen.
 
-import { HOUSE_ID, MAX_POINTS, ODDS_NAME_MAX, ODDS_PRESETS, ODDS_TIERS_MAX, type HostOddsView, type OddsBoardView, type OddsTier } from "../shared/types";
-import { UserError, type Payload } from "./common";
+import { HOUSE_ID, HOUSE_LABEL, MAX_POINTS, ODDS_NAME_MAX, ODDS_PRESETS, ODDS_TIERS_MAX, type HostGameOddsView, type HostOddsView, type OddsBoardView, type OddsTier, type OddsVoteView } from "../shared/types";
+import { UserError, type Handler, type Payload } from "./common";
 import type { Activity, Question, ServerState } from "./state";
 
 export const oddsTag = (gameId: string) => `odds:${gameId}`;
@@ -106,6 +106,15 @@ function votesFor(s: ServerState, round: Activity, q: Question): Record<string, 
 
 /** The board, once the poll's been played. */
 export function oddsBoard(s: ServerState, gameId: string): OddsBoardView | null {
+  const own = s.gameOdds?.[gameId];
+  if (own) {
+    if (own.phase !== "closed" || !s.teams.length) return null;
+    const votes = gameVoteCounts(s, gameId);
+    const entrants = [...s.teams.map((t) => t.id), HOUSE_ID];
+    const rank = rankOdds(votes, entrants, own.tiers);
+    const byVotes = [...entrants].sort((a, b) => votes[b] - votes[a]);
+    return { activityId: gameId, open: true, tiers: own.tiers.map((t, i) => ({ name: t.name, bonus: t.bonus, entrants: byVotes.filter((id) => rank[id] === i) })) };
+  }
   const found = oddsQuestionFor(s, gameId);
   if (!found || !s.quiz.revealed.includes(found.q.id) || !s.teams.length) return null;
   const tiers = found.q.oddsTiers?.length ? found.q.oddsTiers : DEFAULT_ODDS_TIERS;
@@ -165,6 +174,7 @@ export function checkOddsLink(s: ServerState, round: Activity, q: Pick<Question,
   if (!oddsGamesAfter(s, round.id).some((g) => g.id === q.oddsFor)) throw new UserError("Choose a Beat the House game that comes after this round.");
   const other = (round.questions ?? []).find((x) => x.id !== q.id && x.oddsFor);
   if (other) throw new UserError("This round already has a poll that sets the odds. Only one per round.");
+  if (s.gameOdds?.[q.oddsFor]) throw new UserError("That game has its own odds vote. Clear it in the game's controls first.");
   const taken = oddsQuestionFor(s, q.oddsFor);
   if (taken && taken.q.id !== q.id) throw new UserError(`Another poll (in ${taken.round.name}) already sets the odds for that game.`);
 }
@@ -185,4 +195,123 @@ export function syncOdds(s: ServerState, now: number): boolean {
     }
   }
   return changed;
+}
+
+// ---------------------------------------------------------------------------
+// The odds vote as part of a game: the game's screen explains it, then
+// everyone votes on their phone for who's most likely to win (any team or the
+// House). Closing the vote puts the odds on the game's screen. No points.
+
+const voters = (s: ServerState) => s.players.filter((p) => p.teamId && p.status === "joined");
+
+function gameVoteCounts(s: ServerState, gameId: string): Record<string, number> {
+  const votes: Record<string, number> = Object.fromEntries([...s.teams.map((t) => t.id), HOUSE_ID].map((id) => [id, 0]));
+  for (const v of Object.values(s.gameOdds?.[gameId]?.votes ?? {})) if (v in votes) votes[v]++;
+  return votes;
+}
+
+function findGame(s: ServerState, gameId: unknown): Activity {
+  const g = s.activities.find((a) => a.id === gameId);
+  if (!g || !g.house || g.format === "quiz") throw new UserError("That isn't a Beat the House game.");
+  return g;
+}
+
+export const oddsVoteHost: Record<string, Handler> = {
+  "odds.vote.open": (s, _a, p, now) => {
+    const g = findGame(s, p.gameId);
+    if (s.draw.phase !== "complete" || !s.teams.length) throw new UserError("Draw the teams first.");
+    if (s.stage.screen !== "activity" || s.stage.activityId !== g.id) throw new UserError(`Show ${g.name} on the TV first.`);
+    const poll = oddsQuestionFor(s, g.id);
+    if (poll) throw new UserError(`A poll in ${poll.round.name} already sets the odds for ${g.name}. Turn that off first ("Sets the odds for…": None).`);
+    const secs = p.seconds === null || p.seconds === undefined || p.seconds === "" ? 45 : Math.round(Number(p.seconds));
+    if (!Number.isFinite(secs) || secs < 0 || secs > 600) throw new UserError("Choose up to 10 minutes, or 0 for no timer.");
+    s.gameOdds ??= {};
+    const was = s.gameOdds[g.id];
+    s.gameOdds[g.id] = {
+      phase: "open",
+      votes: was?.votes ?? {},
+      tiers: was?.tiers ?? (p.tiers ? parseOddsTiers(p.tiers) : DEFAULT_ODDS_TIERS.map((t) => ({ ...t }))),
+      endsAt: secs > 0 ? now + secs * 1000 : null,
+    };
+    // Rehearsals: the test guests vote straight away.
+    if (s.rehearsal) {
+      const keys = [...s.teams.map((t) => t.id), HOUSE_ID];
+      for (const pl of voters(s)) if (pl.isTest && !s.gameOdds[g.id].votes[pl.id]) s.gameOdds[g.id].votes[pl.id] = keys[Math.floor(Math.random() * keys.length)];
+    }
+    return { audit: ["odds.vote.open", `${g.name}: odds vote open`] };
+  },
+  "odds.vote.close": (s, _a, p) => {
+    const g = findGame(s, p.gameId);
+    const v = s.gameOdds?.[g.id];
+    if (!v) throw new UserError("The odds vote hasn't started.");
+    v.phase = "closed";
+    v.endsAt = null;
+    return { audit: ["odds.vote.close", `${g.name}: odds set`] };
+  },
+  "odds.vote.clear": (s, _a, p) => {
+    const g = findGame(s, p.gameId);
+    if (s.gameOdds) delete s.gameOdds[g.id];
+    return { audit: ["odds.vote.clear", `${g.name}: odds vote cleared`] };
+  },
+};
+
+export const oddsVotePlayer: Record<string, Handler> = {
+  "odds.vote": (s, actor, p, now) => {
+    const me = s.players.find((x) => x.id === actor.playerId);
+    if (!me?.teamId) throw new UserError("You're not on a team yet.");
+    const v = typeof p.gameId === "string" ? s.gameOdds?.[p.gameId] : undefined;
+    if (!v || v.phase !== "open" || (v.endsAt !== null && now > v.endsAt + 1500)) throw new UserError("Voting has closed.");
+    const choice = String(p.choice ?? "");
+    if (choice !== HOUSE_ID && !s.teams.some((t) => t.id === choice)) throw new UserError("Pick a team or the House.");
+    v.votes[me.id] = choice;
+    return {};
+  },
+};
+
+/** Closes a game's odds vote when its time runs out. */
+export function oddsVoteAlarm(s: ServerState, now: number): boolean {
+  let changed = false;
+  for (const v of Object.values(s.gameOdds ?? {})) {
+    if (v.phase === "open" && v.endsAt !== null && now >= v.endsAt) {
+      v.phase = "closed";
+      v.endsAt = null;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+export function oddsVoteNextAlarm(s: ServerState): number | null {
+  const t = Object.values(s.gameOdds ?? {}).filter((v) => v.phase === "open" && v.endsAt !== null).map((v) => v.endsAt!);
+  return t.length ? Math.min(...t) : null;
+}
+
+/** The vote for the game on the TV. Phones get their own pick in `mine`. */
+export function oddsVoteView(s: ServerState, playerId: string | null): OddsVoteView | null {
+  if (s.stage.screen !== "activity" || !s.stage.activityId) return null;
+  const g = s.activities.find((a) => a.id === s.stage.activityId);
+  const v = g && s.gameOdds?.[g.id];
+  if (!g || !v) return null;
+  const who = voters(s);
+  return {
+    gameId: g.id,
+    gameName: g.name,
+    phase: v.phase,
+    endsAt: v.endsAt,
+    tiers: v.tiers.map((t) => ({ ...t })),
+    voters: who.length,
+    voted: who.filter((p) => v.votes[p.id]).length,
+    choices: [
+      ...[...s.teams].sort((a, b) => a.order - b.order).map((t) => ({ key: t.id, label: t.name || `Team ${t.order + 1}`, teamId: t.id })),
+      { key: HOUSE_ID, label: HOUSE_LABEL, teamId: null },
+    ],
+    mine: (playerId && v.votes[playerId]) || "",
+  };
+}
+
+export function hostGameOddsView(s: ServerState): Record<string, HostGameOddsView> {
+  const who = voters(s);
+  return Object.fromEntries(
+    Object.entries(s.gameOdds ?? {}).map(([id, v]) => [id, { phase: v.phase, endsAt: v.endsAt, voted: who.filter((p) => v.votes[p.id]).length, voters: who.length, votes: gameVoteCounts(s, id) }]),
+  );
 }

@@ -599,6 +599,9 @@ function LiveActivityPad({ activity: a, view, run, scored, players, serverNow, o
           {onTv ? "On the TV now" : "Show on the TV"}
         </button>
         {onTv && <TimerControls view={view} run={run} serverNow={serverNow} />}
+      </div>
+      {houseSlot && ready && <GameOddsControls view={view} game={a} run={run} serverNow={serverNow} />}
+      <div className="pad__tv">
         <button
           className="btn btn--small btn--secondary"
           disabled={!hasPoints}
@@ -1178,12 +1181,77 @@ function History({
 
 
 /** A game's odds, for the host: which poll sets them, and (once it's played) the board. */
+/**
+ * The odds vote as part of the game: once the game's on the TV and explained,
+ * everyone votes on their phone for who'll win; closing it puts the odds up.
+ */
+export function GameOddsControls({ view, game, run, serverNow }: { view: HostView; game: ActivityView; run: Run; serverNow: () => number }) {
+  const v = view.gameOdds[game.id];
+  const [secs, setSecs] = useState("45");
+  useTicker(500, !!v?.endsAt);
+  const onTv = view.stage.screen === "activity" && view.stage.activityId === game.id;
+  if (view.oddsGames[game.id]) return null; // A quiz poll sets this game's odds instead.
+  const name = (id: string) => (id === HOUSE_ID ? "🏠 The House" : teamDisplayName(view.teams.find((t) => t.id === id) ?? { order: 0, name: null }));
+  if (!v)
+    return (
+      <div className="odds-vote-controls">
+        <p className="host__muted">🎲 Odds vote: once you've explained the game, everyone votes on their phone for who'll win (any team or the House). No points; it sets the odds.</p>
+        <div className="odds-vote-controls__row">
+          <select className="input input--small" value={secs} onChange={(e) => setSecs(e.target.value)} aria-label="Voting time">
+            <option value="30">30 seconds</option>
+            <option value="45">45 seconds</option>
+            <option value="60">1 minute</option>
+            <option value="0">No timer</option>
+          </select>
+          <button className="btn btn--small btn--primary" disabled={!onTv} title={onTv ? undefined : "Show the game on the TV first"} onClick={() => run("odds.vote.open", { gameId: game.id, seconds: Number(secs) })}>
+            🎲 Start the odds vote
+          </button>
+        </div>
+      </div>
+    );
+  const left = v.endsAt ? Math.max(0, v.endsAt - serverNow()) : null;
+  return (
+    <div className="odds-vote-controls">
+      {v.phase === "open" ? (
+        <>
+          <p>
+            🎲 <strong>Odds vote open</strong>: {v.voted} of {v.voters} voted{left !== null ? ` · ${formatClock(left)} left` : ""}
+          </p>
+          <button className="btn btn--small btn--primary" onClick={() => run("odds.vote.close", { gameId: game.id })}>
+            Close the vote and show the odds
+          </button>
+        </>
+      ) : (
+        <>
+          <p>
+            🎲 <strong>Odds set</strong> ({v.voted} votes): {Object.entries(v.votes).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${name(id)} ${n}`).join(", ") || "no votes"}
+          </p>
+          <div className="odds-vote-controls__row">
+            <button className="btn btn--small btn--ghost" onClick={() => run("odds.vote.open", { gameId: game.id, seconds: 30 })}>
+              Reopen for 30s
+            </button>
+            <button
+              className="btn btn--small btn--ghost"
+              onClick={() => {
+                if (confirm("Clear the odds vote and its votes?")) run("odds.vote.clear", { gameId: game.id });
+              }}
+            >
+              Clear
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function OddsSummary({ view, game }: { view: HostView; game: ActivityView }) {
   const o = view.oddsGames[game.id];
+  if (view.gameOdds[game.id]) return null;
   if (!o) {
     return (
       <p className="host__muted odds-summary">
-        🎲 No odds for this game. To add some, edit a poll (guests voting for a team) in an earlier round and choose this game under "Sets the odds for…".
+        🎲 No odds poll in a round for this game. Use the odds vote below when the game's on the TV, or set one up as a secret poll in an earlier round ("Sets the odds for…").
       </p>
     );
   }

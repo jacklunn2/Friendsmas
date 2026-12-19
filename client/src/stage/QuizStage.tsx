@@ -1,12 +1,12 @@
 // The quiz on the TV.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { OPTION_LETTERS, imageUrl, signed, teamDisplayName, type LiveQuestion, type OddsTier, type PublicPlayer, type PublicTeam, type StageView } from "../../../shared/types";
+import { OPTION_LETTERS, imageUrl, signed, teamDisplayName, type LiveQuestion, type PublicPlayer, type PublicTeam, type StageView } from "../../../shared/types";
 import { audioOn, sfx, announceSection, sectionClipFor } from "../audio";
 import { useTicker } from "../net";
 import { Avatar, formatClock, playerMap, TeamPhoto, teamStyle } from "../ui";
 import { HouseCall } from "./HouseCall";
-import { OddsBoard } from "./Scoreboard";
+import { OddsBoard, OddsHow } from "./Scoreboard";
 import { clipSrc } from "./videoCache";
 
 export function QuizStage({ view, serverNow }: { view: StageView; serverNow: () => number }) {
@@ -673,31 +673,6 @@ function PointsPill({ q }: { q: LiveQuestion }) {
   return <span className="quiz-q__pts">{text}</span>;
 }
 
-/** An open odds poll: how the votes turn into odds. */
-function OddsHow({ tiers }: { tiers: OddsTier[] }) {
-  const open = tiers.findIndex((t) => t.places === null);
-  const who = (t: OddsTier, i: number) => {
-    if (t.places === null) return "everyone else";
-    const top = open === -1 ? i < tiers.length - 1 : i < open;
-    if (top) return i === 0 ? (t.places === 1 ? "most votes" : `top ${t.places} by votes`) : `the next ${t.places === 1 ? "one" : t.places}`;
-    return i === tiers.length - 1 ? (t.places === 1 ? "fewest votes" : `bottom ${t.places} by votes`) : `the ${t.places === 1 ? "one" : t.places} above them`;
-  };
-  return (
-    <div className="odds-how">
-      <p className="odds-how__title">How the odds work</p>
-      <ul className="odds-how__list">
-        {tiers.map((t, i) => (
-          <li key={i}>
-            <span className="odds-how__name">{t.name}</span>
-            <span className="odds-how__who">{who(t, i)}</span>
-            <span className="odds-how__bonus">+{t.bonus} if they win</span>
-          </li>
-        ))}
-      </ul>
-      <p className="odds-how__note">Ties at the top are all favourites; ties at the bottom are all long shots. The House is in it too.</p>
-    </div>
-  );
-}
 
 /** Who's in the mash: what each number right is worth, e.g. "1 right +1 · 2 right +2 · all 3 +4". */
 function mashLadder(per: number, bonus: number, total: number): string {

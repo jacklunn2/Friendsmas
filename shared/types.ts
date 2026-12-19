@@ -422,6 +422,8 @@ export interface PublicView {
   intermission: boolean;
   /** The TV picture size as a percentage of the screen (smaller if the TV crops its edges). */
   tvFit: number;
+  /** The odds vote on the game on the TV, while it's open (counts only, never who voted for whom). */
+  oddsVote: OddsVoteView | null;
   activities: ActivityView[];
   stage: StageStateView;
   /** The last revealed leaderboard, or null before the first reveal. */
@@ -877,6 +879,8 @@ export const ROUND_QUESTIONS = 10;
 
 export interface HostView extends PublicView {
   role: "host";
+  /** Each game's own odds vote, by game id. */
+  gameOdds: Record<string, HostGameOddsView>;
   /** The day's running order: activity ids, quiz rounds and Beat the House rounds alternating. */
   runSheet: string[];
   /** Running order activities that can't move, and why ("it's on the TV", "it's been played"). */
@@ -1123,4 +1127,29 @@ export interface HostOddsView {
   votes: Record<string, number>;
   /** Is the poll's round still before the game in the running order? */
   inOrder: boolean;
+}
+
+/** A game's own odds vote, for the TV and phones. */
+export interface OddsVoteView {
+  gameId: string;
+  gameName: string;
+  phase: "open" | "closed";
+  endsAt: number | null;
+  tiers: OddsTier[];
+  /** Who can vote (players on a team), and how many have. */
+  voters: number;
+  voted: number;
+  /** What guests pick between: every team and the House. */
+  choices: { key: string; label: string; teamId: string | null }[];
+  /** Phones: this guest's vote ("" for none). */
+  mine: string;
+}
+
+/** The control room's view of each game's own odds vote. */
+export interface HostGameOddsView {
+  phase: "open" | "closed";
+  endsAt: number | null;
+  voted: number;
+  voters: number;
+  votes: Record<string, number>;
 }

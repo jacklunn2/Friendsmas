@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { HOUSE_ID, type OddsTier } from "../shared/types";
-import { runAction, type Actor } from "../worker/logic";
+import { nextAlarmAt, onAlarm, runAction, type Actor } from "../worker/logic";
 import { rankOdds } from "../worker/odds";
 import { freshState, migrate, type ServerState } from "../worker/state";
 import { hostView, playerView, stageView } from "../worker/views";
@@ -209,6 +209,55 @@ describe("an odds poll out in the open", () => {
     runAction(s, HOST, "quiz.open", { index: 0 }, T0);
     expect(stageView(s, T0).quiz!.question!.odds).toBeNull();
     expect(stageView(s, T0).quiz!.question!.points).toBe(1);
+  });
+});
+
+describe("the odds vote as part of the game", () => {
+  it("opens on the game's screen, takes everyone's votes, and puts the odds up when it closes", () => {
+    const { s, r1, g2 } = ready();
+    const [t1, t2, t3, t4] = s.teams;
+    expect(() => runAction(s, HOST, "odds.vote.open", { gameId: g2 }, T0)).toThrow(/on the TV first/);
+    runAction(s, HOST, "stage.show", { screen: "activity", activityId: g2 }, T0);
+    runAction(s, HOST, "odds.vote.open", { gameId: g2, seconds: 45 }, T0);
+    const tv = stageView(s, T0).oddsVote!;
+    expect(tv.phase).toBe("open");
+    expect(tv.choices.map((c) => c.key)).toEqual([...s.teams.map((t) => t.id), HOUSE_ID]);
+    expect(tv.voted).toBe(0);
+    expect(stageView(s, T0).odds).toBeNull();
+    // Votes: t1 ×3, t2 ×2, House ×2, t3 ×1, t4 none. Anyone can vote for their own team.
+    const picks = [t1.id, t1.id, t1.id, t2.id, t2.id, HOUSE_ID, HOUSE_ID, t3.id];
+    picks.forEach((key, i) => runAction(s, player(s.players[i].id), "odds.vote", { gameId: g2, choice: key }, T0 + 1000));
+    expect(stageView(s, T0).oddsVote!.voted).toBe(8);
+    // Nobody sees who voted for whom.
+    expect(JSON.stringify(stageView(s, T0).oddsVote)).not.toMatch(new RegExp(s.players[0].id));
+    expect(playerView(s, s.players[0].id, T0).oddsVote!.mine).toBe(t1.id);
+    runAction(s, HOST, "odds.vote.close", { gameId: g2 }, T0 + 2000);
+    const board = stageView(s, T0).odds!;
+    expect(board.open).toBe(true);
+    expect(board.tiers[0].entrants).toContain(t1.id);
+    expect(board.tiers[2].entrants).toEqual([t4.id]);
+    // No points for anyone, and no more votes.
+    expect(s.ledger.filter((e) => !e.voided)).toEqual([]);
+    expect(() => runAction(s, player(s.players[7].id), "odds.vote", { gameId: g2, choice: t4.id }, T0 + 3000)).toThrow(/closed/);
+    // A quiz poll can't also set this game's odds.
+    expect(() => addPoll(s, r1, { oddsFor: g2 })).toThrow();
+  });
+
+  it("closes by itself when time's up", () => {
+    const { s, g1 } = ready();
+    runAction(s, HOST, "stage.show", { screen: "activity", activityId: g1 }, T0);
+    runAction(s, HOST, "odds.vote.open", { gameId: g1, seconds: 30 }, T0);
+    expect(nextAlarmAt(s)).toBe(T0 + 30_000);
+    onAlarm(s, T0 + 30_000);
+    expect(s.gameOdds![g1].phase).toBe("closed");
+    expect(stageView(s, T0 + 30_000).odds).not.toBeNull();
+  });
+
+  it("won't start while a round's poll sets the game's odds", () => {
+    const { s, r1, g1 } = ready();
+    addPoll(s, r1, { oddsFor: g1 });
+    runAction(s, HOST, "stage.show", { screen: "activity", activityId: g1 }, T0);
+    expect(() => runAction(s, HOST, "odds.vote.open", { gameId: g1 }, T0)).toThrow(/already sets the odds/);
   });
 });
 

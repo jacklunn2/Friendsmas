@@ -10,6 +10,8 @@ import {
   signed,
   teamDisplayName,
   type OddsBoardView,
+  type OddsTier,
+  type OddsVoteView,
   type PublicPlayer,
   type PublicTeam,
   type StageView,
@@ -52,6 +54,7 @@ export function ActivityIntro({ view, serverNow }: { view: StageView; serverNow:
 
   if (!a) return null;
   const odds = view.odds?.activityId === a.id ? view.odds : null;
+  const vote = view.oddsVote?.gameId === a.id ? view.oddsVote : null;
   const text = (
       <div className="activity-intro__text">
         <p className="activity-intro__kind">{a.kind === "team" ? "Team challenge" : "Every player for their team"}</p>
@@ -70,9 +73,10 @@ export function ActivityIntro({ view, serverNow }: { view: StageView; serverNow:
   if (a.housePlays && a.house) {
     // A Beat the House game: how the points work (and the odds, once set) on the left; the photo and the game on the right.
     return (
-      <section className={`scene activity-intro activity-intro--odds ${odds ? "activity-intro--has-odds" : "activity-intro--no-odds"}`}>
+      <section className={`scene activity-intro activity-intro--odds ${odds || vote?.phase === "open" ? "activity-intro--has-odds" : "activity-intro--no-odds"}`}>
         <div className="odds-board">
-          <HousePoints teamPoints={a.house.teamPoints} housePoints={a.house.housePoints} odds={!!odds} />
+          <HousePoints teamPoints={a.house.teamPoints} housePoints={a.house.housePoints} odds={!!odds || vote?.phase === "open"} voting={vote?.phase === "open"} />
+          {vote?.phase === "open" && <OddsVotePanel vote={vote} />}
           {odds && <OddsBoard odds={odds} view={view} />}
         </div>
         <div className="activity-intro__side">
@@ -91,7 +95,7 @@ export function ActivityIntro({ view, serverNow }: { view: StageView; serverNow:
 }
 
 /** How a Beat the House game scores, under its name on the TV. The odds line only once there's an odds board. */
-function HousePoints({ teamPoints, housePoints, odds }: { teamPoints: number; housePoints: number; odds: boolean }) {
+function HousePoints({ teamPoints, housePoints, odds, voting = false }: { teamPoints: number; housePoints: number; odds: boolean; voting?: boolean }) {
   return (
     <div className="house-points">
       <p className="house-points__title">How the points work</p>
@@ -107,7 +111,7 @@ function HousePoints({ teamPoints, housePoints, odds }: { teamPoints: number; ho
         {odds && (
           <li>
             <span className="house-points__pts">🎲</span>
-            <span>Win it and collect your odds bonus below (the House included)</span>
+            <span>{voting ? "Win it and collect your odds bonus, set by the vote below (the House included)" : "Win it and collect your odds bonus below (the House included)"}</span>
           </li>
         )}
       </ul>
@@ -610,4 +614,46 @@ function useCountUp(from: number, to: number, delay: number, duration: number): 
     return () => cancelAnimationFrame(raf);
   }, [from, to, delay, duration]);
   return value;
+}
+
+/** An open odds poll: how the votes turn into odds. */
+export function OddsHow({ tiers }: { tiers: OddsTier[] }) {
+  const open = tiers.findIndex((t) => t.places === null);
+  const who = (t: OddsTier, i: number) => {
+    if (t.places === null) return "everyone else";
+    const top = open === -1 ? i < tiers.length - 1 : i < open;
+    if (top) return i === 0 ? (t.places === 1 ? "most votes" : `top ${t.places} by votes`) : `the next ${t.places === 1 ? "one" : t.places}`;
+    return i === tiers.length - 1 ? (t.places === 1 ? "fewest votes" : `bottom ${t.places} by votes`) : `the ${t.places === 1 ? "one" : t.places} above them`;
+  };
+  return (
+    <div className="odds-how">
+      <p className="odds-how__title">How the odds work</p>
+      <ul className="odds-how__list">
+        {tiers.map((t, i) => (
+          <li key={i}>
+            <span className="odds-how__name">{t.name}</span>
+            <span className="odds-how__who">{who(t, i)}</span>
+            <span className="odds-how__bonus">+{t.bonus} if they win</span>
+          </li>
+        ))}
+      </ul>
+      <p className="odds-how__note">Ties at the top are all favourites; ties at the bottom are all long shots. The House is in it too.</p>
+    </div>
+  );
+}
+
+/** The odds vote, while it's open on the game's screen: how the odds work, and how many have voted. */
+function OddsVotePanel({ vote }: { vote: OddsVoteView }) {
+  useTicker(500, !!vote.endsAt);
+  const left = vote.endsAt ? Math.max(0, vote.endsAt - Date.now()) : null;
+  return (
+    <div className="odds-vote">
+      <p className="odds-board__kicker">📱 Vote on your phone</p>
+      <h2 className="odds-vote__title">Who's going to win?</h2>
+      <OddsHow tiers={vote.tiers} />
+      <p className="odds-vote__count">
+        {vote.voted} of {vote.voters} voted{left !== null ? <span className={`odds-vote__clock${left <= 5000 ? " is-low" : ""}`}>{formatClock(left)}</span> : null}
+      </p>
+    </div>
+  );
 }

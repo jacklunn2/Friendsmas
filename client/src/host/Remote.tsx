@@ -9,7 +9,7 @@ import { goToPlayer, hostBackCode } from "../hostLink";
 import { Avatar } from "../ui";
 import { HouseGamePoints } from "./House";
 import { QuizPad } from "./Quiz";
-import { TvControls, tvStatus, type Run } from "./Scoring";
+import { GameOddsControls, TvControls, tvStatus, type Run } from "./Scoring";
 import { VideoBar } from "./Show";
 
 interface Props {
@@ -69,6 +69,7 @@ export function Remote({ view, run, serverNow, now, banner, onFull }: Props) {
         <section className="remote__card">
           <h2 className="remote__h">🏠 {gameLive.name}</h2>
           {gameLive.description && <p className="remote__desc">{gameLive.description}</p>}
+          <GameOddsControls view={view} game={gameLive} run={run} serverNow={() => Date.now()} />
           <HouseGamePoints activity={gameLive} view={view} run={run} />
           <button
             className="btn btn--secondary btn--block"

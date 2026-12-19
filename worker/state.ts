@@ -333,6 +333,8 @@ export interface ServerState {
   keepApart?: [string, string][];
   /** The TV picture size, as a percentage (85–100): smaller if the TV crops its edges. */
   tvFit?: number;
+  /** Beat the House games: the odds vote played as part of the game itself (by game id). */
+  gameOdds?: Record<string, GameOddsVote>;
 }
 
 /** A team's secret mission (keyed by team id in MissionsState.assigned). */
@@ -636,4 +638,13 @@ export function freshState(now: number): ServerState {
 
 export function newId(state: ServerState, prefix: string): string {
   return `${prefix}${state.nextId++}`;
+}
+
+/** A vote on a game's own screen: who's most likely to win it, which sets the odds. */
+export interface GameOddsVote {
+  phase: "open" | "closed";
+  /** Player id → team id or the House. */
+  votes: Record<string, string>;
+  tiers: OddsTier[];
+  endsAt: number | null;
 }

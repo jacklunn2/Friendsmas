@@ -16,7 +16,7 @@ import {
   type PlayerView,
 } from "../../../shared/types";
 import { revealDurationMs } from "../timing";
-import { PhonePoll } from "./PhonePoll";
+import { PhoneOddsVote, PhonePoll } from "./PhonePoll";
 import { PhoneQuiz } from "./PhoneQuiz";
 import { PhoneFooter } from "./Footer";
 import { prepareSnap, uploadTeamPhoto } from "../photo";
@@ -551,6 +551,7 @@ function InGame({ view, send, serverNow, getToken, code }: InGameProps) {
     <section className="phone__team" style={teamStyle(team)}>
       {view.video && <p className="phone__tv">📺 Eyes on the TV</p>}
       {phase === "complete" && <NowPlaying view={view} serverNow={serverNow} />}
+      {phase === "complete" && view.oddsVote && <PhoneOddsVote view={view} send={send} serverNow={serverNow} />}
       {phase === "complete" && view.stage.screen === "quiz" && <PhoneQuiz view={view} send={send} serverNow={serverNow} />}
       {phase === "complete" && view.stage.screen === "poll" && <PhonePoll view={view} send={send} serverNow={serverNow} />}
       <p className="phone__kicker">

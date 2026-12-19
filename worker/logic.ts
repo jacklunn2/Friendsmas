@@ -28,6 +28,7 @@ import { guestsHost, guestsPlayer } from "./guests";
 import { houseHost, syncHouseRounds } from "./house";
 import { syncOdds } from "./odds";
 import { runSheetHost } from "./runsheet";
+import { oddsVoteAlarm, oddsVoteHost, oddsVoteNextAlarm, oddsVotePlayer } from "./odds";
 import { pollsHost, pollsPlayer } from "./polls";
 import { autoAssignMissions, clearMissionAssignments, missionsHost, missionsPlayer, tidyMissions } from "./missions";
 import { quizAlarm, quizHost, quizPlayer } from "./quiz";
@@ -327,6 +328,7 @@ export function onAlarm(s: ServerState, now: number): boolean {
   }
   if (quizAlarm(s, now)) changed = true;
   if (videoAlarm(s, now)) changed = true;
+  if (oddsVoteAlarm(s, now)) changed = true;
   // Points can change without a host tap (a question closing when its time runs out): keep the House level with the lowest team.
   if (changed && syncHouseRounds(s, now)) changed = true;
   return changed;
@@ -338,6 +340,7 @@ export function nextAlarmAt(s: ServerState): number | null {
     s.naming.phase === "open" ? s.naming.deadline : null,
     s.quiz.phase === "open" ? s.quiz.endsAt : null,
     videoEndsAt(s),
+    oddsVoteNextAlarm(s),
   ].filter((t): t is number => t !== null);
   return times.length ? Math.min(...times) : null;
 }
@@ -707,6 +710,7 @@ const host: Record<string, Handler> = {
   ...pollsHost,
   ...houseHost,
   ...runSheetHost,
+  ...oddsVoteHost,
 };
 
 const player: Record<string, Handler> = {
@@ -792,6 +796,7 @@ const player: Record<string, Handler> = {
   ...guestsPlayer,
   ...missionsPlayer,
   ...pollsPlayer,
+  ...oddsVotePlayer,
 };
 
 /** Runs one client request against the state. Mutates `s` in place. */

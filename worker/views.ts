@@ -2,7 +2,7 @@
 // leave the server: the stage, the host and the phones only receive what has
 // already been revealed.
 
-import { hostOddsView, stageOddsView } from "./odds";
+import { hostGameOddsView, hostOddsView, oddsVoteView, stageOddsView } from "./odds";
 import { runSheetLock } from "./runsheet";
 import type {
   ActivityView,
@@ -98,6 +98,7 @@ function base(s: ServerState, viewer: Viewer, now: number): PublicView {
     naming: { ...s.naming },
     intermission: s.intermission,
     tvFit: s.tvFit ?? 100,
+    oddsVote: oddsVoteView(s, viewer.role === "player" ? viewer.playerId : null),
     // Guests and the TV only learn about an activity once it's on the TV.
     activities: s.activities
       .filter((a) => viewer.role === "host" || a.id === s.stage.activityId || a.resultsShown)
@@ -327,6 +328,7 @@ export function hostView(s: ServerState, audit: AuditEntry[], now: number, hosts
     videos: s.videos.map((v) => ({ ...v })),
     house: hostHouseView(s),
     oddsGames: hostOddsView(s),
+    gameOdds: hostGameOddsView(s),
     liveHouseTotal: houseTotal(liveEntries(s)),
     memories: s.memories.map((m) => ({ ...m })),
   };
