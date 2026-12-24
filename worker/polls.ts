@@ -17,6 +17,7 @@ import {
   QUESTION_MAX,
   teamDisplayName,
   type HostPollVote,
+  type PollResultView,
   type PollOptionsKind,
   type PollOptionView,
   type PollQuestionView,
@@ -28,6 +29,7 @@ import { findPlayer, int, requireComplete, UserError, type Actor, type Handler, 
 import { allFacts } from "./guests";
 import { randomInt } from "./random";
 import { startActivityVideo } from "./show";
+import { choicesFor } from "./quiz";
 import { newId, type Activity, type LedgerEntry, type PollQuestion, type ServerState } from "./state";
 
 const MAX_POLLS = 60;
@@ -446,3 +448,45 @@ export function pollQuestionView(q: PollQuestion): PollQuestionView {
   return { ...q, options: q.options.slice() };
 }
 
+
+// ---------------------------------------------------------------------------
+// Poll results, for the host to look up later: who voted for what, on every
+// poll that's been revealed (quiz poll questions and poll rounds alike).
+
+export function hostPollResults(s: ServerState): PollResultView[] {
+  const nameOf = (id: string) =>
+    s.players.find((p) => p.id === id)?.name ?? (s.teams.find((t) => t.id === id) ? teamDisplayName(s.teams.find((t) => t.id === id)!) : id === HOUSE_ID ? HOUSE_LABEL : "Someone who left");
+  const order = [...(s.runSheet ?? []), ...s.activities.map((a) => a.id).filter((id) => !(s.runSheet ?? []).includes(id))];
+  const out: PollResultView[] = [];
+  for (const id of order) {
+    const a = s.activities.find((x) => x.id === id);
+    if (!a) continue;
+    const rows: { q: { id: string; prompt: string }; options: PollOptionView[]; number: number }[] = [];
+    (a.questions ?? []).forEach((q, i) => {
+      if (q.type === "poll" && s.quiz.revealed.includes(q.id)) rows.push({ q, options: choicesFor(s, q), number: i + 1 });
+    });
+    (a.polls ?? []).forEach((q, i) => {
+      if (!s.quiz.revealed.includes(q.id)) return;
+      const prompt = a.pollKind === "whowrote" ? `Who wrote: “${factFor(s, q)?.text ?? "a secret fact"}”` : q.prompt;
+      rows.push({ q: { id: q.id, prompt }, options: optionsFor(s, q), number: i + 1 });
+    });
+    for (const { q, options, number } of rows) {
+      const votes = s.quiz.answers[a.id]?.[q.id] ?? {};
+      const byKey = new Map<string, string[]>();
+      for (const [voter, v] of Object.entries(votes)) byKey.set(v.value, [...(byKey.get(v.value) ?? []), nameOf(voter)]);
+      const known = new Set(options.map((o) => o.key));
+      const all = [...options, ...[...byKey.keys()].filter((k) => !known.has(k)).map((k) => ({ key: k, label: nameOf(k) }))];
+      out.push({
+        activityName: a.name,
+        questionId: q.id,
+        number,
+        prompt: q.prompt,
+        votes: Object.keys(votes).length,
+        options: all
+          .map((o) => ({ label: o.label, voters: (byKey.get(o.key) ?? []).sort((x, y) => x.localeCompare(y)) }))
+          .sort((x, y) => y.voters.length - x.voters.length),
+      });
+    }
+  }
+  return out;
+}

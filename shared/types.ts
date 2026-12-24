@@ -982,6 +982,8 @@ export interface HostView extends PublicView {
   polls: Record<string, PollQuestionView[]>;
   /** Votes on the open poll question, for the presenter view. */
   pollVotes: HostPollVote[];
+  /** Every revealed poll: who voted for what, to look up later. */
+  pollResults: PollResultView[];
   videos: VideoInfo[];
   /** Beat-the-House activities: the House's secret score and the teams' scores. */
   house: Record<string, HostHouseView>;
@@ -1214,4 +1216,16 @@ export interface HostGameOddsView {
   voted: number;
   voters: number;
   votes: Record<string, number>;
+}
+
+/** A revealed poll, for the host to look up who voted for what. */
+export interface PollResultView {
+  activityName: string;
+  questionId: string;
+  /** The question's place in its round. */
+  number: number;
+  prompt: string;
+  votes: number;
+  /** Most votes first. */
+  options: { label: string; voters: string[] }[];
 }

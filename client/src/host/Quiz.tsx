@@ -93,7 +93,15 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
   const revealed = new Set(view.revealedQuestions[a.id] ?? []);
   const live = view.quiz && view.quiz.activityId === a.id ? view.quiz : null;
   const q = live && live.index >= 0 ? questions[live.index] : undefined;
-  const next = live ? questions[live.index + 1] : questions.find((x) => !revealed.has(x.id));
+  // After going back to an earlier question, "next" carries on from the first question not played yet.
+  const nextIndex = live ? questions.findIndex((x, i) => i > live.index && !revealed.has(x.id)) : questions.findIndex((x) => !revealed.has(x.id));
+  const next = nextIndex >= 0 ? questions[nextIndex] : undefined;
+  // The played question before this one (not a title card or a Who's who?), to go back to.
+  const back = live
+    ? [...questions.slice(0, Math.max(0, live.index))].map((x, i) => ({ x, i })).reverse().find(({ x }) => revealed.has(x.id) && x.type !== "section" && x.type !== "match")
+    : undefined;
+  const number = (i: number) => questions.slice(0, i + 1).filter((x) => x.type !== "section").length;
+  const wentBack = !!live && questions.slice(live.index + 1).some((x) => revealed.has(x.id));
   useTicker(250, live?.phase === "open");
 
   if (!questions.length) {
@@ -239,7 +247,9 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
             </button>
           ) : next ? (
             <button className="btn btn--primary" onClick={() => run("quiz.open", { at: live.index })}>
-              {next.type === "section" ? `Show the section: ${next.prompt}` : `Open question ${questions.slice(0, live.index + 2).filter((x) => x.type !== "section").length}`}
+              {next.type === "section"
+                ? `${wentBack ? "Carry on: " : ""}Show the section: ${next.prompt}`
+                : `${wentBack ? "Carry on: open" : "Open"} question ${questions.slice(0, nextIndex + 1).filter((x) => x.type !== "section").length}`}
             </button>
           ) : (
             <button className="btn btn--primary" onClick={() => run("results.show", { activityId: a.id })}>
@@ -248,7 +258,15 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
           )}
         </div>
       )}
-      {live.phase === "revealed" && next && !view.quiz?.question?.match?.nextTeamId && !view.quiz?.question?.match?.nextRevealTeamId && <NextUp q={next} number={questions.slice(0, live.index + 2).filter((x) => x.type !== "section").length} />}
+      {back && live.phase !== "open" && (
+        <p className="presenter__back">
+          <button className="btn btn--small btn--ghost" onClick={() => run("quiz.revisit", { index: back.i }, `Back to question ${number(back.i)}`)}>
+            ← Back to question {number(back.i)}
+          </button>{" "}
+          <span className="host__muted">Its answer goes back on the TV, to re-mark answers or reopen it.</span>
+        </p>
+      )}
+      {live.phase === "revealed" && next && !view.quiz?.question?.match?.nextTeamId && !view.quiz?.question?.match?.nextRevealTeamId && <NextUp q={next} number={questions.slice(0, nextIndex + 1).filter((x) => x.type !== "section").length} />}
 
       <details className="presenter__list">
         <summary>All questions</summary>
@@ -258,6 +276,11 @@ function Presenter({ activity: a, view, run, players, serverNow, onEdit }: Props
               <span className="qlist__num">{i + 1}</span>
               <span className="qlist__prompt">{x.prompt}</span>
               <span className="host__muted">{revealed.has(x.id) ? "played" : ""}</span>
+              {revealed.has(x.id) && x.type !== "section" && x.type !== "match" && live.index !== i && (
+                <button className="btn btn--small btn--ghost" disabled={live.phase === "open"} onClick={() => run("quiz.revisit", { index: i }, `Back to question ${number(i)}`)}>
+                  Go back to it
+                </button>
+              )}
               <button
                 className="btn btn--small btn--ghost"
                 disabled={live.phase === "open"}

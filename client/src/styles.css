@@ -8960,3 +8960,11 @@ body.is-stage {
 .admin__links { flex-wrap: wrap; }
 .admin__delete { margin-left: auto; }
 .admin__confirm { margin-top: 0.8rem; }
+
+/* Poll results */
+.poll-results summary { cursor: pointer; list-style: none; }
+.poll-results summary::-webkit-details-marker { display: none; }
+.poll-results__search { margin: 0.8rem 0; max-width: 24rem; }
+.poll-results__poll { border-top: 1px solid rgba(255, 255, 255, 0.08); padding: 0.7rem 0; }
+.poll-results__q { font-size: 1rem; margin: 0 0 0.4rem; }
+.poll-results__options li { margin: 0.2rem 0; }

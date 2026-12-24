@@ -21,7 +21,7 @@ import { DEFAULT_MASH_NAMES, HOUSE_ID } from "../shared/types";
 import { livePairs, liveTogether, revealedIds, spinCooldownUntil } from "./logic";
 import { foodWarnings, menuView, questionnaireView } from "./guests";
 import { hostMissionsView, missionsRevealView, myMissionView } from "./missions";
-import { hostPollVotes, isMyFact, myPollVote, pollQuestionView, pollView } from "./polls";
+import { hostPollResults, hostPollVotes, isMyFact, myPollVote, pollQuestionView, pollView } from "./polls";
 import { hostHouseView, houseRevealView } from "./house";
 import { hostQuizAnswers, isMyFactInQuiz, liveMatch, myQuizAnswer, questionView, quizView } from "./quiz";
 import { houseTotal, liveEntries, rank, standingsStale, standingsView, totalsFrom } from "./scoring";
@@ -316,6 +316,7 @@ export function hostView(s: ServerState, audit: AuditEntry[], now: number, hosts
     missionsRevealed: !!s.missions.revealedAt,
     questions: Object.fromEntries(s.activities.filter((a) => a.format === "quiz").map((a) => [a.id, (a.questions ?? []).map(questionView)])),
     quizAnswers: hostQuizAnswers(s),
+    pollResults: hostPollResults(s),
     quizMatchKey: liveMatch(s)?.run.items.map((i) => i.playerId) ?? null,
     revealedQuestions: Object.fromEntries(
       s.activities

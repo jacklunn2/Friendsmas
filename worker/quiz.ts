@@ -1120,7 +1120,9 @@ export const quizHost: Record<string, Handler> = {
     const quiz = currentQuiz(s);
     if (s.quiz.phase === "open") throw new UserError("Close the current question first.");
     if (p.index === undefined) sameStep(s, p);
-    const index = p.index === undefined ? s.quiz.index + 1 : int(p, "index", { min: 0, max: quiz.questions.length - 1, label: "the question" });
+    // Moving on after going back to an earlier question: carry on from the first one not played yet.
+    let index = p.index === undefined ? s.quiz.index + 1 : int(p, "index", { min: 0, max: quiz.questions.length - 1, label: "the question" });
+    if (p.index === undefined) while (index < quiz.questions.length && s.quiz.revealed.includes(quiz.questions[index].id)) index++;
     const cur = quiz.questions[s.quiz.index];
     const pickedTeam = typeof p.matchTeamId === "string" && p.matchTeamId ? p.matchTeamId : null;
     // Who's who?: a closed turn goes straight to the next team, answers unrevealed.
@@ -1155,6 +1157,28 @@ export const quizHost: Record<string, Handler> = {
     if (index >= quiz.questions.length) throw new UserError("That was the last question. Show the round results.");
     openQuestion(s, quiz, index, now, p.matchTeamId);
     return { audit: ["quiz.open", `${quiz.name}: Q${index + 1} open`] };
+  },
+
+  /**
+   * Goes back to a question that's already been played: its answer is back on
+   * the TV and its answers are in the control room, to re-mark or reopen. The
+   * next press carries on from the first question not played yet.
+   */
+  "quiz.revisit": (s, _a, p) => {
+    const quiz = currentQuiz(s);
+    if (s.quiz.phase === "open") throw new UserError("Close the current question first.");
+    const index = int(p, "index", { min: 0, max: quiz.questions.length - 1, label: "the question" });
+    const q = quiz.questions[index];
+    if (!s.quiz.revealed.includes(q.id)) throw new UserError("That question hasn't been played yet. Use Play now.");
+    if (q.type === "match") throw new UserError("A Who's who? question can't be gone back to. Its points can be changed under Scoring.");
+    if (q.type === "section") throw new UserError("That's a section title card, with nothing to look at again.");
+    if (index === s.quiz.index && s.quiz.phase === "revealed") return { noChange: true };
+    if (s.video?.activityId === quiz.id) s.video = null;
+    s.quiz.index = index;
+    s.quiz.phase = "revealed";
+    s.quiz.endsAt = null;
+    s.quiz.pausedMs = null;
+    return { audit: ["quiz.revisit", `${quiz.name}: back to Q${index + 1}`] };
   },
 
   /** "Who's who?": gives the open question to a different team, with a fresh pick of guests. Only before anyone answers. */

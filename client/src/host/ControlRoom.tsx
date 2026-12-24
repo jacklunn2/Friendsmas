@@ -22,6 +22,7 @@ import { MemoriesPanel, PrizePanel, VideoBar, VideosPanel } from "./Show";
 import { ScoringPanel, type Notify, type Run } from "./Scoring";
 import { ReadinessChecklist } from "./Prepare";
 import { EventSettingsPanel } from "./Settings";
+import { PollResultsPanel } from "./PollResults";
 import { Remote } from "./Remote";
 import { UpdateBanner, useUpdateReady } from "../update";
 import { eventName, BASE } from "../event";
@@ -152,6 +153,7 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
           {view.draw.phase === "complete" ? (
             <>
               <ScoringPanel view={view} run={run} notify={notify} serverNow={serverNow} />
+              <PollResultsPanel view={view} />
               {teamsPanels}
             </>
           ) : (
