@@ -24,7 +24,7 @@ import {
   POLL_POINTS,
   SOLO_TYPES,
   MATCH_SOURCES,
-  MATCH_SOURCE_PROMPT,
+  matchSourcePrompt,
   MAX_MATCH_ITEMS,
   formatMinutes,
   type MatchItemView,
@@ -44,9 +44,10 @@ import { findPlayer, findTeam, int, requireComplete, UserError, type Actor, type
 import { allFacts } from "./guests";
 import { pick, randomInt, shuffle } from "./random";
 import { testVotes } from "./polls";
+import { defaultSettings } from "../shared/events";
 import { checkOddsLink, DEFAULT_ODDS_TIERS, oddsBoard, parseOddsTiers } from "./odds";
 import { playClip, startActivityVideo } from "./show";
-import { newId, type Activity, type MatchItem, type MatchRun, type Question, type QuizAnswer, type ServerPlayer, type ServerState } from "./state";
+import { settingsOf, newId, type Activity, type MatchItem, type MatchRun, type Question, type QuizAnswer, type ServerPlayer, type ServerState } from "./state";
 
 const MAX_QUESTIONS = 100;
 const NOTES_MAX = 500;
@@ -188,16 +189,27 @@ export function mashMark(q: Question, value: string): { guestsRight: number; cel
 // answers only ever come from guests on other teams, picked when the question
 // opens (teams are drawn on the night), so nothing gives the answer away.
 
-function hasSurveyItem(p: ServerPlayer, source: MatchSource): boolean {
-  if (source === "baby" || source === "oldest" || source === "extra") return !!p.snaps?.[source];
-  if (source === "fact") return !!p.answers?.facts?.length;
-  if (source === "memory") return !!p.answers?.memory?.trim();
-  return typeof p.answers?.screenMinutes === "number";
+/** A built-in survey item, or one of the host's own questions: a photo or a written answer. */
+function sourceKind(s: ServerState, source: MatchSource): "photo" | "text" | "fact" | "screen" | null {
+  if (source === "baby" || source === "oldest") return "photo";
+  if (source === "fact" || source === "screen") return source;
+  const q = settingsOf(s).survey.custom.find((x) => x.id === source);
+  // A question taken out of the survey: answers given before still count.
+  return q?.kind ?? (s.players.some((p) => p.snaps?.[source]) ? "photo" : s.players.some((p) => p.answers?.custom?.[source]) ? "text" : null);
+}
+
+function hasSurveyItem(s: ServerState, p: ServerPlayer, source: MatchSource): boolean {
+  const kind = sourceKind(s, source);
+  if (kind === "photo") return !!p.snaps?.[source];
+  if (kind === "text") return !!p.answers?.custom?.[source]?.trim();
+  if (kind === "fact") return !!p.answers?.facts?.length;
+  if (kind === "screen") return typeof p.answers?.screenMinutes === "number";
+  return false;
 }
 
 /** Guests outside a team with that survey answer: who a "Who's who?" question can show. */
 export function matchPool(s: ServerState, source: MatchSource, teamId: string | null): ServerPlayer[] {
-  return guestsInPlay(s, true).filter((p) => p.teamId !== teamId && hasSurveyItem(p, source));
+  return guestsInPlay(s, true).filter((p) => p.teamId !== teamId && hasSurveyItem(s, p, source));
 }
 
 /**
@@ -278,7 +290,7 @@ function setupMatch(s: ServerState, quiz: Activity, q: Question, teamId: string,
   const source = q.matchSource ?? "baby";
   const pool = shuffle(matchPool(s, source, teamId));
   if (!pool.length) {
-    throw new UserError(`Nobody outside ${teamDisplayName(team)} has ${MATCH_WHAT[source]} yet.`);
+    throw new UserError(`Nobody outside ${teamDisplayName(team)} has ${matchWhat(s, source)} yet.`);
   }
   const prev = s.quiz.matches?.[q.id];
   // Leave out the set being replaced (a team swap), or this team's own old set.
@@ -308,19 +320,16 @@ function setupMatch(s: ServerState, quiz: Activity, q: Question, teamId: string,
   (s.quiz.matches ??= {})[q.id] = { teamId, items, turns, ...(prev?.revealed ? { revealed: prev.revealed } : {}) };
 }
 
-const MATCH_WHAT: Record<MatchSource, string> = {
-  baby: "a baby photo",
-  oldest: "an oldest camera-roll photo",
-  fact: "a secret fact",
-  screen: "a screen time",
-  extra: "a photo",
-  memory: "an answer",
-};
+function matchWhat(s: ServerState, source: MatchSource): string {
+  const builtIn: Record<string, string> = { baby: "a baby photo", oldest: "an oldest camera-roll photo", fact: "a secret fact", screen: "a screen time" };
+  return builtIn[source] ?? (sourceKind(s, source) === "photo" ? "that photo" : "an answer to that question");
+}
 
 function matchItemView(s: ServerState, source: MatchSource, item: MatchItem): MatchItemView {
   const p = s.players.find((x) => x.id === item.playerId);
-  if (source === "baby" || source === "oldest" || source === "extra") return { imageId: p?.snaps?.[source] ?? null, text: null };
-  if (source === "memory") return { imageId: null, text: p?.answers?.memory?.trim() || "(answer removed)" };
+  const kind = sourceKind(s, source);
+  if (kind === "photo") return { imageId: p?.snaps?.[source] ?? null, text: null };
+  if (kind === "text") return { imageId: null, text: p?.answers?.custom?.[source]?.trim() || "(answer removed)" };
   if (source === "fact") return { imageId: null, text: p?.answers?.facts.find((f) => f.id === item.factId)?.text ?? "(fact removed)" };
   const m = p?.answers?.screenMinutes;
   return { imageId: null, text: typeof m === "number" ? `${formatMinutes(m)} a day` : "?" };
@@ -586,7 +595,7 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
       : type === "facemash"
         ? "Who's in this face mash?"
         : type === "match"
-          ? MATCH_SOURCE_PROMPT[MATCH_SOURCES.includes(p.matchSource as MatchSource) ? (p.matchSource as MatchSource) : "baby"]
+          ? matchSourcePrompt(typeof p.matchSource === "string" ? p.matchSource : "baby", s ? settingsOf(s).survey : defaultSettings(null).survey)
           : "");
   let options: string[] = [];
   let correctIndex = 0;
@@ -601,8 +610,12 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
   let matchSource: MatchSource | undefined;
   let matchCount: number | undefined;
   if (type === "match") {
-    if (!MATCH_SOURCES.includes(p.matchSource as MatchSource)) throw new UserError("Choose what to match.");
-    matchSource = p.matchSource as MatchSource;
+    const src = p.matchSource;
+    const known =
+      typeof src === "string" &&
+      ((MATCH_SOURCES as readonly string[]).includes(src) || (s ? !!sourceKind(s, src) : /^[a-z0-9]{1,12}$/.test(src)));
+    if (!known) throw new UserError("Choose what to match.");
+    matchSource = src as MatchSource;
     matchCount = int(p, "matchCount", { min: 1, max: MAX_MATCH_ITEMS, label: "how many to show" });
     bonus = p.bonus === null || p.bonus === undefined || p.bonus === "" ? null : int(p, "bonus", { min: 0, max: MAX_POINTS, label: "the bonus" });
   } else if (type === "facemash") {

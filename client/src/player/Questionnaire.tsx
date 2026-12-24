@@ -20,6 +20,7 @@ import {
 import { prepareSnap, uploadSnap } from "../photo";
 import { Avatar, playerMap } from "../ui";
 import { EVENT } from "../event";
+import { photoQuestions, textQuestions } from "../../../shared/events";
 
 const SURVEY = EVENT.survey;
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
@@ -34,9 +35,9 @@ export function missingExtras(view: PlayerView): string[] {
   const missing: string[] = [];
   if (SURVEY.baby && !view.mySnaps.baby) missing.push("a baby photo");
   if (SURVEY.oldest && !view.mySnaps.oldest) missing.push("the oldest photo in your camera roll");
-  if (SURVEY.extraPhoto && !view.mySnaps.extra) missing.push(lowerFirst(SURVEY.extraPhoto));
+  for (const q of SURVEY.custom) if (q.kind === "photo" && !view.mySnaps[q.id]) missing.push(lowerFirst(q.prompt));
   if (SURVEY.screen && view.myQuestionnaire?.screenMinutes == null) missing.push("your screen time");
-  if (SURVEY.memory && !view.myQuestionnaire?.memory?.trim()) missing.push(lowerFirst(SURVEY.memory));
+  for (const q of textQuestions(SURVEY)) if (!view.myQuestionnaire?.custom?.[q.id]?.trim()) missing.push(lowerFirst(q.prompt));
   return missing;
 }
 
@@ -75,21 +76,21 @@ export function QuestionnaireForm({
   );
   const setDish = (i: number, patch: Partial<DraftDish>) => setDishes(dishes.map((d, j) => (j === i ? { ...d, ...patch } : d)));
   const dishesReady = !SURVEY.dish || dishes.every((d) => d.dish.trim() && d.category);
-  const [memory, setMemory] = useState(existing?.memory ?? "");
+  const [written, setWritten] = useState<Record<string, string>>(existing?.custom ?? {});
   const [facts, setFacts] = useState<string[]>(existing?.facts.length ? existing.facts.map((f) => f.text) : [""]);
   const oldScreen = existing?.screenMinutes;
   const [screenH, setScreenH] = useState(oldScreen != null ? String(Math.floor(oldScreen / 60)) : "");
   const [screenM, setScreenM] = useState(oldScreen != null ? String(oldScreen % 60) : "");
   const screenMinutes = screenH === "" && screenM === "" ? null : Number(screenH || 0) * 60 + Number(screenM || 0);
   const screenOk = !SURVEY.screen || (screenMinutes == null ? house : Number.isFinite(screenMinutes) && screenMinutes >= 0 && screenMinutes <= SCREEN_MAX_MINUTES);
-  const snapsOk = house || ((!SURVEY.baby || !!view.mySnaps.baby) && (!SURVEY.oldest || !!view.mySnaps.oldest) && (!SURVEY.extraPhoto || !!view.mySnaps.extra));
-  const memoryOk = house || !SURVEY.memory || !!memory.trim();
+  const photos = photoQuestions(SURVEY);
+  const writtenQs = textQuestions(SURVEY);
+  const snapsOk = house || photos.every((q) => !!view.mySnaps[q.id]);
+  const writtenOk = house || writtenQs.every((q) => !!written[q.id]?.trim());
   const stillToDo = [
-    SURVEY.baby && !view.mySnaps.baby && "a baby photo",
-    SURVEY.oldest && !view.mySnaps.oldest && "the oldest photo in your camera roll",
-    SURVEY.extraPhoto && !view.mySnaps.extra && lowerFirst(SURVEY.extraPhoto),
+    ...(house ? [] : photos.filter((q) => !view.mySnaps[q.id]).map((q) => lowerFirst(q.label))),
     !screenOk && "your screen time",
-    !memoryOk && lowerFirst(SURVEY.memory),
+    ...(house ? [] : writtenQs.filter((q) => !written[q.id]?.trim()).map((q) => lowerFirst(q.prompt))),
   ].filter(Boolean) as string[];
   const newQuestions = !!existing && missingExtras(view).length > 0;
   const [busy, setBusy] = useState(false);
@@ -104,7 +105,7 @@ export function QuestionnaireForm({
       const body = {
         facts: SURVEY.facts ? facts : [],
         ...(SURVEY.screen ? { screenMinutes } : {}),
-        ...(SURVEY.memory ? { memory } : {}),
+        ...(writtenQs.length ? { custom: Object.fromEntries(writtenQs.map((q) => [q.id, written[q.id] ?? ""])) } : {}),
         ...who,
       };
       await send("player.answers", !SURVEY.dish ? body : sharedWith ? { sharedWith, ...body } : { dishes, ...body });
@@ -119,40 +120,42 @@ export function QuestionnaireForm({
   // The photo and screen time questions. Guests who answered before they were added see them first.
   const extras = (
     <>
-      {(SURVEY.baby || SURVEY.oldest || SURVEY.extraPhoto) && (
+      {photos.length > 0 && (
       <fieldset className="quest__group">
         <legend className="quest__legend">📸 Photos{house ? " (optional for the House)" : ""}</legend>
         <p className="quest__help">These save as soon as you pick them. Only the hosts see them, until one turns up in the quiz.</p>
-        {SURVEY.baby && <SnapSlot kind="baby" label="A photo of you as a baby" view={view} send={send} getToken={getToken} />}
-        {SURVEY.oldest && (
+        {photos.map((q) => (
           <SnapSlot
-            kind="oldest"
-            label="The oldest photo in your camera roll"
-            help="Scroll right to the top of your camera roll. If that one's too private, use the oldest one you're happy for everyone to see."
+            key={q.id}
+            kind={q.id}
+            label={q.label}
+            help={
+              q.id === "oldest"
+                ? "Scroll right to the top of your camera roll. If that one's too private, use the oldest one you're happy for everyone to see."
+                : undefined
+            }
             view={view}
             send={send}
             getToken={getToken}
           />
-        )}
-        {SURVEY.extraPhoto && <SnapSlot kind="extra" label={SURVEY.extraPhoto} view={view} send={send} getToken={getToken} />}
+        ))}
       </fieldset>
       )}
 
-      {SURVEY.memory && (
-        <fieldset className="quest__group">
-          <legend className="quest__legend">💬 {SURVEY.memory}{house ? " (optional for the House)" : ""}</legend>
+      {writtenQs.map((q) => (
+        <fieldset key={q.id} className="quest__group">
+          <legend className="quest__legend">💬 {q.prompt}{house ? " (optional for the House)" : ""}</legend>
           <p className="quest__help">Only the host sees this, until it turns up in the quiz.</p>
           <textarea
             className="input input--area"
             rows={3}
             maxLength={MEMORY_MAX}
-            value={memory}
-            onChange={(e) => setMemory(e.target.value)}
-            placeholder="e.g. The year it rained and we had lunch in the garage"
-            aria-label={SURVEY.memory}
+            value={written[q.id] ?? ""}
+            onChange={(e) => setWritten({ ...written, [q.id]: e.target.value })}
+            aria-label={q.prompt}
           />
         </fieldset>
-      )}
+      ))}
 
       {SURVEY.screen && (
       <fieldset className="quest__group">
@@ -373,7 +376,7 @@ export function QuestionnaireForm({
       )}
       <button
         className="btn btn--primary btn--block"
-        disabled={busy || (!sharedWith && !dishesReady) || (!house && SURVEY.facts && !facts[0]?.trim()) || !snapsOk || !screenOk || !memoryOk}
+        disabled={busy || (!sharedWith && !dishesReady) || (!house && SURVEY.facts && !facts[0]?.trim()) || !snapsOk || !screenOk || !writtenOk}
       >
         {busy ? "Saving…" : existing ? "Save my answers" : "Done"}
       </button>

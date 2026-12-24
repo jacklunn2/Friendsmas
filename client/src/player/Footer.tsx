@@ -128,12 +128,14 @@ function FoodSheet({ view, send, getToken }: { view: PlayerView; send: Send; get
           </ol>
         </>
       )}
-      {EVENT.survey.memory && q.memory && (
-        <>
-          <h2 className="phone__title">{EVENT.survey.memory}</h2>
-          <p className="food-sheet__dish">{q.memory}</p>
-        </>
-      )}
+      {EVENT.survey.custom
+        .filter((x) => x.kind === "text" && q.custom?.[x.id])
+        .map((x) => (
+          <div key={x.id}>
+            <h2 className="phone__title">{x.prompt}</h2>
+            <p className="food-sheet__dish">{q.custom[x.id]}</p>
+          </div>
+        ))}
       <button className="btn btn--secondary btn--block" onClick={() => setEditing(true)}>
         Change my answers
       </button>

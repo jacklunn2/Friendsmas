@@ -1,4 +1,4 @@
-import { defaultSettings, FRIENDSMAS_PLAN, NEW_EVENT_PLAN, suggestedRules, type EventSettings } from "../shared/events";
+import { normaliseSurvey, type SurveyConfig, defaultSettings, FRIENDSMAS_PLAN, NEW_EVENT_PLAN, suggestedRules, type EventSettings } from "../shared/events";
 import { DEFAULT_MASH_NAMES, DEFAULT_RULES, type MashOriginal, type MatchSource, type OddsTier, type SnapKind } from "../shared/types";
 import type {
   AgendaItem,
@@ -69,7 +69,9 @@ export interface Questionnaire {
   dishes?: Dish[];
   /** Daily average screen time this week, in minutes. Missing on older answers. */
   screenMinutes?: number | null;
-  /** The answer to the event's extra written question, if it has one. */
+  /** Answers to the host's own written questions, by question id. */
+  custom?: Record<string, string>;
+  /** The first written question's answer, from before there could be several (now custom.memory). */
   memory?: string;
 }
 
@@ -439,13 +441,19 @@ function seed(text: string): number {
 }
 
 /** Gives a test guest survey answers and photos, if they don't have them yet. */
-export function fillTestSurvey(pl: ServerPlayer, now: number): void {
+export function fillTestSurvey(pl: ServerPlayer, now: number, survey?: SurveyConfig): void {
   if (!pl.isTest) return;
   pl.snaps ??= { baby: `test-baby-${pl.id}`, oldest: `test-oldest-${pl.id}` };
-  // Stand-ins for real guests keep exactly the real guest's answers.
-  if (!pl.standInFor) pl.snaps.extra ??= `test-extra-${pl.id}`;
+  // The host's own questions too. Stand-ins for real guests keep exactly the real guest's answers.
+  const fillCustom = () => {
+    if (pl.standInFor || !survey) return;
+    for (const q of survey.custom) {
+      if (q.kind === "photo") pl.snaps![q.id] ??= `test-${q.id}-${pl.id}`;
+      else if (pl.answers) (pl.answers.custom ??= {})[q.id] ??= TEST_MEMORIES[(seed(pl.id) + q.id.length) % TEST_MEMORIES.length];
+    }
+  };
   if (pl.answers) {
-    if (!pl.standInFor) pl.answers.memory ??= TEST_MEMORIES[seed(pl.id) % TEST_MEMORIES.length];
+    fillCustom();
     return;
   }
   const n = seed(pl.id);
@@ -462,8 +470,8 @@ export function fillTestSurvey(pl: ServerPlayer, now: number): void {
     completedAt: now,
     updatedAt: now,
     screenMinutes: 20 + (n % 400),
-    memory: TEST_MEMORIES[n % TEST_MEMORIES.length],
   };
+  fillCustom();
 }
 
 const TEST_MEMORIES = [
@@ -545,7 +553,10 @@ export function migrate(s: ServerState): ServerState {
   // Who's who? questions never have a picture of their own (one could be picked before).
   for (const a of s.activities) for (const q of a.questions ?? []) if (q.type === "match" && q.imageId) q.imageId = null;
   // Test guests from before they filled in the survey.
-  for (const pl of s.players) fillTestSurvey(pl, Date.now());
+  if (s.settings) s.settings.survey = normaliseSurvey(s.settings.survey);
+  // A written answer from before there could be several.
+  for (const pl of s.players) if (pl.answers?.memory && !pl.answers.custom?.memory) (pl.answers.custom ??= {}).memory = pl.answers.memory;
+  for (const pl of s.players) fillTestSurvey(pl, Date.now(), (s.settings ?? defaultSettings(s.slug)).survey);
   s.rulesShown ??= 0;
   // Fewer rules than the TV had reached (the rules were cut): stop at the last one.
   if (s.rulesShown > s.rules.length) s.rulesShown = s.rules.length;

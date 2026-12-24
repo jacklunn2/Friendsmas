@@ -1,11 +1,11 @@
 // The event's own settings, from the control room: name, date, which survey
 // questions guests answer, and whether there are secret missions.
 
-import { EVENT_NAME_MAX, SURVEY_PROMPT_MAX, type SurveyConfig } from "../shared/events";
+import { EVENT_NAME_MAX, MAX_CUSTOM_QUESTIONS, SURVEY_PROMPT_MAX, type CustomQuestion, type SurveyConfig } from "../shared/events";
 import { UserError, type Handler, type Payload } from "./common";
 import { clearMissionAssignments } from "./missions";
 import { followRules, runSheetShape } from "./runsheet";
-import { settingsOf, type ServerState } from "./state";
+import { fillTestSurvey, settingsOf, type ServerState } from "./state";
 
 const SURVEY_SWITCHES = ["dish", "facts", "baby", "oldest", "screen"] as const;
 
@@ -14,6 +14,31 @@ function prompt(v: unknown, label: string): string {
   const t = v.trim().replace(/\s+/g, " ");
   if (t.length > SURVEY_PROMPT_MAX) throw new UserError(`${label} can be up to ${SURVEY_PROMPT_MAX} characters.`);
   return t;
+}
+
+/**
+ * The host's own questions, in order. A question keeps its id (and so its
+ * answers) as long as it's in the list; new ones get a fresh id.
+ */
+function parseCustom(old: CustomQuestion[], raw: unknown): CustomQuestion[] {
+  if (!Array.isArray(raw)) throw new UserError("Choose the survey questions.");
+  if (raw.length > MAX_CUSTOM_QUESTIONS) throw new UserError(`Add up to ${MAX_CUSTOM_QUESTIONS} questions of your own.`);
+  const used = new Set<string>();
+  let n = 1;
+  const freshId = () => {
+    while (used.has(`q${n}`) || old.some((q) => q.id === `q${n}`)) n++;
+    return `q${n++}`;
+  };
+  return raw.map((x, i) => {
+    const q = (x ?? {}) as Payload;
+    if (q.kind !== "photo" && q.kind !== "text") throw new UserError(`Question ${i + 1}: choose a photo or a written answer.`);
+    const text = prompt(q.prompt, `Question ${i + 1}`);
+    if (!text) throw new UserError(`Question ${i + 1} needs some words, or remove it.`);
+    const keep = typeof q.id === "string" && old.some((o) => o.id === q.id && o.kind === q.kind) && !used.has(q.id) ? q.id : null;
+    const id = keep ?? freshId();
+    used.add(id);
+    return { id, kind: q.kind, prompt: text };
+  });
 }
 
 function missionPointsGiven(s: ServerState): boolean {
@@ -41,10 +66,9 @@ export const settingsHost: Record<string, Handler> = {
     if (p.survey !== undefined) {
       if (!p.survey || typeof p.survey !== "object") throw new UserError("Choose the survey questions.");
       const sv = p.survey as Payload;
-      const next: SurveyConfig = { ...settings.survey };
+      const next: SurveyConfig = { ...settings.survey, custom: [...settings.survey.custom] };
       for (const k of SURVEY_SWITCHES) if (sv[k] !== undefined) next[k] = sv[k] === true;
-      if (sv.extraPhoto !== undefined) next.extraPhoto = prompt(sv.extraPhoto, "The extra photo question");
-      if (sv.memory !== undefined) next.memory = prompt(sv.memory, "The extra written question");
+      if (sv.custom !== undefined) next.custom = parseCustom(settings.survey.custom, sv.custom);
       if (JSON.stringify(next) !== JSON.stringify(settings.survey)) changed.push("survey questions");
       settings.survey = next;
     }
@@ -58,6 +82,8 @@ export const settingsHost: Record<string, Handler> = {
       }
     }
     if (!changed.length) return { noChange: true };
+    // Test guests answer new questions straight away, so rehearsals have something to show.
+    for (const pl of s.players) fillTestSurvey(pl, Date.now(), settings.survey);
     const rules = followRules(s, before, oldName);
     return { audit: ["settings.update", `Event settings: ${changed.join(", ")}${rules ? " (rules updated)" : ""}`] };
   },

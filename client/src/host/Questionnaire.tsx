@@ -10,8 +10,7 @@ import {
   FACT_MAX,
   MEMORY_MAX,
   MAX_FACTS,
-  SNAP_KINDS,
-  SNAP_LABEL,
+  snapLabel,
   formatMinutes,
   imageUrl,
   type DishCategory,
@@ -21,8 +20,25 @@ import {
 import { Avatar, EventCodeContext } from "../ui";
 import type { Run } from "./Scoring";
 import { EVENT } from "../event";
+import { textQuestions } from "../../../shared/events";
 
 const SV = EVENT.survey;
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** The answers to the host's own written questions, each under its question. */
+function WrittenAnswers({ answers }: { answers: Record<string, string> }) {
+  const qs = textQuestions(SV).filter((q) => answers[q.id]);
+  if (!qs.length) return <span className="host__muted">Answered</span>;
+  return (
+    <ul className="plain-list">
+      {qs.map((q) => (
+        <li key={q.id}>
+          <span className="host__muted">{q.prompt}:</span> {answers[q.id]}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) {
   const guests = view.roster.filter((p) => p.status !== "pending");
@@ -35,13 +51,14 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
     [
       SV.baby && !p.snaps.baby && "baby photo",
       SV.oldest && !p.snaps.oldest && "oldest photo",
-      SV.extraPhoto && !p.snaps.extra && "extra photo",
+      ...SV.custom.filter((q) => q.kind === "photo" && !p.snaps[q.id]).map((q) => lowerFirst(q.prompt)),
       SV.screen && answers[p.id]?.screenMinutes == null && "screen time",
-      SV.memory && !answers[p.id]?.memory?.trim() && "written answer",
+      ...textQuestions(SV).filter((q) => !answers[p.id]?.custom?.[q.id]?.trim()).map((q) => lowerFirst(q.prompt)),
     ].filter(Boolean) as string[];
   const missingExtras = done.filter((p) => !p.house && p.status !== "excluded" && missingList(p).length > 0);
   const whatsMissing = (p: HostPlayer) => missingList(p).join(", ");
   const code = useContext(EventCodeContext);
+  const snapKinds = [...new Set(["baby", "oldest", ...SV.custom.filter((q) => q.kind === "photo").map((q) => q.id), ...guests.flatMap((p) => Object.keys(p.snaps))])];
   const [editing, setEditing] = useState<string | null>(null);
   const [showFacts, setShowFacts] = useState(false);
   const dupIds = useMemo(() => new Set(view.foodWarnings.flatMap((w) => w.playerIds)), [view.foodWarnings]);
@@ -102,7 +119,7 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
         <thead>
           <tr>
             <th>Guest</th>
-            <th>{SV.dish ? "Bringing" : SV.memory || "Answers"}</th>
+            <th>{SV.dish ? "Bringing" : "Answers"}</th>
             {SV.facts && <th>Secret facts</th>}
             <th>{SV.screen ? "Photos and screen time" : "Photos"}</th>
             <th aria-label="Actions" />
@@ -120,7 +137,7 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
                 </td>
                 <td>
                   {a && !SV.dish ? (
-                    <span>{a.memory || <span className="host__muted">Answered</span>}</span>
+                    <WrittenAnswers answers={a.custom} />
                   ) : a ? (
                     <>
                       {a.sharedWith ? (
@@ -183,15 +200,15 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
                 )}
                 <td>
                   <div className="host-snaps">
-                    {SNAP_KINDS.map((k) =>
+                    {snapKinds.map((k) =>
                       p.snaps[k] ? (
-                        <a key={k} href={imageUrl(p.snaps[k]!, code)} target="_blank" rel="noreferrer" title={`${p.name}: ${SNAP_LABEL[k].toLowerCase()}`}>
-                          <img className="host-snaps__photo" src={imageUrl(p.snaps[k]!, code)} alt={`${p.name}: ${SNAP_LABEL[k].toLowerCase()}`} />
+                        <a key={k} href={imageUrl(p.snaps[k]!, code)} target="_blank" rel="noreferrer" title={`${p.name}: ${snapLabel(k, SV).toLowerCase()}`}>
+                          <img className="host-snaps__photo" src={imageUrl(p.snaps[k]!, code)} alt={`${p.name}: ${snapLabel(k, SV).toLowerCase()}`} />
                         </a>
                       ) : null,
                     )}
                     {a?.screenMinutes != null && <span>📱 {formatMinutes(a.screenMinutes)} a day</span>}
-                    {!SNAP_KINDS.some((k) => p.snaps[k]) && a?.screenMinutes == null && <span className="host__muted">None yet</span>}
+                    {!snapKinds.some((k) => p.snaps[k]) && a?.screenMinutes == null && <span className="host__muted">None yet</span>}
                   </div>
                 </td>
                 <td>
@@ -220,7 +237,7 @@ function AnswersEditor({ player, view, run, onClose }: { player: HostPlayer; vie
   const sm = a?.screenMinutes ?? null;
   const [hours, setHours] = useState(sm == null ? "" : String(Math.floor(sm / 60)));
   const [mins, setMins] = useState(sm == null ? "" : String(sm % 60));
-  const [memory, setMemory] = useState(a?.memory ?? "");
+  const [written, setWritten] = useState<Record<string, string>>(a?.custom ?? {});
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -239,7 +256,7 @@ function AnswersEditor({ player, view, run, onClose }: { player: HostPlayer; vie
         facts: SV.facts ? facts.split("\n") : [],
         // Both boxes empty: no screen time.
         ...(SV.screen ? { screenMinutes: hours.trim() === "" && mins.trim() === "" ? null : (Number(hours) || 0) * 60 + (Number(mins) || 0) } : {}),
-        ...(SV.memory ? { memory } : {}),
+        ...(textQuestions(SV).length ? { custom: Object.fromEntries(textQuestions(SV).map((q) => [q.id, written[q.id] ?? ""])) } : {}),
       },
       `Saved ${player.name}'s answers`,
     );
@@ -271,12 +288,18 @@ function AnswersEditor({ player, view, run, onClose }: { player: HostPlayer; vie
         </label>
       </div>
       )}
-      {SV.memory && (
-        <label className="field">
-          <span className="field__label">{SV.memory}</span>
-          <textarea className="input input--area" rows={2} maxLength={MEMORY_MAX} value={memory} onChange={(e) => setMemory(e.target.value)} />
+      {textQuestions(SV).map((q) => (
+        <label key={q.id} className="field">
+          <span className="field__label">{q.prompt}</span>
+          <textarea
+            className="input input--area"
+            rows={2}
+            maxLength={MEMORY_MAX}
+            value={written[q.id] ?? ""}
+            onChange={(e) => setWritten({ ...written, [q.id]: e.target.value })}
+          />
         </label>
-      )}
+      ))}
       {SV.facts && (
       <label className="field">
         <span className="field__label">

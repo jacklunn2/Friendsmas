@@ -26,7 +26,7 @@ describe("the original Friendsmas", () => {
     expect(s.slug).toBeUndefined();
     expect(names(s)).toEqual(["Round 1", "Beat the House 1", "Round 2", "Beat the House 2", "Round 3", "Beat the House 3", "Round 4"]);
     expect(s.rules).toEqual(DEFAULT_RULES);
-    expect(defaultSettings(undefined).survey).toEqual({ dish: true, facts: true, baby: true, oldest: true, screen: true, extraPhoto: "", memory: "" });
+    expect(defaultSettings(undefined).survey).toEqual({ dish: true, facts: true, baby: true, oldest: true, screen: true, custom: [] });
     const ava = withGuests(s, ["Ava"]).players[0];
     expect(missingAnswers(s, ava)).toEqual(["a baby photo", "the oldest photo in your camera roll", "your screen time"]);
   });
@@ -54,7 +54,7 @@ describe("Familymas", () => {
     expect(() => runAction(s, player(ava.id), "player.answers", { facts: ["I can juggle"] }, T0)).toThrow(/favourite Christmas memory/);
     // No dish, no oldest photo, no screen time.
     runAction(s, player(ava.id), "player.answers", { facts: ["I can juggle"], memory: "The year it snowed" }, T0);
-    expect(ava.answers).toMatchObject({ dish: "", dishes: [], memory: "The year it snowed" });
+    expect(ava.answers).toMatchObject({ dish: "", dishes: [], custom: { memory: "The year it snowed" } });
     expect(missingAnswers(s, ava)).toEqual([]);
     // Nothing on the welcome menu.
     expect(stageView(s, T0).menu).toEqual([]);
@@ -152,9 +152,9 @@ describe("event settings", () => {
 
   it("change from the control room, and the rules follow the name", () => {
     const s = migrate(freshState(T0, "familymas"));
-    runAction(s, HOST, "settings.update", { name: "Boxing Day", date: "2026-12-26", survey: { memory: "", screen: true } }, T0);
+    runAction(s, HOST, "settings.update", { name: "Boxing Day", date: "2026-12-26", survey: { custom: [], screen: true } }, T0);
     expect(s.settings).toMatchObject({ name: "Boxing Day", date: "2026-12-26" });
-    expect(s.settings!.survey).toMatchObject({ memory: "", screen: true, baby: true });
+    expect(s.settings!.survey).toMatchObject({ custom: [], screen: true, baby: true });
     expect(s.rules!.join(" ")).toMatch(/House wins Boxing Day/);
     expect(() => runAction(s, HOST, "settings.update", { name: " " }, T0)).toThrow(/name/);
     expect(() => runAction(s, HOST, "settings.update", { date: "26/12" }, T0)).toThrow(/date/);
@@ -192,5 +192,47 @@ describe("secret missions off", () => {
     expect(Object.keys(s.missions.assigned)).toEqual([]);
     runAction(s, HOST, "settings.update", { missions: true }, T0);
     expect(s.rules!.join(" ")).toMatch(/secret mission/);
+  });
+});
+
+describe("the host's own survey questions", () => {
+  it("can be added, kept and removed, and guests must answer them", () => {
+    const s = withGuests(migrate(freshState(T0, "familymas")), ["Ava", "Ben"]);
+    const ava = s.players[0];
+    expect(s.settings!.survey.custom.map((q) => q.id)).toEqual(["extra", "memory"]);
+    runAction(s, HOST, "settings.update", {
+      survey: {
+        custom: [
+          { id: "memory", kind: "text", prompt: "Your favourite Christmas memory" },
+          { kind: "text", prompt: "Best present you ever got" },
+          { kind: "photo", prompt: "Your pet" },
+        ],
+      },
+    }, T0);
+    const [memory, present, pet] = s.settings!.survey.custom;
+    expect(memory.id).toBe("memory");
+    expect(present.id).toMatch(/^q\d+$/);
+    expect(pet).toMatchObject({ kind: "photo", prompt: "Your pet" });
+    ava.snaps = { baby: "img-baby" };
+    expect(() => runAction(s, player(ava.id), "player.answers", { facts: ["x"], custom: { memory: "Snow", [present.id]: "A bike" } }, T0)).toThrow(/your pet/);
+    ava.snaps[pet.id] = "img-pet";
+    expect(() => runAction(s, player(ava.id), "player.answers", { facts: ["x"], custom: { memory: "Snow" } }, T0)).toThrow(/best present/);
+    runAction(s, player(ava.id), "player.answers", { facts: ["x"], custom: { memory: "Snow", [present.id]: "A bike" } }, T0);
+    expect(ava.answers!.custom).toEqual({ memory: "Snow", [present.id]: "A bike" });
+    // Who's who can use them.
+    expect(() => runAction(s, HOST, "quiz.question.save", { activityId: s.runSheet![0], question: { type: "match", matchSource: present.id, matchCount: 2 } }, T0)).not.toThrow();
+    expect(() => runAction(s, HOST, "settings.update", { survey: { custom: [{ kind: "text", prompt: " " }] } }, T0)).toThrow(/needs some words/);
+  });
+
+  it("carry over from the old single extra questions", () => {
+    const s = migrate(freshState(T0, "familymas"));
+    (s.settings as unknown as { survey: Record<string, unknown> }).survey = { dish: false, facts: true, baby: true, oldest: false, screen: false, extraPhoto: "A photo", memory: "A memory" };
+    s.players.push({ ...structuredClone(withGuests(migrate(freshState(T0)), ["Old"]).players[0]), answers: { dish: "", category: "other", dietary: "", facts: [], completedAt: T0, updatedAt: T0, memory: "Old answer" } });
+    migrate(s);
+    expect(s.settings!.survey.custom).toEqual([
+      { id: "extra", kind: "photo", prompt: "A photo" },
+      { id: "memory", kind: "text", prompt: "A memory" },
+    ]);
+    expect(s.players.at(-1)!.answers!.custom).toEqual({ memory: "Old answer" });
   });
 });

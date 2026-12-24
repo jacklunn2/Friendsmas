@@ -39,7 +39,7 @@ import { autoAssignMissions, clearMissionAssignments, missionsHost, missionsPlay
 import { quizAlarm, quizHost, quizPlayer } from "./quiz";
 import { scoringHost } from "./scoring";
 import { showHost, videoAlarm, videoEndsAt } from "./show";
-import { fillTestSurvey, freshDraw, freshQuiz, freshStage, newId, playsInRehearsal, type RevealEvent, type ServerPlayer, type ServerState, type ServerTeam } from "./state";
+import { settingsOf, fillTestSurvey, freshDraw, freshQuiz, freshStage, newId, playsInRehearsal, type RevealEvent, type ServerPlayer, type ServerState, type ServerTeam } from "./state";
 
 export { UserError, findPlayer, findTeam };
 export type { Actor, ActionResult };
@@ -422,7 +422,7 @@ const host: Record<string, Handler> = {
         rejoinCode: null, rejoinExpires: null, createdAt: now, standInFor: g.id, photo: g.photo ?? null,
         answers: g.answers ? structuredClone(g.answers) : null, snaps: g.snaps ? { ...g.snaps } : undefined,
       });
-      fillTestSurvey(s.players[s.players.length - 1], now);
+      fillTestSurvey(s.players[s.players.length - 1], now, settingsOf(s).survey);
     }
     const existing = s.players.filter((x) => x.isTest && !x.standInFor).length;
     for (let i = 1; i <= count; i++) {
@@ -430,7 +430,7 @@ const host: Record<string, Handler> = {
         id: newId(s, "p"), name: `Test guest ${existing + i}`, emoji: pick(AVATARS), status: "joined",
         teamId: null, isTest: true, token: null, joinedAt: now, rejoinCode: null, rejoinExpires: null, createdAt: now,
       });
-      fillTestSurvey(s.players[s.players.length - 1], now);
+      fillTestSurvey(s.players[s.players.length - 1], now, settingsOf(s).survey);
     }
     s.rehearsal = { startedAt: now, playerIds: real.map((pl) => pl.id), missionsBefore: structuredClone(s.missions.assigned) };
     const who = [standFor.length ? `${standFor.length} test guests playing as your guests` : "", count ? `${count} test guests` : "", ...real.map((pl) => pl.name)].filter(Boolean).join(", ");
@@ -482,7 +482,7 @@ const host: Record<string, Handler> = {
         id: newId(s, "p"), name: `Test guest ${existing + i}`, emoji: pick(AVATARS), status: "joined",
         teamId: null, isTest: true, token: null, joinedAt: now, rejoinCode: null, rejoinExpires: null, createdAt: now,
       });
-      fillTestSurvey(s.players[s.players.length - 1], now);
+      fillTestSurvey(s.players[s.players.length - 1], now, settingsOf(s).survey);
     }
     return { audit: ["guest.addTest", `Added ${count} test guests`] };
   },

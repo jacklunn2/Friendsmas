@@ -7,7 +7,7 @@ export type PlayerStatus =
   | "excluded" // not taking part in the draw
   | "left"; // left early; stays on their team
 
-import type { EventSettings } from "./events";
+import type { EventSettings, SurveyConfig } from "./events";
 export type { EventSettings, SurveyConfig } from "./events";
 
 export type OddFallback = "trio" | "solo";
@@ -75,25 +75,32 @@ export const RULE_MAX = 200;
 export type ActivityFormat = "live" | "quiz" | "poll";
 /** "section" is a divider: a title card on the TV between questions, never answered, numbered or scored. */
 export type QuestionType = "choice" | "truefalse" | "number" | "text" | "poll" | "whowrote" | "facemash" | "match" | "section";
-/** "Who's who?": what the survey items are. */
-export type MatchSource = "baby" | "oldest" | "fact" | "screen" | "extra" | "memory";
-export const MATCH_SOURCES: MatchSource[] = ["baby", "oldest", "fact", "screen", "extra", "memory"];
-export const MATCH_SOURCE_LABEL: Record<MatchSource, string> = {
+/** "Who's who?": what the survey items are: a built-in one, or the id of one of the host's own questions. */
+export type MatchSource = string;
+export const MATCH_SOURCES = ["baby", "oldest", "fact", "screen"] as const;
+const BUILT_IN_LABEL: Record<string, string> = {
   baby: "Baby photos",
   oldest: "Oldest camera-roll photos",
   fact: "Secret facts",
   screen: "Screen times",
-  extra: "Extra photos",
-  memory: "Written answers",
 };
-export const MATCH_SOURCE_PROMPT: Record<MatchSource, string> = {
+const BUILT_IN_PROMPT: Record<string, string> = {
   baby: "Whose baby photo is whose?",
   oldest: "Whose camera roll is this from?",
   fact: "Who wrote which secret fact?",
   screen: "Whose daily screen time is whose?",
-  extra: "Whose photo is whose?",
-  memory: "Who wrote which one?",
 };
+/** What a "Who's who?" matches, for the host: "Baby photos", or the host's own question. */
+export function matchSourceLabel(source: MatchSource, survey: SurveyConfig): string {
+  return BUILT_IN_LABEL[source] ?? survey.custom.find((q) => q.id === source)?.prompt ?? "A removed survey question";
+}
+/** The starting question for a "Who's who?". */
+export function matchSourcePrompt(source: MatchSource, survey: SurveyConfig): string {
+  if (BUILT_IN_PROMPT[source]) return BUILT_IN_PROMPT[source];
+  return survey.custom.find((q) => q.id === source)?.kind === "photo" ? "Whose photo is whose?" : "Who wrote which one?";
+}
+/** Every starting question a "Who's who?" might have, to tell whether the host has changed it. */
+export const MATCH_DEFAULT_PROMPTS = [...Object.values(BUILT_IN_PROMPT), "Whose photo is whose?", "Who wrote which one?"];
 /** "Who's who?": the most items one question can show. */
 export const MAX_MATCH_ITEMS = 6;
 
@@ -647,14 +654,14 @@ export const FACT_MAX = 200;
 /** The longest answer to an event's extra written question. */
 export const MEMORY_MAX = 200;
 
-/** Photo questions in the survey. Each is uploaded on its own, straight away. */
-export const SNAP_KINDS = ["baby", "oldest", "extra"] as const;
-export type SnapKind = (typeof SNAP_KINDS)[number];
-export const SNAP_LABEL: Record<SnapKind, string> = {
-  baby: "Baby photo",
-  oldest: "Oldest photo in their camera roll",
-  extra: "Extra photo",
-};
+/** Photo questions in the survey: "baby", "oldest", or the id of one of the host's own. Each is uploaded on its own, straight away. */
+export type SnapKind = string;
+/** A survey photo's name, for the host. */
+export function snapLabel(kind: SnapKind, survey: SurveyConfig): string {
+  if (kind === "baby") return "Baby photo";
+  if (kind === "oldest") return "Oldest photo in their camera roll";
+  return survey.custom.find((q) => q.id === kind)?.prompt ?? "Survey photo";
+}
 /** Daily average screen time, in minutes: at most 24 hours. */
 export const SCREEN_MAX_MINUTES = 24 * 60;
 
@@ -684,8 +691,8 @@ export interface QuestionnaireView {
   sharedWith: string | null;
   /** Daily average screen time this week, in minutes. Null on answers from before it was asked. */
   screenMinutes: number | null;
-  /** The answer to the event's extra written question, if it has one. */
-  memory: string;
+  /** Answers to the host's own written questions, by question id. */
+  custom: Record<string, string>;
 }
 
 /** One dish on the TV's welcome menu. */

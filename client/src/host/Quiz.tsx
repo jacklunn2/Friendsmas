@@ -8,12 +8,12 @@ import {
   POLL_POINTS,
   SOLO_TYPES,
   MATCH_SOURCES,
-  MATCH_SOURCE_LABEL,
-  MATCH_SOURCE_PROMPT,
+  matchSourceLabel,
+  matchSourcePrompt,
+  MATCH_DEFAULT_PROMPTS,
   MAX_MATCH_ITEMS,
   type MatchSource,
-  SNAP_KINDS,
-  SNAP_LABEL,
+  snapLabel,
   type MashOriginal,
   MAX_OPTIONS,
   OPTION_LETTERS,
@@ -371,23 +371,24 @@ function MatchPanel({ view, run }: { view: HostView; run: Run }) {
 export function matchAvailable(view: HostView, source: MatchSource): number {
   return view.roster.filter((p) => {
     if (p.isTest || p.status === "pending") return false;
-    if (source === "baby" || source === "oldest" || source === "extra") return !!p.snaps[source];
     const qn = view.questionnaires[p.id];
-    if (source === "memory") return !!qn?.memory?.trim();
-    return source === "fact" ? !!qn?.facts.length : qn?.screenMinutes != null;
+    if (source === "fact") return !!qn?.facts.length;
+    if (source === "screen") return qn?.screenMinutes != null;
+    if (source === "baby" || source === "oldest") return !!p.snaps[source];
+    const custom = EVENT.survey.custom.find((q) => q.id === source);
+    return custom?.kind === "text" ? !!qn?.custom?.[source]?.trim() : !!p.snaps[source];
   }).length;
 }
 
-/** The survey items this event asks for, and so the ones a "Who's who?" can use. */
-function surveyAsks(k: MatchSource): boolean {
+/** The survey items this event asks for, and so the ones a "Who's who?" can use: built-in ones, then the host's own. */
+function matchChoices(): MatchSource[] {
   const sv = EVENT.survey;
-  return k === "fact" ? sv.facts : k === "extra" ? !!sv.extraPhoto : k === "memory" ? !!sv.memory : sv[k];
+  const builtIn = MATCH_SOURCES.filter((k) => (k === "fact" ? sv.facts : sv[k]));
+  return [...builtIn, ...sv.custom.map((q) => q.id)];
 }
 
 function sourceLabel(k: MatchSource): string {
-  if (k === "extra" && EVENT.survey.extraPhoto) return EVENT.survey.extraPhoto;
-  if (k === "memory" && EVENT.survey.memory) return EVENT.survey.memory;
-  return MATCH_SOURCE_LABEL[k];
+  return matchSourceLabel(k, EVENT.survey);
 }
 
 function MatchFields(props: {
@@ -404,7 +405,7 @@ function MatchFields(props: {
     <fieldset className="choice">
       <legend className="choice__legend">Match up</legend>
       <div className="segmented" role="radiogroup" aria-label="What to match">
-        {MATCH_SOURCES.filter((k) => k === source || surveyAsks(k)).map((k) => (
+        {[...new Set([...matchChoices(), source])].map((k) => (
           <button type="button" key={k} role="radio" aria-checked={source === k} className={source === k ? "is-selected" : ""} onClick={() => props.setSource(k)}>
             {sourceLabel(k)} ({matchAvailable(view, k)})
           </button>
@@ -468,7 +469,7 @@ function QuestionBody({ q, view, showAnswer }: { q: QuestionView; view: HostView
         )}
         {q.type === "match" && (
           <p className="host__muted">
-            {MATCH_SOURCE_LABEL[q.matchSource]}: every team takes a turn matching {q.matchCount} from the other teams
+            {sourceLabel(q.matchSource)}: every team takes a turn matching {q.matchCount} from the other teams
             {q.bonus ? ` · +${q.bonus} for all of them` : ""}
           </p>
         )}
@@ -783,7 +784,7 @@ function QuestionForm({
   const section = type === "section";
   // Default lines (filled in when left empty) show as empty, so they follow the chosen type.
   const [prompt, setPrompt] = useState(
-    question?.type === "whowrote" || (question?.type === "match" && Object.values(MATCH_SOURCE_PROMPT).includes(question.prompt)) ? "" : (question?.prompt ?? ""),
+    question?.type === "whowrote" || (question?.type === "match" && MATCH_DEFAULT_PROMPTS.includes(question.prompt)) ? "" : (question?.prompt ?? ""),
   );
   const [matchSource, setMatchSource] = useState<MatchSource>(question?.matchSource ?? (EVENT.survey.baby ? "baby" : "fact"));
   const [matchCount, setMatchCount] = useState(String(question?.matchCount ?? 4));
@@ -832,7 +833,7 @@ function QuestionForm({
   const [solo, setSolo] = useState(question?.solo ?? false);
   // Guests' baby photos and oldest photos, to use as a question's picture.
   const surveyPhotos = view.roster.flatMap((p) =>
-    SNAP_KINDS.flatMap((kind) => (p.snaps[kind] ? [{ id: p.snaps[kind]!, kind, name: p.name }] : [])),
+    Object.entries(p.snaps).flatMap(([kind, id]) => (id ? [{ id, kind, name: p.name }] : [])),
   ).sort((x, y) => x.name.localeCompare(y.name));
   // Polls are always everyone-on-their-own; only closest-number questions have the choice.
   const canSolo = a.kind === "team" && SOLO_TYPES.includes(type) && type !== "poll";
@@ -988,7 +989,7 @@ function QuestionForm({
             rows={2}
             maxLength={QUESTION_MAX}
             value={prompt}
-            placeholder={type === "facemash" ? "Who's in this face mash?" : type === "match" ? MATCH_SOURCE_PROMPT[matchSource] : undefined}
+            placeholder={type === "facemash" ? "Who's in this face mash?" : type === "match" ? matchSourcePrompt(matchSource, EVENT.survey) : undefined}
             onChange={(e) => setPrompt(e.target.value)}
             required={type !== "facemash" && type !== "match"}
             autoFocus
@@ -1247,8 +1248,8 @@ function QuestionForm({
             {surveyPhotos.length > 0 && type !== "facemash" && (
               <select className="input qform__survey-photo" value="" onChange={(e) => e.target.value && setImageId(e.target.value)} aria-label="Use a survey photo">
                 <option value="">…or use a guest's survey photo</option>
-                {SNAP_KINDS.map((k) => (
-                  <optgroup key={k} label={SNAP_LABEL[k]}>
+                {[...new Set(surveyPhotos.map((x) => x.kind))].map((k) => (
+                  <optgroup key={k} label={snapLabel(k, EVENT.survey)}>
                     {surveyPhotos
                       .filter((x) => x.kind === k)
                       .map((x) => (

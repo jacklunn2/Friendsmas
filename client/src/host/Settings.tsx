@@ -2,7 +2,7 @@
 // survey questions guests answer, and whether there are secret missions.
 
 import { useEffect, useState, type FormEvent } from "react";
-import { EVENT_NAME_MAX, SURVEY_PROMPT_MAX, type SurveyConfig } from "../../../shared/events";
+import { EVENT_NAME_MAX, MAX_CUSTOM_QUESTIONS, SURVEY_PROMPT_MAX, type CustomQuestion, type SurveyConfig } from "../../../shared/events";
 import type { HostView } from "../../../shared/types";
 import type { Run } from "./Scoring";
 
@@ -63,30 +63,11 @@ export function EventSettingsPanel({ view, run }: { view: HostView; run: Run }) 
               <span>{label}</span>
             </label>
           ))}
-          <label className="field">
-            <span className="field__label">An extra photo question (leave empty for none)</span>
-            <input
-              className="input"
-              value={survey.extraPhoto}
-              maxLength={SURVEY_PROMPT_MAX}
-              placeholder="e.g. A photo from a past family Christmas"
-              onChange={(e) => setSurvey({ ...survey, extraPhoto: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            <span className="field__label">An extra written question (leave empty for none)</span>
-            <input
-              className="input"
-              value={survey.memory}
-              maxLength={SURVEY_PROMPT_MAX}
-              placeholder="e.g. Your favourite Christmas memory"
-              onChange={(e) => setSurvey({ ...survey, memory: e.target.value })}
-            />
-          </label>
+          <CustomQuestions list={survey.custom} onChange={(custom) => setSurvey({ ...survey, custom })} />
         </fieldset>
 
         <div className="row__actions">
-          <button className="btn btn--small btn--primary" disabled={!dirty || !name.trim()}>
+          <button className="btn btn--small btn--primary" disabled={!dirty || !name.trim() || survey.custom.some((q) => !q.prompt.trim())}>
             Save
           </button>
           {dirty && (
@@ -125,5 +106,75 @@ export function EventSettingsPanel({ view, run }: { view: HostView; run: Run }) 
         </p>
       </fieldset>
     </section>
+  );
+}
+
+/**
+ * The host's own survey questions: a photo to upload or a written answer.
+ * New ones get their id when saved; an existing one keeps its id, and so its
+ * answers, while it stays in the list.
+ */
+function CustomQuestions({ list, onChange }: { list: CustomQuestion[]; onChange: (list: CustomQuestion[]) => void }) {
+  const set = (i: number, patch: Partial<CustomQuestion>) => onChange(list.map((q, j) => (j === i ? { ...q, ...patch } : q)));
+  const add = (kind: CustomQuestion["kind"]) => onChange([...list, { id: "", kind, prompt: "" }]);
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...list];
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    onChange(next);
+  };
+  return (
+    <div className="custom-qs">
+      <p className="choice__legend custom-qs__title">Your own questions</p>
+      {list.length === 0 && <p className="host__muted">None yet. Add a photo question or a written one.</p>}
+      {list.map((q, i) => (
+        <div key={i} className="custom-qs__row">
+          <span className="custom-qs__kind" title={q.kind === "photo" ? "Guests upload a photo" : "Guests type an answer"}>
+            {q.kind === "photo" ? "📸" : "💬"}
+          </span>
+          <input
+            className="input"
+            value={q.prompt}
+            maxLength={SURVEY_PROMPT_MAX}
+            placeholder={q.kind === "photo" ? "e.g. A photo from a past family Christmas" : "e.g. Your favourite Christmas memory"}
+            aria-label={`Question ${i + 1}`}
+            onChange={(e) => set(i, { prompt: e.target.value })}
+          />
+          <button type="button" className="btn btn--small btn--ghost" disabled={i === 0} aria-label={`Move question ${i + 1} up`} onClick={() => move(i, -1)}>
+            ↑
+          </button>
+          <button
+            type="button"
+            className="btn btn--small btn--ghost"
+            disabled={i === list.length - 1}
+            aria-label={`Move question ${i + 1} down`}
+            onClick={() => move(i, 1)}
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            className="btn btn--small btn--ghost"
+            aria-label={`Remove question ${i + 1}`}
+            onClick={() => {
+              if (!q.id || window.confirm(`Remove "${q.prompt}"? Guests won't be asked it any more. Answers already given stay in Who's who questions that use it.`))
+                onChange(list.filter((_, j) => j !== i));
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      ))}
+      {list.length < MAX_CUSTOM_QUESTIONS && (
+        <div className="row__actions custom-qs__add">
+          <button type="button" className="btn btn--small btn--secondary" onClick={() => add("photo")}>
+            + Photo question
+          </button>
+          <button type="button" className="btn btn--small btn--secondary" onClick={() => add("text")}>
+            + Written question
+          </button>
+        </div>
+      )}
+      {list.some((q) => !q.prompt.trim()) && <p className="host__muted">Type each question, or remove the empty ones, then tap Save.</p>}
+    </div>
   );
 }

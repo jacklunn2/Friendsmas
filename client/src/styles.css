@@ -8986,3 +8986,11 @@ body.is-stage {
 @media (max-width: 760px) {
   .segmented__hint { display: block; }
 }
+
+/* The host's own survey questions */
+.custom-qs { margin-top: 0.9rem; }
+.custom-qs__title { margin: 0 0 0.4rem; }
+.custom-qs__row { display: flex; align-items: center; gap: 0.4rem; margin: 0.35rem 0; }
+.custom-qs__row .input { flex: 1 1 auto; min-width: 0; }
+.custom-qs__kind { flex: 0 0 auto; font-size: 1.2rem; }
+.custom-qs__add { margin-top: 0.5rem; flex-wrap: wrap; }

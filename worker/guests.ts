@@ -14,7 +14,6 @@ import {
   MAX_DISHES,
   MAX_FACTS,
   SCREEN_MAX_MINUTES,
-  SNAP_KINDS,
   type DishView,
   type SnapKind,
   type DishCategory,
@@ -24,6 +23,7 @@ import {
 } from "../shared/types";
 import { findPlayer, str, UserError, type Handler, type Payload } from "./common";
 import { validSubscription } from "./push";
+import { textQuestions } from "../shared/events";
 import { newId, settingsOf, type Dish, type Questionnaire, type ServerPlayer, type ServerState } from "./state";
 
 /** Every dish in a guest's answers. Answers from before multiple dishes have just the one. */
@@ -102,8 +102,14 @@ export function parseAnswers(s: ServerState, pl: ServerPlayer, p: Payload, now: 
   const facts = texts.map((text, i) => ({ id: old[i]?.id ?? newId(s, "f"), text }));
   // Left out (say, by the control room's editor): keep what they said before.
   const screenMinutes = p.screenMinutes === undefined ? (pl.answers?.screenMinutes ?? null) : parseScreenMinutes(p.screenMinutes);
-  const memory =
-    p.memory === undefined ? (pl.answers?.memory ?? "") : str(p, "memory", { max: MEMORY_MAX, optional: true, label: "your answer" }).replace(/\s+/g, " ");
+  // The host's own written questions. One left out keeps what they said before.
+  const custom: Record<string, string> = { ...(pl.answers?.custom ?? {}) };
+  const given = (p.custom && typeof p.custom === "object" ? p.custom : {}) as Payload;
+  if (p.memory !== undefined && given.memory === undefined) given.memory = p.memory;
+  for (const q of textQuestions(survey)) {
+    if (given[q.id] === undefined) continue;
+    custom[q.id] = str(given, q.id, { max: MEMORY_MAX, optional: true, label: "your answer" });
+  }
   return {
     dish,
     category,
@@ -114,7 +120,7 @@ export function parseAnswers(s: ServerState, pl: ServerPlayer, p: Payload, now: 
     updatedAt: now,
     sharedWith: owner?.id ?? null,
     screenMinutes,
-    ...(survey.memory || memory ? { memory } : {}),
+    ...(Object.keys(custom).length ? { custom } : {}),
   };
 }
 
@@ -132,9 +138,9 @@ export function missingAnswers(s: ServerState, pl: ServerPlayer, answers: Questi
   const missing: string[] = [];
   if (survey.baby && !pl.snaps?.baby) missing.push("a baby photo");
   if (survey.oldest && !pl.snaps?.oldest) missing.push("the oldest photo in your camera roll");
-  if (survey.extraPhoto && !pl.snaps?.extra) missing.push(lowerFirst(survey.extraPhoto));
+  for (const q of survey.custom) if (q.kind === "photo" && !pl.snaps?.[q.id]) missing.push(lowerFirst(q.prompt));
   if (survey.screen && answers?.screenMinutes == null) missing.push("your screen time");
-  if (survey.memory && !answers?.memory?.trim()) missing.push(lowerFirst(survey.memory));
+  for (const q of textQuestions(survey)) if (!answers?.custom?.[q.id]?.trim()) missing.push(lowerFirst(q.prompt));
   return missing;
 }
 
@@ -142,8 +148,10 @@ function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
-export function isSnapKind(v: unknown): v is SnapKind {
-  return typeof v === "string" && (SNAP_KINDS as readonly string[]).includes(v);
+/** One of this event's photo questions (the baby and oldest photos, or one of the host's own). */
+export function isSnapKind(s: ServerState, v: unknown): v is SnapKind {
+  if (v === "baby" || v === "oldest") return true;
+  return typeof v === "string" && settingsOf(s).survey.custom.some((q) => q.kind === "photo" && q.id === v);
 }
 
 /** A guest's answers, with a shared dish shown as it is now. */
@@ -162,7 +170,7 @@ export function questionnaireView(q: Questionnaire | null | undefined, s?: Serve
     completedAt: q.completedAt,
     sharedWith: shared?.id ?? null,
     screenMinutes: q.screenMinutes ?? null,
-    memory: q.memory ?? "",
+    custom: { ...(q.custom ?? {}) },
   };
 }
 
@@ -342,10 +350,12 @@ export const guestsPlayer: Record<string, Handler> = {
   "player.snap.remove": (s, actor, p) => {
     if (!actor.playerId) throw new UserError("Join the event first.");
     const pl = findPlayer(s, actor.playerId);
-    if (!isSnapKind(p.kind)) throw new UserError("That isn't one of the photo questions.");
-    const id = pl.snaps?.[p.kind];
+    if (typeof p.kind !== "string" || !pl.snaps?.[p.kind]) {
+      if (!isSnapKind(s, p.kind)) throw new UserError("That isn't one of the photo questions.");
+    }
+    const id = pl.snaps?.[p.kind as string];
     if (!id) return { noChange: true };
-    delete pl.snaps![p.kind];
+    delete pl.snaps![p.kind as string];
     return { audit: ["player.snap.remove", `${pl.name} removed a survey photo`], deleteImages: [id] };
   },
 

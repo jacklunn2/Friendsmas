@@ -304,7 +304,7 @@ export class EventRoom extends DurableObject<Env> {
     const me = token ? this.state.players.find((p) => p.token === token) : undefined;
     if (!me) return Response.json({ error: "Join the event first, then add your photos." }, { status: 401 });
     const kind = url.searchParams.get("kind");
-    if (!isSnapKind(kind)) return Response.json({ error: "That isn't one of the photo questions." }, { status: 400 });
+    if (!isSnapKind(this.state, kind)) return Response.json({ error: "That isn't one of the photo questions." }, { status: 400 });
     if (!(request.headers.get("content-type") ?? "").startsWith("image/jpeg")) {
       return Response.json({ error: "Photos must be JPEG images." }, { status: 415 });
     }
@@ -379,9 +379,9 @@ export class EventRoom extends DurableObject<Env> {
   private serveImage(id: string, url: URL): Response {
     if (url.searchParams.get("c") !== this.state.eventCode) return new Response("Not found", { status: 404 });
     // Test guests' survey photos are drawn here, not stored.
-    const test = id.match(/^test-(baby|oldest|extra)-([A-Za-z0-9_-]+)$/);
+    const test = id.match(/^test-([a-z0-9]+)-([A-Za-z0-9_-]+)$/);
     if (test) {
-      return new Response(testPhoto(test[1] as "baby" | "oldest" | "extra", test[2]), {
+      return new Response(testPhoto(test[1], test[2]), {
         headers: { "content-type": "image/svg+xml", "cache-control": "private, max-age=86400", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" },
       });
     }
@@ -933,13 +933,13 @@ async function safeEqual(a: string, b: string): Promise<boolean> {
  * gets cropped) with a big emoji and a number, never the guest's name, so a
  * Who's who? can't be read off the picture.
  */
-function testPhoto(kind: "baby" | "oldest" | "extra", playerId: string): string {
+function testPhoto(kind: string, playerId: string): string {
   let h = 2166136261;
   for (const ch of kind + playerId) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
   const hue = h % 360;
   const emoji = kind === "baby" ? ["👶", "🍼", "🧸", "🐣"][h % 4] : ["📷", "🏖️", "🎂", "🐶", "🚲", "🎄"][h % 6];
-  const label = kind === "baby" ? "Baby photo" : kind === "extra" ? "Family photo" : "Oldest photo";
+  const label = kind === "baby" ? "Baby photo" : kind === "oldest" ? "Oldest photo" : "Survey photo";
   return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">
 <rect width="600" height="800" fill="hsl(${hue},45%,72%)"/>
 <rect x="24" y="24" width="552" height="752" rx="28" fill="none" stroke="hsl(${hue},40%,35%)" stroke-width="10" stroke-dasharray="26 18"/>

@@ -64,9 +64,8 @@ export function readiness(view: HostView): Item[] {
     return (
       (sv.baby && !p.snaps.baby) ||
       (sv.oldest && !p.snaps.oldest) ||
-      (!!sv.extraPhoto && !p.snaps.extra) ||
-      (sv.screen && q.screenMinutes == null) ||
-      (!!sv.memory && !q.memory?.trim())
+      sv.custom.some((c) => (c.kind === "photo" ? !p.snaps[c.id] : !q.custom?.[c.id]?.trim())) ||
+      (sv.screen && q.screenMinutes == null)
     );
   });
   if (missingExtras.length) {
