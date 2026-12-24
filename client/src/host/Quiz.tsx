@@ -935,7 +935,7 @@ function QuestionForm({
           answer, not numbered, no points. On the night it comes up full screen, and your next press opens the question after it.
         </p>
       )}
-      {!section && <div className="segmented" role="radiogroup" aria-label="Question type">
+      {!section && <div className="segmented segmented--scroll" role="radiogroup" aria-label="Question type">
         {(Object.keys(QUESTION_TYPE_LABEL) as QuestionType[]).filter((t) => t !== "section").map((t) => (
           <button
             type="button"
@@ -952,6 +952,7 @@ function QuestionForm({
           </button>
         ))}
       </div>}
+      {!section && <p className="segmented__hint">Swipe sideways for more question types →</p>}
       {section && !question && savedSections.length > 0 && (
         <label className="field">
           <span className="field__label">Use a section you've made</span>

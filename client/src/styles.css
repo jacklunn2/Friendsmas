@@ -8968,3 +8968,21 @@ body.is-stage {
 .poll-results__poll { border-top: 1px solid rgba(255, 255, 255, 0.08); padding: 0.7rem 0; }
 .poll-results__q { font-size: 1rem; margin: 0 0 0.4rem; }
 .poll-results__options li { margin: 0.2rem 0; }
+
+/* A row of choices too long for a phone: it scrolls sideways, each choice on one line. */
+.segmented--scroll {
+  display: flex;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.segmented--scroll button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.segmented__hint { display: none; margin: 0.3rem 0 0; font-size: 0.8rem; color: var(--mist); }
+@media (max-width: 760px) {
+  .segmented__hint { display: block; }
+}
