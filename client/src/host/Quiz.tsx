@@ -43,6 +43,7 @@ import { useTicker } from "../net";
 import { EventCodeContext, formatClock, teamStyle } from "../ui";
 import type { Run } from "./Scoring";
 import { EVENT } from "../event";
+import { storage } from "../net";
 
 interface Props {
   activity: ActivityView;
@@ -646,6 +647,7 @@ function QuestionBank({ activity: a, view, run }: { activity: ActivityView; view
   const questions = view.questions[a.id] ?? [];
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [importing, setImporting] = useState(false);
+  const [copying, setCopying] = useState(false);
   const onTv = view.stage.screen === "quiz" && view.quiz?.activityId === a.id;
   // The other quiz rounds a question can move to, in running order first.
   const otherRounds = view.activities
@@ -671,6 +673,7 @@ function QuestionBank({ activity: a, view, run }: { activity: ActivityView; view
     );
   }
   if (importing) return <ImportForm activity={a} run={run} onDone={() => setImporting(false)} />;
+  if (copying) return <CopyFromEvent activity={a} onDone={() => setCopying(false)} />;
 
   return (
     <div className="bank">
@@ -683,6 +686,9 @@ function QuestionBank({ activity: a, view, run }: { activity: ActivityView; view
         </button>
         <button className="btn btn--secondary btn--small" onClick={() => setImporting(true)}>
           Paste from a spreadsheet
+        </button>
+        <button className="btn btn--secondary btn--small" onClick={() => setCopying(true)}>
+          Copy from another event
         </button>
       </div>
       {view.runSheet.includes(a.id) && (
@@ -1431,6 +1437,99 @@ function FactPicker({
       </select>
       <span className="host__muted">The fact goes up on the TV and teams guess who wrote it. The writer's team can't score on it.</span>
     </label>
+  );
+}
+
+interface CopySource {
+  slug: string | null;
+  name: string;
+  rounds: { id: string; name: string; count: number; skipped: number }[];
+}
+
+/** Copies a round's questions (photos included) from another event onto the end of this round. */
+function CopyFromEvent({ activity: a, onDone }: { activity: ActivityView; onDone: () => void }) {
+  const [sources, setSources] = useState<CopySource[] | null>(null);
+  const [pick, setPick] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const token = storage("fm.hostToken").get() ?? "";
+  useEffect(() => {
+    fetch("/api/host/copy-sources", { headers: { authorization: `Bearer ${token}` } })
+      .then(async (r) => {
+        const body = (await r.json().catch(() => ({}))) as { events?: CopySource[]; error?: string };
+        if (!r.ok) throw new Error(body.error ?? "Couldn't load the other events.");
+        setSources(body.events ?? []);
+      })
+      .catch((e: Error) => {
+        setSources([]);
+        setMessage(e.message);
+      });
+  }, [token]);
+  const options = (sources ?? []).flatMap((ev) => ev.rounds.map((r) => ({ key: `${ev.slug ?? ""}|${r.id}`, ev, r })));
+  const chosen = options.find((o) => o.key === pick);
+  const copy = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!chosen) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/host/copy-round", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ from: chosen.ev.slug, activityId: chosen.r.id, toActivityId: a.id }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { added?: number; error?: string };
+      if (!res.ok) throw new Error(body.error ?? "Couldn't copy those questions. Try again.");
+      onDone();
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="qform" onSubmit={copy}>
+      <h4 className="qform__title">Copy questions from another event</h4>
+      <p>
+        Copies every question in a round, photos included, onto the end of {a.name}. The other event keeps its own. Questions made from that event's guests
+        (Who's who?, Who wrote this? and face mashes) aren't copied, and nor are videos.
+      </p>
+      {sources === null ? (
+        <p className="host__muted">Loading the other events…</p>
+      ) : options.length === 0 ? (
+        <p className="host__muted">No other event has quiz questions to copy.</p>
+      ) : (
+        <label className="field">
+          <span className="field__label">Round to copy</span>
+          <select className="input" value={pick} onChange={(e) => setPick(e.target.value)}>
+            <option value="">Choose a round…</option>
+            {(sources ?? []).map((ev) => (
+              <optgroup key={ev.slug ?? "original"} label={ev.name}>
+                {ev.rounds.map((r) => (
+                  <option key={r.id} value={`${ev.slug ?? ""}|${r.id}`}>
+                    {r.name}: {r.count} {r.count === 1 ? "question" : "questions"}
+                    {r.skipped ? ` (${r.skipped} skipped)` : ""}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      )}
+      {message && (
+        <p className="form-error" role="alert">
+          {message}
+        </p>
+      )}
+      <div className="activity-form__actions">
+        <button type="button" className="btn btn--ghost" onClick={onDone}>
+          Cancel
+        </button>
+        <button className="btn btn--primary" disabled={busy || !chosen}>
+          {busy ? "Copying…" : chosen ? `Copy ${chosen.r.count} questions` : "Copy questions"}
+        </button>
+      </div>
+    </form>
   );
 }
 

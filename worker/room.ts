@@ -15,7 +15,7 @@ import {
 import { nextAlarmAt, onAlarm, runAction, UserError, type Actor } from "./logic";
 import { randomToken } from "./random";
 import { checkVideoUpload, registerVideo } from "./show";
-import { freshState, migrate, settingsOf, type ServerState } from "./state";
+import { freshState, migrate, newId, settingsOf, type Question, type ServerState } from "./state";
 import { followRules, runSheetShape } from "./runsheet";
 import { EVENT_NAME_MAX } from "../shared/events";
 import { isSnapKind } from "./guests";
@@ -104,6 +104,10 @@ export class EventRoom extends DurableObject<Env> {
     if (url.pathname === "/api/internal/summary") return this.summary();
     if (url.pathname === "/api/internal/setup" && request.method === "POST") return this.setup(request);
     if (url.pathname === "/api/internal/delete" && request.method === "POST") return this.deleteEvent();
+    if (url.pathname === "/api/internal/rounds") return this.roundsToCopy();
+    if (url.pathname === "/api/internal/round-export") return this.exportRound(url.searchParams.get("activityId") ?? "");
+    if (url.pathname === "/api/host/copy-sources" && request.method === "GET") return this.copySources(request);
+    if (url.pathname === "/api/host/copy-round" && request.method === "POST") return this.copyRound(request);
     if (url.pathname === "/api/host/login" && request.method === "POST") return this.hostLogin(request);
     if (url.pathname === "/api/ws") return this.openSocket(request, url);
     if (url.pathname === "/api/photo" && request.method === "POST") return this.uploadPhoto(request);
@@ -169,6 +173,104 @@ export class EventRoom extends DurableObject<Env> {
     await this.ctx.storage.put("state", this.state);
     this.broadcast();
     return Response.json({ ok: true });
+  }
+
+  // -------------------------------------------------------------------------
+  // Copying a round's questions from another event (photos and all)
+
+  /** For another event's control room: this event's quiz rounds that have questions to copy. */
+  private roundsToCopy(): Response {
+    const s = this.state;
+    const order = [...(s.runSheet ?? []), ...s.activities.map((a) => a.id).filter((id) => !(s.runSheet ?? []).includes(id))];
+    const rounds = order
+      .map((id) => s.activities.find((a) => a.id === id)!)
+      .filter((a) => a?.format === "quiz")
+      .map((a) => ({ id: a.id, name: a.name, count: (a.questions ?? []).filter(copyable).length, skipped: (a.questions ?? []).filter((q) => !copyable(q)).length }))
+      .filter((r) => r.count > 0);
+    return Response.json({ name: settingsOf(s).name, rounds });
+  }
+
+  /** A round's copyable questions and their pictures, for another event to copy. */
+  private exportRound(activityId: string): Response {
+    const a = this.state.activities.find((x) => x.id === activityId && x.format === "quiz");
+    if (!a) return Response.json({ error: "That round isn't there any more." }, { status: 404 });
+    const questions = (a.questions ?? []).filter(copyable);
+    const ids = new Set(questions.flatMap((q) => [q.imageId, q.answerImageId].filter((x): x is string => !!x)));
+    const images: Record<string, { type: string; data: string }> = {};
+    for (const id of ids) {
+      const row = this.ctx.storage.sql.exec<{ type: string; data: ArrayBuffer }>("SELECT type, data FROM images WHERE id = ?", id).toArray()[0];
+      if (row) images[id] = { type: row.type, data: bytesToBase64(new Uint8Array(row.data)) };
+    }
+    return Response.json({ name: a.name, questions, images });
+  }
+
+  private otherRoom(slug: string | null): DurableObjectStub {
+    return this.env.ROOM.get(this.env.ROOM.idFromName(slug ?? "friendsmas"));
+  }
+
+  private internalFetch(slug: string | null, path: string): Promise<Response> {
+    return this.otherRoom(slug).fetch(`https://room${path}`, { headers: slug ? { "x-event-slug": slug } : {} });
+  }
+
+  /** The other events, and their rounds with questions, to copy from. */
+  private async copySources(request: Request): Promise<Response> {
+    if (!this.isHost(request)) return Response.json({ error: "Sign in to the control room again." }, { status: 401 });
+    const reg = this.env.REGISTRY.get(this.env.REGISTRY.idFromName("events"));
+    const slugs: (string | null)[] = [null, ...(await reg.list()).map((e) => e.slug)].filter((x) => (x ?? undefined) !== this.state.slug);
+    const events = await Promise.all(
+      slugs.map(async (slug) => {
+        const body = (await (await this.internalFetch(slug, "/api/internal/rounds")).json().catch(() => null)) as { name?: string; rounds?: unknown[] } | null;
+        return { slug, name: body?.name ?? slug ?? "Friendsmas", rounds: body?.rounds ?? [] };
+      }),
+    );
+    return Response.json({ events: events.filter((e) => e.rounds.length) });
+  }
+
+  /** Copies a round's questions from another event onto the end of one of this event's rounds. */
+  private async copyRound(request: Request): Promise<Response> {
+    if (!this.isHost(request)) return Response.json({ error: "Sign in to the control room again." }, { status: 401 });
+    const body = (await request.json().catch(() => ({}))) as { from?: string | null; activityId?: string; toActivityId?: string };
+    const from = typeof body.from === "string" && body.from ? body.from : null;
+    if ((from ?? undefined) === this.state.slug) return Response.json({ error: "Choose another event to copy from." }, { status: 400 });
+    if (from !== null && !(await this.env.REGISTRY.get(this.env.REGISTRY.idFromName("events")).has(from)))
+      return Response.json({ error: "That event isn't there any more." }, { status: 404 });
+    const s = this.state;
+    const to = s.activities.find((a) => a.id === body.toActivityId && a.format === "quiz");
+    if (!to) return Response.json({ error: "Choose a quiz round to copy into." }, { status: 400 });
+    const res = await this.internalFetch(from, `/api/internal/round-export?activityId=${encodeURIComponent(body.activityId ?? "")}`);
+    const src = (await res.json().catch(() => null)) as { name: string; questions: Question[]; images: Record<string, { type: string; data: string }> } | null;
+    if (!res.ok || !src) return Response.json({ error: "That round isn't there any more." }, { status: 404 });
+    const questions = (to.questions ??= []);
+    if (questions.length + src.questions.length > 100) return Response.json({ error: `${to.name} would have more than 100 questions.` }, { status: 400 });
+    // Pictures get new ids here, so the two events never share one.
+    const newImage = new Map<string, string>();
+    for (const [oldId, img] of Object.entries(src.images)) {
+      const id = randomToken(12);
+      this.ctx.storage.sql.exec("INSERT INTO images (id, type, data, created_at) VALUES (?, ?, ?, ?)", id, img.type, base64ToBytes(img.data), Date.now());
+      newImage.set(oldId, id);
+    }
+    for (const q of src.questions) {
+      questions.push({
+        ...q,
+        id: newId(s, "q"),
+        imageId: q.imageId ? (newImage.get(q.imageId) ?? null) : null,
+        answerImageId: q.answerImageId ? (newImage.get(q.answerImageId) ?? null) : null,
+        // Videos, clips and odds belong to the other event.
+        videoId: null,
+        videoPause: null,
+        optionClips: undefined,
+        clipPause: null,
+        oddsFor: null,
+        oddsTiers: null,
+        oddsOpen: false,
+        factId: null,
+      });
+    }
+    this.audit("quiz.copy", `${to.name}: copied ${src.questions.length} questions from ${src.name}`);
+    s.version++;
+    await this.ctx.storage.put("state", s);
+    this.broadcast();
+    return Response.json({ added: src.questions.length, to: to.name });
   }
 
   /** Deletes everything this event holds: guests, answers, photos, points, videos. */
@@ -948,4 +1050,22 @@ function testPhoto(kind: string, playerId: string): string {
 <text x="300" y="610" font-family="sans-serif" font-size="56" font-weight="800" text-anchor="middle" fill="hsl(${hue},40%,20%)">${label} #${(h % 90) + 10}</text>
 <text x="300" y="740" font-family="sans-serif" font-size="44" font-weight="700" text-anchor="middle" fill="hsl(${hue},40%,25%)">BOTTOM OF PHOTO</text>
 </svg>`;
+}
+
+/** Questions that make sense in another event: not ones built from this event's guests. */
+function copyable(q: Question): boolean {
+  return q.type !== "match" && q.type !== "whowrote" && q.type !== "facemash";
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(out);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
 }
