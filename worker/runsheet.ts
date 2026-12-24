@@ -3,9 +3,9 @@
 // The activity on the TV and anything already played are locked in place.
 // Default names ("Round 2", "Beat the House 1") follow their new position.
 
-import { eventConfig } from "../shared/events";
+import { rulesUnedited, suggestedRules } from "../shared/events";
 import { UserError, type Handler } from "./common";
-import { makeSlot, type Activity, type ServerState } from "./state";
+import { makeSlot, settingsOf, type Activity, type ServerState } from "./state";
 
 const SHOWS_ACTIVITY = new Set(["activity", "quiz", "results", "house", "poll"]);
 
@@ -56,12 +56,13 @@ export function runSheetShape(s: ServerState): { rounds: number; games: number }
  * After a round or game is added or removed: rules nobody has edited are
  * rewritten for the new numbers. Returns true if they were.
  */
-function followRules(s: ServerState, before: { rounds: number; games: number }): boolean {
-  const make = eventConfig(s.slug).rules;
-  if (!make) return false;
-  if (JSON.stringify(s.rules) !== JSON.stringify(make(before.rounds, before.games))) return false;
+export function followRules(s: ServerState, before: { rounds: number; games: number }, nameBefore?: string): boolean {
+  // The original Friendsmas's rules are its own: never rewritten.
+  if (!s.slug) return false;
+  const settings = settingsOf(s);
+  if (!rulesUnedited(s.rules, nameBefore ?? settings.name, before.rounds, before.games)) return false;
   const after = runSheetShape(s);
-  s.rules = make(after.rounds, after.games);
+  s.rules = suggestedRules(settings.name, after.rounds, after.games, settings.missions);
   s.rulesShown = Math.min(s.rulesShown ?? 0, s.rules.length);
   return true;
 }

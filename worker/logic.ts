@@ -32,6 +32,7 @@ import { guestsHost, guestsPlayer } from "./guests";
 import { houseHost, syncHouseRounds } from "./house";
 import { syncOdds } from "./odds";
 import { runSheetHost } from "./runsheet";
+import { settingsHost } from "./settings";
 import { oddsVoteAlarm, oddsVoteHost, oddsVoteNextAlarm, oddsVotePlayer } from "./odds";
 import { pollsHost, pollsPlayer } from "./polls";
 import { autoAssignMissions, clearMissionAssignments, missionsHost, missionsPlayer, tidyMissions } from "./missions";
@@ -753,6 +754,7 @@ const host: Record<string, Handler> = {
   ...pollsHost,
   ...houseHost,
   ...runSheetHost,
+  ...settingsHost,
   ...oddsVoteHost,
 };
 

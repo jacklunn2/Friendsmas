@@ -17,7 +17,7 @@ import {
 import { findPlayer, findTeam, requireComplete, str, UserError, type Handler } from "./common";
 import { pick } from "./random";
 import { award } from "./scoring";
-import { newId, type MissionAssignment, type ServerState, type ServerTeam } from "./state";
+import { newId, settingsOf, type MissionAssignment, type ServerState, type ServerTeam } from "./state";
 
 function findMission(s: ServerState, id: unknown) {
   const m = s.missions.list.find((x) => x.id === id);
@@ -78,7 +78,12 @@ function handOut(s: ServerState, now: number): { given: number; short: number } 
 
 /** When the teams have just been drawn: hand out the missions, if the host turned that on. */
 export function autoAssignMissions(s: ServerState, now: number): void {
-  if (s.missions.autoOnJoin && s.draw.phase === "complete") handOut(s, now);
+  if (missionsOn(s) && s.missions.autoOnJoin && s.draw.phase === "complete") handOut(s, now);
+}
+
+/** True if this event has secret missions (the host can turn them off). */
+export function missionsOn(s: ServerState): boolean {
+  return settingsOf(s).missions;
 }
 
 /** Forgets every team's mission (used when starting fresh). The list stays. */
@@ -96,7 +101,12 @@ export function tidyMissions(s: ServerState): void {
 // ---------------------------------------------------------------------------
 // Views
 
+function requireMissionsOn(s: ServerState): void {
+  if (!missionsOn(s)) throw new UserError("Secret missions are turned off for this event. Turn them on under Event settings.");
+}
+
 export function myMissionView(s: ServerState, playerId: string | null): MyMissionView | null {
+  if (!missionsOn(s)) return null;
   const pl = playerId ? s.players.find((p) => p.id === playerId) : undefined;
   const a = pl?.teamId ? s.missions.assigned[pl.teamId] : undefined;
   const m = a && s.missions.list.find((x) => x.id === a.missionId);
@@ -113,7 +123,7 @@ export function hostMissionsView(s: ServerState): HostMissionsView {
   return {
     list: s.missions.list.map((m) => ({ ...m })),
     autoOnJoin: s.missions.autoOnJoin,
-    assignments: live(s).map(([teamId, a]) => ({
+    assignments: (missionsOn(s) ? live(s) : []).map(([teamId, a]) => ({
       teamId,
       missionId: a.missionId,
       text: s.missions.list.find((m) => m.id === a.missionId)?.text ?? "(deleted mission)",
@@ -131,6 +141,7 @@ function revealOrder(s: ServerState): ServerTeam[] {
 
 /** The finale reveal, only while it's on the TV: every team's mission, in team order. Results show once the host stamps them. */
 export function missionsRevealView(s: ServerState): MissionRevealRow[] | null {
+  if (!missionsOn(s)) return null;
   if (s.stage.screen !== "missions") return null;
   const stamped = new Set(s.missions.reveal?.stamped ?? []);
   return revealOrder(s).map((t) => {
@@ -198,6 +209,7 @@ export const missionsHost: Record<string, Handler> = {
 
   /** Gives every team that hasn't got one a random unused mission. */
   "missions.handOut": (s, _a, _p, now) => {
+    requireMissionsOn(s);
     requireComplete(s);
     if (s.teams.every((t) => s.missions.assigned[t.id])) throw new UserError("Every team already has a mission.");
     const { given, short } = handOut(s, now);
@@ -210,6 +222,7 @@ export const missionsHost: Record<string, Handler> = {
 
   /** A new random mission for one team. */
   "missions.redraw": (s, _a, p, now) => {
+    requireMissionsOn(s);
     requireComplete(s);
     const team = findTeam(s, p.teamId);
     const current = s.missions.assigned[team.id]?.missionId;
@@ -221,6 +234,7 @@ export const missionsHost: Record<string, Handler> = {
 
   /** The host chooses a team's mission. */
   "missions.assign": (s, _a, p, now) => {
+    requireMissionsOn(s);
     requireComplete(s);
     const team = findTeam(s, p.teamId);
     const m = findMission(s, p.missionId);
@@ -239,6 +253,7 @@ export const missionsHost: Record<string, Handler> = {
   },
 
   "missions.complete": (s, _a, p, now) => {
+    requireMissionsOn(s);
     requireComplete(s);
     const { team, a } = assignmentFor(s, p.teamId);
     if (!setVerdict(s, team, a, true, now)) return { noChange: true };
@@ -246,6 +261,7 @@ export const missionsHost: Record<string, Handler> = {
   },
 
   "missions.notice": (s, _a, p, now) => {
+    requireMissionsOn(s);
     const { team, a } = assignmentFor(s, p.teamId);
     if (!setVerdict(s, team, a, false, now)) return { noChange: true };
     return { audit: ["missions.notice", `${teamDisplayName(team)}'s mission was noticed`] };
@@ -253,6 +269,7 @@ export const missionsHost: Record<string, Handler> = {
 
   /** The "But wait…" reveal: the next team's mission (or, after the last one, the wall of them all). */
   "missions.revealNext": (s, _a, p) => {
+    requireMissionsOn(s);
     const reveal = s.missions.reveal;
     if (s.stage.screen !== "missions" || !reveal) throw new UserError("The secret missions aren't on the TV.");
     const order = revealOrder(s);
@@ -267,6 +284,7 @@ export const missionsHost: Record<string, Handler> = {
 
   /** During the reveal: the host decides the team's mission on the TV, and the stamp lands. Can be changed. */
   "missions.verdict": (s, _a, p, now) => {
+    requireMissionsOn(s);
     const reveal = s.missions.reveal;
     if (s.stage.screen !== "missions" || !reveal) throw new UserError("The secret missions aren't on the TV.");
     const { team, a } = assignmentFor(s, p.teamId);

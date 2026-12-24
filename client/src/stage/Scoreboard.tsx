@@ -22,7 +22,7 @@ import { useTicker } from "../net";
 import { rowDelays, WINNER_DELAY_MS } from "../timing";
 import { Avatar, formatClock, playerMap, TeamPhoto, teamStyle } from "../ui";
 import { HouseCall } from "./HouseCall";
-import { EVENT_NAME } from "../event";
+import { eventName } from "../event";
 
 /** Reveals already shown on this TV, so switching screens doesn't replay them. */
 const seenReveals = new Set<string>();
@@ -303,7 +303,7 @@ function FinalBoard({ view }: { view: StageView }) {
   return (
     <section className="scene board board--final">
       <header className="board__head">
-        <p className="board__kicker">{EVENT_NAME}</p>
+        <p className="board__kicker">{eventName()}</p>
         <h1 className="board__title">Final results</h1>
         {rows.some((r) => r.missionPoints != null) && <p className="board__sub">With the secret mission points added</p>}
       </header>
@@ -375,7 +375,7 @@ function StandingsBoard({ view }: { view: StageView }) {
   return (
     <section className={`scene board${final ? " board--final" : ""}`}>
       <header className="board__head">
-        <p className="board__kicker">{final ? `${EVENT_NAME}` : view.blackout ? "Frozen until the finale" : "Standings"}</p>
+        <p className="board__kicker">{final ? `${eventName()}` : view.blackout ? "Frozen until the finale" : "Standings"}</p>
         <h1 className="board__title">{final ? "Final results" : "The leaderboard"}</h1>
         {final && rows.some((r) => r.missionPoints != null) && <p className="board__sub">With the secret mission points added</p>}
       </header>
@@ -494,7 +494,7 @@ function Winners({ rows, teams, players }: { rows: StandingsRow[]; teams: Map<st
     <div className="winner" role="status">
       <Confetti colours={winners.map((t) => t.colour)} />
       <div className="winner__card">
-        <p className="winner__kicker">{tie ? "It's a tie for first!" : `The winners of ${EVENT_NAME}`}</p>
+        <p className="winner__kicker">{tie ? "It's a tie for first!" : `The winners of ${eventName()}`}</p>
         {winners.map((t) => (
           <div key={t.id} className="winner__team" style={teamStyle(t)}>
             <TeamPhoto team={t} className="winner__team-photo" />
@@ -520,7 +520,7 @@ function HouseWins({ hosts }: { hosts: PublicPlayer[] }) {
   return (
     <div className="winner winner--house" role="status">
       <div className="winner__card">
-        <p className="winner__kicker">The winner of {EVENT_NAME} is…</p>
+        <p className="winner__kicker">The winner of {eventName()} is…</p>
         <div className="winner__team">
           {hosts.length ? (
             <div className="winner__photos">

@@ -15,8 +15,9 @@ import {
 import { nextAlarmAt, onAlarm, runAction, UserError, type Actor } from "./logic";
 import { randomToken } from "./random";
 import { checkVideoUpload, registerVideo } from "./show";
-import { freshState, migrate, type ServerState } from "./state";
-import { eventConfig, isOtherEvent } from "../shared/events";
+import { freshState, migrate, settingsOf, type ServerState } from "./state";
+import { followRules, runSheetShape } from "./runsheet";
+import { EVENT_NAME_MAX } from "../shared/events";
 import { isSnapKind } from "./guests";
 import { quizImages } from "./quiz";
 import { sendPush, type PushMessage } from "./push";
@@ -26,6 +27,7 @@ import { hostView, playerView, stageView } from "./views";
 export interface Env {
   ROOM: DurableObjectNamespace<EventRoom>;
   ASSETS: Fetcher;
+  REGISTRY: DurableObjectNamespace<import("./registry").EventRegistry>;
   HOST_PASSWORD?: string;
   /** The private half of the notification key (the public half is VAPID_PUBLIC_KEY). */
   VAPID_PRIVATE_KEY?: string;
@@ -49,40 +51,46 @@ export class EventRoom extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL)",
-      );
-      // Which control room did it (Jack's laptop, Finn's phone). Added later, so older rows have none.
-      try {
-        ctx.storage.sql.exec("ALTER TABLE audit ADD COLUMN by_name TEXT");
-      } catch {
-        // already there
-      }
-      // Guest profile photos: small square JPEGs, resized on the phone.
-      ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS photos (player_id TEXT PRIMARY KEY, data BLOB NOT NULL, updated_at INTEGER NOT NULL)",
-      );
-      // Quiz pictures, uploaded from the control room.
-      ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS images (id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL)",
-      );
-      // Video clips, uploaded in chunks of up to VIDEO_CHUNK_BYTES (one row each,
-      // under SQLite's 2 MB limit). A clip only joins the event once complete.
-      ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS videos (id TEXT PRIMARY KEY, type TEXT NOT NULL, size INTEGER NOT NULL, chunks INTEGER NOT NULL, name TEXT NOT NULL, duration_ms INTEGER, complete INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)",
-      );
-      ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS video_chunks (video_id TEXT NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (video_id, idx))",
-      );
-      // TVs waiting to be connected: the TV shows a 4-digit code, the host types it in.
-      ctx.storage.sql.exec(
-        "CREATE TABLE IF NOT EXISTS tv_pairings (id TEXT PRIMARY KEY, code TEXT NOT NULL, created_at INTEGER NOT NULL, event_code TEXT)",
-      );
+      this.createTables();
       const stored = await ctx.storage.get<ServerState>("state");
       // Migrating can add things (like the running order), so save straight away.
       this.state = migrate(stored ?? freshState(Date.now()));
       await ctx.storage.put("state", this.state);
     });
+  }
+
+  /** The room's tables: audit log, photos, pictures, videos and TV pairings. */
+  private createTables(): void {
+    const ctx = this.ctx;
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL)",
+    );
+    // Which control room did it (Jack's laptop, Finn's phone). Added later, so older rows have none.
+    try {
+      ctx.storage.sql.exec("ALTER TABLE audit ADD COLUMN by_name TEXT");
+    } catch {
+      // already there
+    }
+    // Guest profile photos: small square JPEGs, resized on the phone.
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS photos (player_id TEXT PRIMARY KEY, data BLOB NOT NULL, updated_at INTEGER NOT NULL)",
+    );
+    // Quiz pictures, uploaded from the control room.
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS images (id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL, created_at INTEGER NOT NULL)",
+    );
+    // Video clips, uploaded in chunks of up to VIDEO_CHUNK_BYTES (one row each,
+    // under SQLite's 2 MB limit). A clip only joins the event once complete.
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS videos (id TEXT PRIMARY KEY, type TEXT NOT NULL, size INTEGER NOT NULL, chunks INTEGER NOT NULL, name TEXT NOT NULL, duration_ms INTEGER, complete INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)",
+    );
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS video_chunks (video_id TEXT NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (video_id, idx))",
+    );
+    // TVs waiting to be connected: the TV shows a 4-digit code, the host types it in.
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS tv_pairings (id TEXT PRIMARY KEY, code TEXT NOT NULL, created_at INTEGER NOT NULL, event_code TEXT)",
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -92,6 +100,10 @@ export class EventRoom extends DurableObject<Env> {
     const url = new URL(request.url);
     const slug = request.headers.get("x-event-slug");
     if (slug && this.state.slug !== slug) await this.adoptEvent(slug);
+    // Only the Worker itself reaches these (it blocks them from outside).
+    if (url.pathname === "/api/internal/summary") return this.summary();
+    if (url.pathname === "/api/internal/setup" && request.method === "POST") return this.setup(request);
+    if (url.pathname === "/api/internal/delete" && request.method === "POST") return this.deleteEvent();
     if (url.pathname === "/api/host/login" && request.method === "POST") return this.hostLogin(request);
     if (url.pathname === "/api/ws") return this.openSocket(request, url);
     if (url.pathname === "/api/photo" && request.method === "POST") return this.uploadPhoto(request);
@@ -121,12 +133,58 @@ export class EventRoom extends DurableObject<Env> {
    * order. (The original Friendsmas room never gets this header.)
    */
   private async adoptEvent(slug: string): Promise<void> {
-    if (!isOtherEvent(slug)) return;
     const s = this.state;
     if (s.slug) return;
     const untouched = s.players.length === 0 && s.ledger.length === 0 && s.hostTokens.length === 0;
     this.state = untouched ? migrate(freshState(Date.now(), slug)) : { ...s, slug };
     await this.ctx.storage.put("state", this.state);
+  }
+
+  /** For the events page: the event's name, date and how far along it is. */
+  private summary(): Response {
+    const s = this.state;
+    const settings = settingsOf(s);
+    const guests = s.players.filter((p) => !p.isTest && p.status !== "pending");
+    return Response.json({
+      name: settings.name,
+      date: settings.date,
+      eventCode: s.eventCode,
+      guests: guests.length,
+      joined: guests.filter((p) => p.status === "joined").length,
+      teams: s.teams.length,
+      started: s.ledger.some((e) => !e.voided),
+    });
+  }
+
+  /** A new event's name and date, from the events page. */
+  private async setup(request: Request): Promise<Response> {
+    const body = (await request.json().catch(() => ({}))) as { name?: string; date?: string };
+    const settings = settingsOf(this.state);
+    const before = runSheetShape(this.state);
+    const oldName = settings.name;
+    if (typeof body.name === "string" && body.name.trim()) settings.name = body.name.trim().slice(0, EVENT_NAME_MAX);
+    if (typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date)) settings.date = body.date;
+    followRules(this.state, before, oldName);
+    this.state.version++;
+    await this.ctx.storage.put("state", this.state);
+    this.broadcast();
+    return Response.json({ ok: true });
+  }
+
+  /** Deletes everything this event holds: guests, answers, photos, points, videos. */
+  private async deleteEvent(): Promise<Response> {
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.close(4004, "This event was deleted.");
+      } catch {
+        // already closed
+      }
+    }
+    await this.ctx.storage.deleteAll();
+    // Anything after this starts from nothing.
+    this.createTables();
+    this.state = freshState(Date.now());
+    return Response.json({ ok: true });
   }
 
   private async hostLogin(request: Request): Promise<Response> {
@@ -779,7 +837,7 @@ export class EventRoom extends DurableObject<Env> {
     const key = this.env.VAPID_PRIVATE_KEY;
     if (!key) return;
     const url = `${this.state.slug ? `/${this.state.slug}` : ""}/e/${this.state.eventCode}`;
-    const name = eventConfig(this.state.slug).name;
+    const name = settingsOf(this.state).name;
     const msg: PushMessage =
       kind === "mission"
         ? { title: name, body: `🎄 Something's waiting for you. Open ${name} somewhere nobody can see your screen.`, url, tag: this.state.slug ?? "friendsmas" }

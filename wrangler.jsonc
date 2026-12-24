@@ -7,12 +7,18 @@
     // The React app. Anything that isn't a file falls back to index.html,
     // and /api/* always goes to the Worker first.
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/*/api/*", "/*/manifest.webmanifest"]
+    "run_worker_first": ["/api/*", "/admin/api/*", "/*/api/*", "/*/manifest.webmanifest"]
   },
   "durable_objects": {
-    "bindings": [{ "name": "ROOM", "class_name": "EventRoom" }]
+    "bindings": [
+      { "name": "ROOM", "class_name": "EventRoom" },
+      { "name": "REGISTRY", "class_name": "EventRegistry" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["EventRoom"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["EventRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["EventRegistry"] }
+  ],
   "observability": { "enabled": true },
   // Keep variables added in the Cloudflare dashboard when GitHub deploys.
   "keep_vars": true

@@ -3,7 +3,7 @@
 // whether the site's main script has changed.
 
 import { useEffect, useState } from "react";
-import { EVENT_NAME } from "./event";
+import { eventName } from "./event";
 
 /** The main script this page is running, e.g. /assets/index-AbC123.js. Null when developing locally. */
 function currentScript(): string | null {
@@ -49,7 +49,7 @@ export function UpdateBanner({ ready }: { ready: boolean }) {
   if (!ready) return null;
   return (
     <div className="update-banner" role="status">
-      <span>{EVENT_NAME} has been updated.</span>
+      <span>{eventName()} has been updated.</span>
       <button className="btn btn--small btn--primary" onClick={() => location.reload()}>
         Refresh
       </button>

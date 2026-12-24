@@ -16,7 +16,7 @@ import { ActivityIntro, ActivityResults, Standings } from "./Scoreboard";
 import { VideoOverlay } from "./VideoOverlay";
 import { Welcome } from "./Welcome";
 import { Wheel } from "./Wheel";
-import { EVENT_NAME, BASE } from "../event";
+import { eventName, BASE } from "../event";
 
 // Timing of one reveal inside the server's spin cooldown.
 const CELEBRATE_MS = 2600;
@@ -217,7 +217,7 @@ export function StageApp({ code }: { code: string }) {
       <ConnectionBanner status={status} />
       {updateReady && started && (
         <button className="stage-update" onClick={() => location.reload()}>
-          {EVENT_NAME} was updated: click to refresh, then Start the stage again
+          {eventName()} was updated: click to refresh, then Start the stage again
         </button>
       )}
       {soundTest && (
@@ -313,7 +313,7 @@ function Intermission({ trophyUrl }: { trophyUrl: string | null }) {
       <p className="stage__lede">Back in a moment</p>
       {trophyUrl && (
         <figure className="intermission__trophy">
-          <img src={trophyUrl} alt={`The ${EVENT_NAME} trophy`} />
+          <img src={trophyUrl} alt={`The ${eventName()} trophy`} />
           <figcaption>Still up for grabs…</figcaption>
         </figure>
       )}

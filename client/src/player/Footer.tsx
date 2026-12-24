@@ -13,7 +13,7 @@ import { QuestionnaireForm } from "./Questionnaire";
 import { goToHost } from "../hostLink";
 import { EVENT } from "../event";
 
-const FOOD = EVENT.survey.dish;
+const food = () => EVENT.survey.dish;
 
 type Send = <T = unknown>(action: string, payload?: Record<string, unknown>) => Promise<T>;
 type Sheet = "me" | "food" | null;
@@ -27,7 +27,7 @@ export function PhoneFooter({ view, send, getToken }: { view: PlayerView; send: 
   return (
     <>
       {sheet && (
-        <div className="sheet" role="dialog" aria-modal="true" aria-label={sheet === "me" ? "You" : FOOD ? "Your food and facts" : "Your answers"}>
+        <div className="sheet" role="dialog" aria-modal="true" aria-label={sheet === "me" ? "You" : food() ? "Your food and facts" : "Your answers"}>
           <div className="sheet__body">
             <button className="sheet__close" onClick={() => setSheet(null)}>
               Close ✕
@@ -46,9 +46,9 @@ export function PhoneFooter({ view, send, getToken }: { view: PlayerView; send: 
         </button>
         <button className={`phone-footer__item${sheet === "food" ? " is-active" : ""}`} onClick={() => setSheet(sheet === "food" ? null : "food")}>
           <span className="phone-footer__icon" aria-hidden>
-            {FOOD ? "🍽️" : "📝"}
+            {food() ? "🍽️" : "📝"}
           </span>
-          <span className="phone-footer__label">{!view.myQuestionnaire ? "Answer questions" : FOOD ? "Food & facts" : "My answers"}</span>
+          <span className="phone-footer__label">{!view.myQuestionnaire ? "Answer questions" : food() ? "Food & facts" : "My answers"}</span>
           {!view.myQuestionnaire && <span className="phone-footer__dot" aria-label="Not done yet" />}
         </button>
         {me.house && (

@@ -33,7 +33,7 @@ import {
 import { showMissionsReveal } from "./missions";
 import { quizImages } from "./quiz";
 import { startActivityVideo } from "./show";
-import { freshQuiz, newId, type Activity, type LedgerEntry, type ServerState, type Snapshot } from "./state";
+import { settingsOf, freshQuiz, newId, type Activity, type LedgerEntry, type ServerState, type Snapshot } from "./state";
 
 const DESCRIPTION_MAX = 1000;
 const MAX_TIMER_SECONDS = 60 * 60;
@@ -405,6 +405,7 @@ export const scoringHost: Record<string, Handler> = {
       return { audit: ["stage.show", "Teams on the TV"] };
     }
     if (screen === "missions") {
+      if (!settingsOf(s).missions) throw new UserError("Secret missions are turned off for this event.");
       showMissionsReveal(s, now);
       return { audit: ["stage.show", "Secret missions revealed on the TV"] };
     }

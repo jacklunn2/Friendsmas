@@ -4,6 +4,7 @@
 
 import { hostGameOddsView, hostOddsView, oddsVoteView, stageOddsView } from "./odds";
 import { runSheetLock } from "./runsheet";
+import { settingsOf } from "./state";
 import type {
   ActivityView,
   ResultsView,
@@ -98,6 +99,7 @@ function base(s: ServerState, viewer: Viewer, now: number): PublicView {
     draw,
     naming: { ...s.naming },
     intermission: s.intermission,
+    settings: settingsOf(s),
     tvFit: s.tvFit ?? 100,
     oddsVote: oddsVoteView(s, viewer.role === "player" ? viewer.playerId : null),
     // Guests and the TV only learn about an activity once it's on the TV.

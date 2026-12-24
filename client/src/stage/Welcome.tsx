@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { DISH_CATEGORIES, DISH_CATEGORY_LABEL, imageUrl, type Memory, type PastWinner, type StageView } from "../../../shared/types";
 import { Avatar, playerMap, Wordmark } from "../ui";
-import { EVENT, EVENT_NAME, BASE } from "../event";
+import { EVENT, eventName, BASE } from "../event";
 
 const PHOTO_MS = 6_000;
 
@@ -65,7 +65,7 @@ function Slideshow({ slides, index, code }: { slides: Slide[]; index: number; co
           <div className="memories__print">
             <div className="memories__mat">
               <div className="memories__window">
-                <img className="memories__photo" src={imageUrl(s.imageId, code)} alt={s.caption || (s.winner ? `Past ${EVENT_NAME} winners` : `A ${EVENT_NAME} memory`)} />
+                <img className="memories__photo" src={imageUrl(s.imageId, code)} alt={s.caption || (s.winner ? `Past ${eventName()} winners` : `A ${eventName()} memory`)} />
               </div>
             </div>
             {s.caption && <figcaption className="memories__caption">{s.caption}</figcaption>}
@@ -201,7 +201,7 @@ export function Welcome({ view, trophyUrl }: { view: StageView; trophyUrl: strin
         <div className="welcome__bottom">
           {trophyUrl && (
             <figure className="welcome__trophy">
-              <img src={trophyUrl} alt={`The ${EVENT_NAME} trophy`} />
+              <img src={trophyUrl} alt={`The ${eventName()} trophy`} />
               <figcaption>Up for grabs</figcaption>
             </figure>
           )}

@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { MAX_MISSIONS, MISSION_MAX, MISSION_POINTS, teamDisplayName, type HostView, type MissionStatus } from "../../../shared/types";
 import { Avatar } from "../ui";
 import type { Run } from "./Scoring";
-import { EVENT_NAME } from "../event";
+import { eventName } from "../event";
 
 const STATUS_LABEL: Record<MissionStatus, string> = { active: "In progress", completed: `Completed (+${MISSION_POINTS})`, noticed: "Noticed" };
 
@@ -331,7 +331,7 @@ function NotifyStatus({ view }: { view: HostView }) {
     return (
       <div className="callout callout--warn">
         <strong>Notifications aren't set up yet.</strong> Add the VAPID_PRIVATE_KEY secret in Cloudflare (Workers → friendsmas → Settings → Variables and
-        Secrets). Until then, missions only show up while a guest has {EVENT_NAME} open.
+        Secrets). Until then, missions only show up while a guest has {eventName()} open.
       </div>
     );
   }
@@ -340,7 +340,7 @@ function NotifyStatus({ view }: { view: HostView }) {
       🔔 <strong>
         {on.length} of {players.length}
       </strong>{" "}
-      guests get their mission as a notification, even with {EVENT_NAME} closed.
+      guests get their mission as a notification, even with {eventName()} closed.
       {on.length < players.length && (
         <span className="host__muted"> Not yet: {players.filter((p) => !p.pushOn).map((p) => p.name).join(", ")}. Send a test from ⋯ next to a guest.</span>
       )}

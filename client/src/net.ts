@@ -1,4 +1,5 @@
-import { BASE, eventKey } from "./event";
+import { applySettings, BASE, eventKey } from "./event";
+import type { EventSettings } from "../../shared/events";
 import { BUILD_ID } from "../../shared/build";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AnyView, Role, ServerMessage } from "../../shared/types";
@@ -85,6 +86,7 @@ export function useRoom<V extends AnyView>({ role, code, getToken, enabled = tru
         switch (msg.type) {
           case "state":
             setClockOffset(msg.view.serverTime - Date.now());
+            applySettings((msg.view as { settings?: EventSettings }).settings);
             setView(msg.view as V);
             break;
           case "ok": {

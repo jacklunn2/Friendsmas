@@ -24,8 +24,7 @@ import {
 } from "../shared/types";
 import { findPlayer, str, UserError, type Handler, type Payload } from "./common";
 import { validSubscription } from "./push";
-import { eventConfig } from "../shared/events";
-import { newId, type Dish, type Questionnaire, type ServerPlayer, type ServerState } from "./state";
+import { newId, settingsOf, type Dish, type Questionnaire, type ServerPlayer, type ServerState } from "./state";
 
 /** Every dish in a guest's answers. Answers from before multiple dishes have just the one. */
 export function dishesOf(q: Questionnaire): Dish[] {
@@ -81,7 +80,7 @@ function sharedTarget(s: ServerState, pl: ServerPlayer, id: unknown) {
 
 /** Validates a questionnaire. Fact ids are kept by position, so editing a fact keeps any poll that uses it. */
 export function parseAnswers(s: ServerState, pl: ServerPlayer, p: Payload, now: number): Questionnaire {
-  const survey = eventConfig(s.slug).survey;
+  const survey = settingsOf(s).survey;
   const owner = survey.dish ? sharedTarget(s, pl, p.sharedWith) : null;
   // Bringing someone else's dishes: keep a copy of them, in case they leave.
   const dishes = !survey.dish ? [] : owner ? dishesOf(owner.answers).map((d) => ({ ...d })) : parseDishes(s, pl, p);
@@ -129,7 +128,7 @@ function parseScreenMinutes(v: unknown): number | null {
 /** Survey questions a player (not the House) still has to answer. Empty once they're done. */
 export function missingAnswers(s: ServerState, pl: ServerPlayer, answers: Questionnaire | null | undefined = pl.answers): string[] {
   if (pl.house) return [];
-  const survey = eventConfig(s.slug).survey;
+  const survey = settingsOf(s).survey;
   const missing: string[] = [];
   if (survey.baby && !pl.snaps?.baby) missing.push("a baby photo");
   if (survey.oldest && !pl.snaps?.oldest) missing.push("the oldest photo in your camera roll");

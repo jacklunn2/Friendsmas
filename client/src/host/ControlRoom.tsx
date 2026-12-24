@@ -21,9 +21,10 @@ import { MissionsPanel } from "./Missions";
 import { MemoriesPanel, PrizePanel, VideoBar, VideosPanel } from "./Show";
 import { ScoringPanel, type Notify, type Run } from "./Scoring";
 import { ReadinessChecklist } from "./Prepare";
+import { EventSettingsPanel } from "./Settings";
 import { Remote } from "./Remote";
 import { UpdateBanner, useUpdateReady } from "../update";
-import { EVENT_NAME, BASE } from "../event";
+import { eventName, BASE } from "../event";
 
 /** The control room's views: getting ready before the day, running the night, and the night on a phone. */
 type Mode = "prepare" | "run" | "phone";
@@ -156,7 +157,7 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
           ) : (
             teamsPanels
           )}
-          <MissionsPanel view={view} run={run} />
+          {view.settings.missions && <MissionsPanel view={view} run={run} />}
           <PrizePanel view={view} run={run} />
           <footer className="host__footer">
             <ActivityLog view={view} />
@@ -165,11 +166,12 @@ export function ControlRoom({ view, status, send, serverNow }: Props) {
       ) : (
         <>
           <ReadinessChecklist view={view} />
+          <EventSettingsPanel view={view} run={run} />
           <RulesPanel view={view} run={run} />
           {!view.rehearsal && <RehearsalPanel view={view} run={run} onStarted={() => setMode("run")} />}
           <ScoringPanel view={view} run={run} notify={notify} serverNow={serverNow} />
           <QuestionnairePanel view={view} run={run} />
-          <MissionsPanel view={view} run={run} />
+          {view.settings.missions && <MissionsPanel view={view} run={run} />}
           {teamsPanels}
           <div className="prep__grid">
             <MemoriesPanel view={view} run={run} />
@@ -236,6 +238,9 @@ function TopBar({
         ))}
       </div>
       <div className="topbar__actions">
+        <a className="btn btn--ghost" href="/admin">
+          All events
+        </a>
         <button className="btn btn--secondary" onClick={copy}>
           {copied ? "Guest link copied" : "Copy guest link"}
         </button>
@@ -1306,7 +1311,7 @@ function TvPill({ view }: { view: HostView }) {
   if (!connected) return <span className="pill pill--warn" title="Open the TV link on the TV, or use Open TV screen on this laptop">📺 No TV connected</span>;
   if (outdated) {
     return (
-      <span className="pill pill--warn" title={`Reload the TV page so it gets the latest ${EVENT_NAME}`}>
+      <span className="pill pill--warn" title={`Reload the TV page so it gets the latest ${eventName()}`}>
         📺 {outdated === 1 ? "The TV is" : `${outdated} TVs are`} on an old version: reload it
       </span>
     );

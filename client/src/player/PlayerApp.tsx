@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { InAppNotice } from "./InApp";
-import { EVENT, EVENT_DATE_LABEL } from "../event";
+import { EVENT, eventDateLabel } from "../event";
 import {
   FINAL_REVEAL_MS,
   TEAM_NAME_MAX,
@@ -27,7 +27,7 @@ import { goToHost, stayOnPlayer } from "../hostLink";
 import { NotifyCard } from "./Notify";
 import { UpdateBanner, useUpdateReady } from "../update";
 import { Avatar, AvatarPicker, ConnectionBanner, EventCodeContext, formatClock, playerMap, TeamCard, TeamPhoto, teamStyle, Wordmark } from "../ui";
-import { EVENT_NAME } from "../event";
+import { eventName } from "../event";
 
 export function PlayerApp({ code }: { code: string }) {
   const tokenStore = useMemo(() => {
@@ -368,7 +368,7 @@ function AllSet({ view, pending, onAnswers, onPhoto, onName }: { view: PlayerVie
       {pending && <p>The host will confirm your spot. Nothing else to do.</p>}
       {early ? (
         <p>
-          <strong>You can close this page.</strong> See you on {EVENT_DATE_LABEL}! On the day, open this same link on this phone, or scan the QR code on the TV,
+          <strong>You can close this page.</strong> See you on {eventDateLabel()}! On the day, open this same link on this phone, or scan the QR code on the TV,
           and you'll go straight in.
         </p>
       ) : (
@@ -678,11 +678,11 @@ function MyStandings({ view, serverNow }: { view: PlayerView; serverNow: () => n
       ) : st.final ? (
         <p className="standings-card__headline">
           {houseWon
-            ? `🏠 The House wins ${EVENT_NAME}! You finished ${mine ? placeLabel(mine) : "–"}.`
+            ? `🏠 The House wins ${eventName()}! You finished ${mine ? placeLabel(mine) : "–"}.`
             : won
               ? winners.length > 1
                 ? "🏆 You tied for first!"
-                : `🏆 Your team won ${EVENT_NAME}!`
+                : `🏆 Your team won ${eventName()}!`
               : `${winners.map((t) => teamDisplayName(t!)).join(" and ")} ${winners.length > 1 ? "tied for first" : "won"}. You finished ${mine ? placeLabel(mine) : "–"}.`}
         </p>
       ) : (

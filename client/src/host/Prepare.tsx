@@ -86,10 +86,10 @@ export function readiness(view: HostView): Item[] {
     optional: true,
   });
 
-  // One mission per team: teams of two (an odd guest makes one team of three or plays solo).
+  // One mission per team.
   const missions = view.missions.list.length;
-  const teamsNeeded = Math.max(1, Math.floor(players.length / 2));
-  items.push({
+  const teamsNeeded = Math.max(1, Math.floor(players.length / Math.max(2, view.draw.teamSize)));
+  if (view.settings.missions) items.push({
     key: "missions",
     done: players.length > 0 && missions >= teamsNeeded,
     text:
@@ -100,7 +100,8 @@ export function readiness(view: HostView): Item[] {
   });
 
   const pushOn = players.filter((p) => p.pushOn).length;
-  items.push(
+  // Notifications are for secret missions.
+  if (view.settings.missions) items.push(
     view.pushReady
       ? {
           key: "push",

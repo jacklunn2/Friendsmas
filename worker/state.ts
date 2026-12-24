@@ -1,4 +1,4 @@
-import { eventConfig } from "../shared/events";
+import { defaultSettings, FRIENDSMAS_PLAN, NEW_EVENT_PLAN, suggestedRules, type EventSettings } from "../shared/events";
 import { DEFAULT_MASH_NAMES, DEFAULT_RULES, type MashOriginal, type MatchSource, type OddsTier, type SnapKind } from "../shared/types";
 import type {
   AgendaItem,
@@ -343,6 +343,8 @@ export interface ServerState {
   gameOdds?: Record<string, GameOddsVote>;
   /** The event's address, for events other than the original Friendsmas (which has none). */
   slug?: string;
+  /** The event's name, date, survey questions and secret missions on or off. Missing: the defaults for its address. */
+  settings?: EventSettings;
   /** How many people the draw aims to put in a team. Missing: pairs. */
   teamSize?: number;
   /** Pairs of guests who must always be drawn into the same team (a young kid and a parent). */
@@ -565,6 +567,7 @@ export function migrate(s: ServerState): ServerState {
     delete old.rerollUsed;
   }
   ensureRunSheet(s, s.createdAt);
+  s.settings ??= defaultSettings(s.slug);
   s.mashNames ??= [...DEFAULT_MASH_NAMES];
   for (const a of s.activities) {
     // Face mash questions written before the names list picked guests by id: turn them into names.
@@ -597,7 +600,7 @@ export function ensureRunSheet(s: ServerState, now: number): void {
   }
   let round = 0;
   let house = 0;
-  s.runSheet = eventConfig(s.slug).plan.map((slot) => makeSlot(s, slot, slot === "round" ? ++round : ++house, now));
+  s.runSheet = (s.slug ? NEW_EVENT_PLAN : FRIENDSMAS_PLAN).map((slot) => makeSlot(s, slot, slot === "round" ? ++round : ++house, now));
 }
 
 /** A new, empty quiz round or Beat the House game for the running order (added to the activities). */
@@ -669,13 +672,19 @@ export function freshState(now: number, slug?: string): ServerState {
   if (slug) {
     // A new event: its own rules and running order, and no face mash names
     // (those were the original event's friends).
-    const cfg = eventConfig(slug);
+    s.settings = defaultSettings(slug);
     s.mashNames = [];
     s.keepTogether = [];
     ensureRunSheet(s, now);
-    if (cfg.rules) s.rules = cfg.rules(cfg.plan.filter((x) => x === "round").length, cfg.plan.filter((x) => x === "house").length);
+    const shape = (x: "round" | "house") => NEW_EVENT_PLAN.filter((y) => y === x).length;
+    s.rules = suggestedRules(s.settings.name, shape("round"), shape("house"), s.settings.missions);
   }
   return s;
+}
+
+/** The event's settings (filled in for events from before they were stored). */
+export function settingsOf(s: ServerState): EventSettings {
+  return (s.settings ??= defaultSettings(s.slug));
 }
 
 export function newId(state: ServerState, prefix: string): string {

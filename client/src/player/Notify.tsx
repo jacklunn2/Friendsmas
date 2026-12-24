@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import type { PlayerView } from "../../../shared/types";
 import { isIos, pushState, turnOnPush, type PushState } from "../push";
-import { EVENT_NAME } from "../event";
+import { eventName } from "../event";
 
 type Send = <T = unknown>(action: string, payload?: Record<string, unknown>) => Promise<T>;
 
@@ -71,14 +71,14 @@ export function NotifyCard({ view, send, getToken }: { view: PlayerView; send: S
       {state === "on" ? (
         <>
           <h2 className="notify__title">🔔 You're set up for the night</h2>
-          <p>{EVENT_NAME} can reach this phone during the game, even when it's locked.</p>
+          <p>{eventName()} can reach this phone during the game, even when it's locked.</p>
           <button className="btn btn--ghost btn--small" onClick={test}>
             Send me a test
           </button>
         </>
       ) : (
         <>
-          <h2 className="notify__title">🔔 Set up {EVENT_NAME} to play</h2>
+          <h2 className="notify__title">🔔 Set up {eventName()} to play</h2>
           {state === "ready" && (
             <>
               <p>You'll need this to play on the night: the game sends things to your phone, even when it's locked.</p>
@@ -89,7 +89,7 @@ export function NotifyCard({ view, send, getToken }: { view: PlayerView; send: S
           )}
           {state === "ios-home-screen" && (
             <>
-              <p>You'll need this to play on the night. On an iPhone, {EVENT_NAME} goes on your Home Screen first. In Safari:</p>
+              <p>You'll need this to play on the night. On an iPhone, {eventName()} goes on your Home Screen first. In Safari:</p>
               <ol className="notify__steps">
                 <li className={linked ? "is-done" : undefined}>
                   {linked ? (
@@ -110,15 +110,15 @@ export function NotifyCard({ view, send, getToken }: { view: PlayerView; send: S
                   Scroll down, tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
                 </li>
                 <li>
-                  Open <strong>{EVENT_NAME}</strong> from your Home Screen and tap <strong>Turn on notifications</strong>.
+                  Open <strong>{eventName()}</strong> from your Home Screen and tap <strong>Turn on notifications</strong>.
                 </li>
               </ol>
             </>
           )}
-          {state === "ios-update" && <p>Notifications need iOS 16.4 or later. Update in Settings → General → Software Update, or keep {EVENT_NAME} open on the night.</p>}
+          {state === "ios-update" && <p>Notifications need iOS 16.4 or later. Update in Settings → General → Software Update, or keep {eventName()} open on the night.</p>}
           {state === "blocked" && (
             <p>
-              Notifications are blocked for {EVENT_NAME}. Turn them on in your phone's settings{isIos() ? ` (Settings → Notifications → ${EVENT_NAME})` : " (tap the padlock next to the address, then Notifications)"}, then
+              Notifications are blocked for {eventName()}. Turn them on in your phone's settings{isIos() ? ` (Settings → Notifications → ${eventName()})` : " (tap the padlock next to the address, then Notifications)"}, then
               come back.
             </p>
           )}

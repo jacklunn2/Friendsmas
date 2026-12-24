@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { DEFAULT_RULES } from "../shared/types";
-import { eventConfig, OTHER_EVENTS } from "../shared/events";
+import { defaultSettings, suggestedRules } from "../shared/events";
 import { runAction, type Actor } from "../worker/logic";
 import { missingAnswers } from "../worker/guests";
 import { freshState, migrate, type ServerState } from "../worker/state";
@@ -26,7 +26,7 @@ describe("the original Friendsmas", () => {
     expect(s.slug).toBeUndefined();
     expect(names(s)).toEqual(["Round 1", "Beat the House 1", "Round 2", "Beat the House 2", "Round 3", "Beat the House 3", "Round 4"]);
     expect(s.rules).toEqual(DEFAULT_RULES);
-    expect(eventConfig(undefined).survey).toEqual({ dish: true, facts: true, baby: true, oldest: true, screen: true, extraPhoto: "", memory: "" });
+    expect(defaultSettings(undefined).survey).toEqual({ dish: true, facts: true, baby: true, oldest: true, screen: true, extraPhoto: "", memory: "" });
     const ava = withGuests(s, ["Ava"]).players[0];
     expect(missingAnswers(s, ava)).toEqual(["a baby photo", "the oldest photo in your camera roll", "your screen time"]);
   });
@@ -37,7 +37,7 @@ describe("Familymas", () => {
     const s = migrate(freshState(T0, "familymas"));
     expect(s.slug).toBe("familymas");
     expect(names(s)).toEqual(["Round 1", "Beat the House 1", "Round 2", "Beat the House 2", "Round 3"]);
-    expect(s.rules).toEqual(OTHER_EVENTS.familymas.rules!(3, 2));
+    expect(s.rules).toEqual(suggestedRules("Familymas", 3, 2, true));
     expect(s.rules![1]).toMatch(/^Three quiz rounds/);
     expect(s.rules!.join(" ")).not.toMatch(/Friendsmas/);
     expect(s.rules!.every((r) => r.length <= 200)).toBe(true);
@@ -139,5 +139,58 @@ describe("team size", () => {
     expect(s.players[0].teamId).toBe(s.players[1].teamId);
     expect(() => runAction(s, HOST, "draw.options", { teamSize: 3 }, T0)).toThrow();
     expect(() => runAction(migrate(freshState(T0)), HOST, "draw.options", { teamSize: 9 }, T0)).toThrow(/2 to 6/);
+  });
+});
+
+describe("event settings", () => {
+  it("default to the original Friendsmas for the original event, even from before settings were stored", () => {
+    const s = freshState(T0);
+    delete s.settings;
+    migrate(s);
+    expect(s.settings).toMatchObject({ name: "Friendsmas", date: "2026-12-19", missions: true });
+  });
+
+  it("change from the control room, and the rules follow the name", () => {
+    const s = migrate(freshState(T0, "familymas"));
+    runAction(s, HOST, "settings.update", { name: "Boxing Day", date: "2026-12-26", survey: { memory: "", screen: true } }, T0);
+    expect(s.settings).toMatchObject({ name: "Boxing Day", date: "2026-12-26" });
+    expect(s.settings!.survey).toMatchObject({ memory: "", screen: true, baby: true });
+    expect(s.rules!.join(" ")).toMatch(/House wins Boxing Day/);
+    expect(() => runAction(s, HOST, "settings.update", { name: " " }, T0)).toThrow(/name/);
+    expect(() => runAction(s, HOST, "settings.update", { date: "26/12" }, T0)).toThrow(/date/);
+  });
+
+  it("never rewrite the original Friendsmas's rules", () => {
+    const s = migrate(freshState(T0));
+    runAction(s, HOST, "settings.update", { missions: false }, T0);
+    runAction(s, HOST, "runSheet.remove", { activityId: s.runSheet![1] }, T0);
+    expect(s.rules).toEqual(DEFAULT_RULES);
+  });
+});
+
+describe("secret missions off", () => {
+  it("hands out none, shows none, and refuses the missions finale", () => {
+    const s = withGuests(migrate(freshState(T0, "familymas")), ["Ava", "Ben", "Cam", "Dee"]);
+    runAction(s, HOST, "missions.auto", { on: true }, T0);
+    runAction(s, HOST, "settings.update", { missions: false }, T0);
+    expect(s.rules!.join(" ")).not.toMatch(/mission/);
+    runAction(s, HOST, "draw.lock", {}, T0);
+    runAction(s, HOST, "draw.skip", {}, T0);
+    expect(Object.keys(s.missions.assigned)).toEqual([]);
+    expect(() => runAction(s, HOST, "missions.handOut", {}, T0)).toThrow(/turned off/);
+    expect(() => runAction(s, HOST, "stage.show", { screen: "missions" }, T0)).toThrow(/turned off/);
+    expect(stageView(s, T0).settings.missions).toBe(false);
+  });
+
+  it("can be turned off after handing out, which takes them back", () => {
+    const s = withGuests(migrate(freshState(T0, "familymas")), ["Ava", "Ben", "Cam", "Dee"]);
+    runAction(s, HOST, "draw.lock", {}, T0);
+    runAction(s, HOST, "draw.skip", {}, T0);
+    runAction(s, HOST, "missions.handOut", {}, T0);
+    expect(Object.keys(s.missions.assigned).length).toBe(2);
+    runAction(s, HOST, "settings.update", { missions: false }, T0);
+    expect(Object.keys(s.missions.assigned)).toEqual([]);
+    runAction(s, HOST, "settings.update", { missions: true }, T0);
+    expect(s.rules!.join(" ")).toMatch(/secret mission/);
   });
 });

@@ -7,6 +7,9 @@ export type PlayerStatus =
   | "excluded" // not taking part in the draw
   | "left"; // left early; stays on their team
 
+import type { EventSettings } from "./events";
+export type { EventSettings, SurveyConfig } from "./events";
+
 export type OddFallback = "trio" | "solo";
 
 /** How many people the draw aims to put in a team. */
@@ -453,6 +456,8 @@ export interface ResultsView {
 }
 
 export interface PublicView {
+  /** The event's name, date, survey questions and whether it has secret missions. */
+  settings: EventSettings;
   version: number;
   serverTime: number;
   eventCode: string;
