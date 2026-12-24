@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { DISH_CATEGORIES, DISH_CATEGORY_LABEL, imageUrl, type Memory, type PastWinner, type StageView } from "../../../shared/types";
 import { Avatar, playerMap, Wordmark } from "../ui";
+import { EVENT, EVENT_NAME, BASE } from "../event";
 
 const PHOTO_MS = 6_000;
 
@@ -64,7 +65,7 @@ function Slideshow({ slides, index, code }: { slides: Slide[]; index: number; co
           <div className="memories__print">
             <div className="memories__mat">
               <div className="memories__window">
-                <img className="memories__photo" src={imageUrl(s.imageId, code)} alt={s.caption || (s.winner ? "Past Friendsmas winners" : "A Friendsmas memory")} />
+                <img className="memories__photo" src={imageUrl(s.imageId, code)} alt={s.caption || (s.winner ? `Past ${EVENT_NAME} winners` : `A ${EVENT_NAME} memory`)} />
               </div>
             </div>
             {s.caption && <figcaption className="memories__caption">{s.caption}</figcaption>}
@@ -81,7 +82,7 @@ const CATEGORY_ICON: Record<string, string> = { main: "🍗", side: "🥔", dess
 
 export function Welcome({ view, trophyUrl }: { view: StageView; trophyUrl: string | null }) {
   const players = useMemo(() => playerMap(view.players), [view.players]);
-  const joinUrl = `${location.origin}/e/${view.eventCode}`;
+  const joinUrl = `${location.origin}${BASE}/e/${view.eventCode}`;
   const [qr, setQr] = useState("");
   useEffect(() => {
     QRCode.toString(joinUrl, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#10241e", light: "#00000000" } })
@@ -92,10 +93,15 @@ export function Welcome({ view, trophyUrl }: { view: StageView; trophyUrl: strin
   const menu = view.menu.filter((m) => players.has(m.playerId));
   const groups = DISH_CATEGORIES.map((c) => ({ c, items: menu.filter((m) => m.category === c) })).filter((g) => g.items.length);
   const dense = menu.length > 12;
+  // Events that don't ask about food show who's here instead.
+  const food = EVENT.survey.dish;
+  const here = view.players
+    .filter((p) => p.status === "joined" && !p.house)
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   // However long the menu gets, shrink it until it fits its corner of the screen.
   const menuRef = useRef<HTMLDivElement>(null);
   const groupsRef = useRef<HTMLDivElement>(null);
-  const menuKey = menu.map((m) => `${m.dishId}:${m.dish}:${m.dietary ?? ""}:${m.withIds.length}`).join("|");
+  const menuKey = here.length + "|" + menu.map((m) => `${m.dishId}:${m.dish}:${m.dietary ?? ""}:${m.withIds.length}`).join("|");
   useLayoutEffect(() => {
     const fit = () => {
       const box = menuRef.current;
@@ -137,8 +143,27 @@ export function Welcome({ view, trophyUrl }: { view: StageView; trophyUrl: strin
         </div>
       )}
       <div className={`welcome__menu${dense ? " is-dense" : ""}`} ref={menuRef}>
-        <h2 className="welcome__title">Today's menu</h2>
-        {groups.length ? (
+        <h2 className="welcome__title">{food ? "Today's menu" : "Who's here"}</h2>
+        {!food ? (
+          here.length ? (
+            <div className="welcome__groups welcome__groups--here" ref={groupsRef}>
+              <ul className={`welcome__dishes welcome__here${here.length > 24 ? " is-3col" : here.length > 8 ? " is-2col" : ""}`}>
+                {here.map((p) => (
+                  <li key={p.id} className="welcome__dish">
+                    <span className="welcome__dish-cooks">
+                      <Avatar player={p} className="welcome__dish-photo" />
+                    </span>
+                    <span className="welcome__dish-text">
+                      <span className="welcome__dish-name">{p.name}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="welcome__empty">Everyone appears here as they join.</p>
+          )
+        ) : groups.length ? (
           <div className="welcome__groups" ref={groupsRef}>
             {groups.map(({ c, items }) => (
               <section key={c} className="welcome__group">
@@ -176,7 +201,7 @@ export function Welcome({ view, trophyUrl }: { view: StageView; trophyUrl: strin
         <div className="welcome__bottom">
           {trophyUrl && (
             <figure className="welcome__trophy">
-              <img src={trophyUrl} alt="The Friendsmas trophy" />
+              <img src={trophyUrl} alt={`The ${EVENT_NAME} trophy`} />
               <figcaption>Up for grabs</figcaption>
             </figure>
           )}

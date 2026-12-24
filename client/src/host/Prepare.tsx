@@ -2,6 +2,7 @@
 // list. Each item jumps to where it's fixed.
 
 import { ROUND_QUESTIONS, type HostView } from "../../../shared/types";
+import { EVENT } from "../event";
 
 interface Item {
   key: string;
@@ -56,14 +57,23 @@ export function readiness(view: HostView): Item[] {
         : `Survey: everyone's done (${guests.length})`,
     go: { panel: "quest-h" },
   });
-  const missingExtras = players.filter(
-    (p) => view.questionnaires[p.id] && (!p.snaps.baby || !p.snaps.oldest || view.questionnaires[p.id]?.screenMinutes == null),
-  );
+  const sv = EVENT.survey;
+  const missingExtras = players.filter((p) => {
+    const q = view.questionnaires[p.id];
+    if (!q) return false;
+    return (
+      (sv.baby && !p.snaps.baby) ||
+      (sv.oldest && !p.snaps.oldest) ||
+      (!!sv.extraPhoto && !p.snaps.extra) ||
+      (sv.screen && q.screenMinutes == null) ||
+      (!!sv.memory && !q.memory?.trim())
+    );
+  });
   if (missingExtras.length) {
     items.push({
       key: "extras",
       done: false,
-      text: `Baby photo, oldest photo or screen time missing: ${missingExtras.map((p) => p.name).join(", ")}`,
+      text: `Survey photos or answers missing: ${missingExtras.map((p) => p.name).join(", ")}`,
       go: { panel: "quest-h" },
     });
   }

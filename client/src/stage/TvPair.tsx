@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { storage } from "../net";
 import { Wordmark } from "../ui";
+import { BASE } from "../event";
 
 const remembered = storage("fm.tvEvent");
 
@@ -16,7 +17,7 @@ export function TvPair() {
   useEffect(() => {
     const saved = remembered.get();
     if (saved && !fresh) {
-      location.replace(`/stage?c=${saved}`);
+      location.replace(`${BASE}/stage?c=${saved}`);
       return;
     }
     let stop = false;
@@ -41,7 +42,7 @@ export function TvPair() {
           const body = (await r.json()) as { status: string; eventCode?: string };
           if (body.status === "connected" && body.eventCode) {
             remembered.set(body.eventCode);
-            location.replace(`/stage?c=${body.eventCode}`);
+            location.replace(`${BASE}/stage?c=${body.eventCode}`);
             return;
           }
           if (body.status === "expired") {

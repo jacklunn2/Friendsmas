@@ -11,6 +11,9 @@ import { NameForm, PhotoStep } from "./Profile";
 import { NotifyCard } from "./Notify";
 import { QuestionnaireForm } from "./Questionnaire";
 import { goToHost } from "../hostLink";
+import { EVENT } from "../event";
+
+const FOOD = EVENT.survey.dish;
 
 type Send = <T = unknown>(action: string, payload?: Record<string, unknown>) => Promise<T>;
 type Sheet = "me" | "food" | null;
@@ -24,7 +27,7 @@ export function PhoneFooter({ view, send, getToken }: { view: PlayerView; send: 
   return (
     <>
       {sheet && (
-        <div className="sheet" role="dialog" aria-modal="true" aria-label={sheet === "me" ? "You" : "Your food and facts"}>
+        <div className="sheet" role="dialog" aria-modal="true" aria-label={sheet === "me" ? "You" : FOOD ? "Your food and facts" : "Your answers"}>
           <div className="sheet__body">
             <button className="sheet__close" onClick={() => setSheet(null)}>
               Close ✕
@@ -43,9 +46,9 @@ export function PhoneFooter({ view, send, getToken }: { view: PlayerView; send: 
         </button>
         <button className={`phone-footer__item${sheet === "food" ? " is-active" : ""}`} onClick={() => setSheet(sheet === "food" ? null : "food")}>
           <span className="phone-footer__icon" aria-hidden>
-            🍽️
+            {FOOD ? "🍽️" : "📝"}
           </span>
-          <span className="phone-footer__label">{view.myQuestionnaire ? "Food & facts" : "Answer questions"}</span>
+          <span className="phone-footer__label">{!view.myQuestionnaire ? "Answer questions" : FOOD ? "Food & facts" : "My answers"}</span>
           {!view.myQuestionnaire && <span className="phone-footer__dot" aria-label="Not done yet" />}
         </button>
         {me.house && (
@@ -106,7 +109,7 @@ function FoodSheet({ view, send, getToken }: { view: PlayerView; send: Send; get
   if (editing || !q) return <QuestionnaireForm view={view} send={send} getToken={getToken} onDone={() => setEditing(false)} />;
   return (
     <section className="phone__card food-sheet">
-      <h2 className="phone__title">Your food</h2>
+      {q.dishes.length > 0 && <h2 className="phone__title">Your food</h2>}
       {q.dishes.map((d) => (
         <p key={d.id} className="food-sheet__dish">
           {d.dish} <span className="tag">{DISH_CATEGORY_LABEL[d.category]}</span>
@@ -114,13 +117,23 @@ function FoodSheet({ view, send, getToken }: { view: PlayerView; send: Send; get
         </p>
       ))}
       {q.sharedWith && <p className="phone__muted">With {view.players.find((p) => p.id === q.sharedWith)?.name ?? "someone"}</p>}
-      <h2 className="phone__title">Your secret facts</h2>
-      <p className="phone__muted">Only you and the host can see these, until one turns up in "Who wrote this?".</p>
-      <ol className="food-sheet__facts">
-        {q.facts.map((f) => (
-          <li key={f.id}>{f.text}</li>
-        ))}
-      </ol>
+      {q.facts.length > 0 && (
+        <>
+          <h2 className="phone__title">Your secret facts</h2>
+          <p className="phone__muted">Only you and the host can see these, until one turns up in "Who wrote this?".</p>
+          <ol className="food-sheet__facts">
+            {q.facts.map((f) => (
+              <li key={f.id}>{f.text}</li>
+            ))}
+          </ol>
+        </>
+      )}
+      {EVENT.survey.memory && q.memory && (
+        <>
+          <h2 className="phone__title">{EVENT.survey.memory}</h2>
+          <p className="food-sheet__dish">{q.memory}</p>
+        </>
+      )}
       <button className="btn btn--secondary btn--block" onClick={() => setEditing(true)}>
         Change my answers
       </button>

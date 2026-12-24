@@ -11,6 +11,7 @@ import { HouseGamePoints } from "./House";
 import { QuizPad } from "./Quiz";
 import { GameOddsControls, TvControls, tvStatus, type Run } from "./Scoring";
 import { VideoBar } from "./Show";
+import { EVENT_NAME } from "../event";
 
 interface Props {
   view: HostView;
@@ -37,7 +38,7 @@ export function Remote({ view, run, serverNow, now, banner, onFull }: Props) {
     <main className="remote">
       <header className="remote__head">
         <div>
-          <p className="remote__title">Friendsmas</p>
+          <p className="remote__title">{EVENT_NAME}</p>
           <p className="remote__tv">On the TV: {tvStatus(view)}</p>
         </div>
         <div className="remote__head-actions">

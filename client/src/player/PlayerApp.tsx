@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { InAppNotice } from "./InApp";
+import { EVENT, EVENT_DATE_LABEL } from "../event";
 import {
-  EVENT_DATE,
-  EVENT_DATE_LABEL,
   FINAL_REVEAL_MS,
   TEAM_NAME_MAX,
   NAME_MAX,
@@ -28,6 +27,7 @@ import { goToHost, stayOnPlayer } from "../hostLink";
 import { NotifyCard } from "./Notify";
 import { UpdateBanner, useUpdateReady } from "../update";
 import { Avatar, AvatarPicker, ConnectionBanner, EventCodeContext, formatClock, playerMap, TeamCard, TeamPhoto, teamStyle, Wordmark } from "../ui";
+import { EVENT_NAME } from "../event";
 
 export function PlayerApp({ code }: { code: string }) {
   const tokenStore = useMemo(() => {
@@ -289,7 +289,7 @@ function Join({ view, send }: { view: PlayerView; send: Send }) {
 /** True until the morning of the event, in the guest's own time zone. */
 function beforeEventDay(): boolean {
   const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD
-  return today < EVENT_DATE;
+  return today < EVENT.date;
 }
 
 /** "Skip for now" on the photo step, remembered on this phone. */
@@ -355,7 +355,7 @@ function AllSet({ view, pending, onAnswers, onPhoto, onName }: { view: PlayerVie
       <div className="all-set__card">
         <Avatar player={me} className="all-set__photo" />
         <div>
-          {q && (
+          {q && q.dishes.length > 0 && (
             <p>
               Bringing <strong>{q.dishes.map((d) => d.dish).join(" + ")}</strong>
             </p>
@@ -678,11 +678,11 @@ function MyStandings({ view, serverNow }: { view: PlayerView; serverNow: () => n
       ) : st.final ? (
         <p className="standings-card__headline">
           {houseWon
-            ? `🏠 The House wins Friendsmas! You finished ${mine ? placeLabel(mine) : "–"}.`
+            ? `🏠 The House wins ${EVENT_NAME}! You finished ${mine ? placeLabel(mine) : "–"}.`
             : won
               ? winners.length > 1
                 ? "🏆 You tied for first!"
-                : "🏆 Your team won Friendsmas!"
+                : `🏆 Your team won ${EVENT_NAME}!`
               : `${winners.map((t) => teamDisplayName(t!)).join(" and ")} ${winners.length > 1 ? "tied for first" : "won"}. You finished ${mine ? placeLabel(mine) : "–"}.`}
         </p>
       ) : (

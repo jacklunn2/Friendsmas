@@ -1,3 +1,4 @@
+import { BASE, EVENT_NAME, localPath } from "./event";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { HostApp } from "./host/HostApp";
@@ -20,23 +21,29 @@ function Landing() {
 }
 
 function App() {
-  const path = location.pathname.replace(/\/+$/, "");
+  const path = localPath().replace(/\/+$/, "");
   if (path === "/host") {
-    document.title = "Control room · Friendsmas";
+    document.title = `Control room · ${EVENT_NAME}`;
     return <HostApp />;
   }
   if (path === "/tv") {
-    document.title = "Connect a TV · Friendsmas";
+    document.title = `Connect a TV · ${EVENT_NAME}`;
     return <TvPair />;
   }
   if (path === "/stage") {
-    document.title = "Stage · Friendsmas";
+    document.title = `Stage · ${EVENT_NAME}`;
     const code = new URLSearchParams(location.search).get("c") ?? "";
     return <StageApp code={code} />;
   }
   const join = path.match(/^\/e\/([a-z0-9]+)$/i);
   if (join) return <PlayerApp code={join[1].toLowerCase()} />;
   return <Landing />;
+}
+
+if (BASE) {
+  document.title = EVENT_NAME;
+  document.querySelector('link[rel="manifest"]')?.setAttribute("href", `${BASE}/manifest.webmanifest`);
+  document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute("content", EVENT_NAME);
 }
 
 createRoot(document.getElementById("root")!).render(

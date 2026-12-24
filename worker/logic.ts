@@ -142,12 +142,17 @@ export function livePairs(s: ServerState): [string, string][] {
   return (s.keepApart ?? []).filter(([a, b]) => s.players.some((p) => p.id === a) && s.players.some((p) => p.id === b));
 }
 
+/** Keep-together pairs whose guests are both still on the guest list. */
+export function liveTogether(s: ServerState): [string, string][] {
+  return (s.keepTogether ?? []).filter(([a, b]) => s.players.some((p) => p.id === a) && s.players.some((p) => p.id === b));
+}
+
 /** True if a group of guests has no keep-apart pair in it. */
 function apartOk(pairs: [string, string][], ids: string[]): boolean {
   return !pairs.some(([a, b]) => ids.includes(a) && ids.includes(b));
 }
 
-const MAX_SHUFFLES = 20_000;
+const MAX_SHUFFLES = 200_000;
 
 function lockDraw(s: ServerState, now: number): ActionResult {
   requireDraft(s, "Locking");
@@ -169,7 +174,16 @@ function lockDraw(s: ServerState, now: number): ActionResult {
   const hosts = (real.length <= Math.max(...sizes) ? real : real.filter((p) => p.house)).map((p) => p.id);
   if (hosts.length > Math.max(...sizes)) throw new UserError("There are more hosts playing than fit on one team.");
   if (hosts.length > 1 && !apartOk(pairs, hosts)) throw new UserError("Two of the rehearsal's real players are on the keep-apart list, but in a rehearsal they play on the same team. Remove that pair first.");
-  const together = (ids: string[]) => hosts.length < 2 || hosts.every((h) => ids.includes(h)) || !hosts.some((h) => ids.includes(h));
+  // Keep-together pairs (a young kid and a parent): both in a team, or neither. Pairs with someone not in the draw don't count.
+  const inDraw = new Set(eligible.map((p) => p.id));
+  const tPairs = (s.rehearsal ? liveTogether(s).map(([a, b]) => [asStandIn(a), asStandIn(b)] as [string, string]) : liveTogether(s)).filter(
+    ([a, b]) => inDraw.has(a) && inDraw.has(b),
+  );
+  if (tPairs.some(([a, b]) => pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a))))
+    throw new UserError("Two guests are on both the keep-together and keep-apart lists. Remove one of those first.");
+  const together = (ids: string[]) =>
+    (hosts.length < 2 || hosts.every((h) => ids.includes(h)) || !hosts.some((h) => ids.includes(h))) &&
+    tPairs.every(([a, b]) => ids.includes(a) === ids.includes(b));
   let order: string[] = [];
   let shuffledSizes: number[] = [];
   let found = false;
@@ -182,7 +196,12 @@ function lockDraw(s: ServerState, now: number): ActionResult {
       return apartOk(pairs, ids) && together(ids);
     });
   }
-  if (!found) throw new UserError("The draw can't keep everyone on the keep-apart list on different teams. Remove a pair and try again.");
+  if (!found)
+    throw new UserError(
+      tPairs.length
+        ? "The draw can't fit the keep-together and keep-apart lists into these teams. Remove a pair and try again."
+        : "The draw can't keep everyone on the keep-apart list on different teams. Remove a pair and try again.",
+    );
   const teams: ServerTeam[] = [];
   let cursor = 0;
   shuffledSizes.forEach((size, i) => {
@@ -581,6 +600,23 @@ const host: Record<string, Handler> = {
     const before = (s.keepApart ?? []).length;
     s.keepApart = (s.keepApart ?? []).filter(([x, y]) => !((x === p.a && y === p.b) || (x === p.b && y === p.a)));
     return before === s.keepApart.length ? { noChange: true } : { audit: ["draw.apart.remove", "A keep-apart pair was removed"] };
+  },
+  /** Two guests who must always be drawn into the same team (a young kid and a parent). */
+  "draw.together.add": (s, _a, p) => {
+    const a = findPlayer(s, p.a);
+    const b = findPlayer(s, p.b);
+    if (a.id === b.id) throw new UserError("Choose two different guests.");
+    s.keepTogether = liveTogether(s);
+    if (s.keepTogether.some(([x, y]) => (x === a.id && y === b.id) || (x === b.id && y === a.id))) return { noChange: true };
+    if (s.keepTogether.length >= 50) throw new UserError("That's a lot of pairs. Remove some first.");
+    s.keepTogether.push([a.id, b.id]);
+    return { audit: ["draw.together.add", `${a.name} and ${b.name} will be on the same team`] };
+  },
+
+  "draw.together.remove": (s, _a, p) => {
+    const before = (s.keepTogether ?? []).length;
+    s.keepTogether = (s.keepTogether ?? []).filter(([x, y]) => !((x === p.a && y === p.b) || (x === p.b && y === p.a)));
+    return before === s.keepTogether.length ? { noChange: true } : { audit: ["draw.together.remove", "A keep-together pair was removed"] };
   },
   "draw.spin": (s, _a, p, now) => leaveRules(s, spin(s, p, now)),
   "draw.skip": (s, _a, _p, now) => leaveRules(s, skipDraw(s, now)),

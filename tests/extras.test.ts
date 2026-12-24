@@ -29,7 +29,7 @@ describe("survey photos and screen time", () => {
     expect(() => runAction(s, me, "player.answers", { ...answers, screenMinutes: 25 * 60 }, T0)).toThrow(/24 hours/);
     runAction(s, me, "player.answers", { ...answers, screenMinutes: 270 }, T0);
     expect(ava.answers!.screenMinutes).toBe(270);
-    expect(missingAnswers(ava)).toEqual([]);
+    expect(missingAnswers(s, ava)).toEqual([]);
     expect(playerView(s, ava.id, T0).myQuestionnaire!.screenMinutes).toBe(270);
     expect(playerView(s, ava.id, T0).mySnaps).toEqual({ baby: "snap-1", oldest: "snap-2" });
     expect(hostView(s, [], T0).roster.find((p) => p.id === ava.id)!.snaps.oldest).toBe("snap-2");
@@ -48,7 +48,7 @@ describe("survey photos and screen time", () => {
   it("are optional for the House, and kept when the control room edits other answers", () => {
     const { s, ava, me } = setup();
     runAction(s, me, "player.answers", { ...answers, facts: [], house: true }, T0);
-    expect(missingAnswers(ava)).toEqual([]);
+    expect(missingAnswers(s, ava)).toEqual([]);
     // Switching to playing makes them required.
     expect(() => runAction(s, me, "player.answers", { ...answers, house: false, screenMinutes: 60 }, T0 + 1)).toThrow(/baby photo/);
   });
@@ -56,7 +56,7 @@ describe("survey photos and screen time", () => {
   it("flags guests who answered before these questions were added", () => {
     const { s, ava } = setup();
     ava.answers = { dish: "Trifle", category: "dessert", dietary: "", facts: [{ id: "f1", text: "x" }], completedAt: T0, updatedAt: T0 };
-    expect(missingAnswers(ava)).toEqual(["a baby photo", "the oldest photo in your camera roll", "your screen time"]);
+    expect(missingAnswers(s, ava)).toEqual(["a baby photo", "the oldest photo in your camera roll", "your screen time"]);
     expect(playerView(s, ava.id, T0).myQuestionnaire!.screenMinutes).toBeNull();
     // The control room's editor leaves screen time alone.
     ava.answers.screenMinutes = 200;

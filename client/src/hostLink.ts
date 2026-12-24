@@ -4,6 +4,7 @@
 // the player screens stay and the control room is a tap away).
 
 import { storage } from "./net";
+import { BASE, eventKey } from "./event";
 
 const back = storage("fm.hostBack");
 
@@ -18,7 +19,7 @@ function stayFlag(): Storage | null {
 /** Opens the control room, remembering which event's phone view to come back to. */
 export function goToHost(code: string): void {
   back.set(code);
-  location.href = `/host?back=${encodeURIComponent(code)}`;
+  location.href = `${BASE}/host?back=${encodeURIComponent(code)}`;
 }
 
 /** The event whose phone view the control room was opened from, if any. */
@@ -30,11 +31,11 @@ export function hostBackCode(): string | null {
 
 /** Back to the phone view, staying there (no bounce back to the control room) until the app is reopened. */
 export function goToPlayer(code: string): void {
-  stayFlag()?.setItem("fm.stayPlayer", "1");
-  location.href = `/e/${encodeURIComponent(code)}`;
+  stayFlag()?.setItem(eventKey("fm.stayPlayer"), "1");
+  location.href = `${BASE}/e/${encodeURIComponent(code)}`;
 }
 
 /** True when the host chose their phone view in this visit. */
 export function stayOnPlayer(): boolean {
-  return stayFlag()?.getItem("fm.stayPlayer") === "1";
+  return stayFlag()?.getItem(eventKey("fm.stayPlayer")) === "1";
 }

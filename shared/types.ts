@@ -38,19 +38,23 @@ export type ActivityFormat = "live" | "quiz" | "poll";
 /** "section" is a divider: a title card on the TV between questions, never answered, numbered or scored. */
 export type QuestionType = "choice" | "truefalse" | "number" | "text" | "poll" | "whowrote" | "facemash" | "match" | "section";
 /** "Who's who?": what the survey items are. */
-export type MatchSource = "baby" | "oldest" | "fact" | "screen";
-export const MATCH_SOURCES: MatchSource[] = ["baby", "oldest", "fact", "screen"];
+export type MatchSource = "baby" | "oldest" | "fact" | "screen" | "extra" | "memory";
+export const MATCH_SOURCES: MatchSource[] = ["baby", "oldest", "fact", "screen", "extra", "memory"];
 export const MATCH_SOURCE_LABEL: Record<MatchSource, string> = {
   baby: "Baby photos",
   oldest: "Oldest camera-roll photos",
   fact: "Secret facts",
   screen: "Screen times",
+  extra: "Extra photos",
+  memory: "Written answers",
 };
 export const MATCH_SOURCE_PROMPT: Record<MatchSource, string> = {
   baby: "Whose baby photo is whose?",
   oldest: "Whose camera roll is this from?",
   fact: "Who wrote which secret fact?",
   screen: "Whose daily screen time is whose?",
+  extra: "Whose photo is whose?",
+  memory: "Who wrote which one?",
 };
 /** "Who's who?": the most items one question can show. */
 export const MAX_MATCH_ITEMS = 6;
@@ -521,8 +525,14 @@ export interface VideoPlayback {
 
 export const MAX_ACTIVITY_CLIPS = 10;
 
+/** Where this event's /api lives (set by the browser for events at their own address). */
+let apiBase = "";
+export function setApiBase(base: string): void {
+  apiBase = base;
+}
+
 export function videoUrl(id: string, eventCode: string): string {
-  return `/api/video/${id}?c=${eventCode}`;
+  return `${apiBase}/api/video/${id}?c=${eventCode}`;
 }
 
 export const AGENDA_TIME_MAX = 12;
@@ -592,12 +602,16 @@ export interface DishView {
 export const DIETARY_MAX = 120;
 export const FACT_MAX = 200;
 
+/** The longest answer to an event's extra written question. */
+export const MEMORY_MAX = 200;
+
 /** Photo questions in the survey. Each is uploaded on its own, straight away. */
-export const SNAP_KINDS = ["baby", "oldest"] as const;
+export const SNAP_KINDS = ["baby", "oldest", "extra"] as const;
 export type SnapKind = (typeof SNAP_KINDS)[number];
 export const SNAP_LABEL: Record<SnapKind, string> = {
   baby: "Baby photo",
   oldest: "Oldest photo in their camera roll",
+  extra: "Extra photo",
 };
 /** Daily average screen time, in minutes: at most 24 hours. */
 export const SCREEN_MAX_MINUTES = 24 * 60;
@@ -628,6 +642,8 @@ export interface QuestionnaireView {
   sharedWith: string | null;
   /** Daily average screen time this week, in minutes. Null on answers from before it was asked. */
   screenMinutes: number | null;
+  /** The answer to the event's extra written question, if it has one. */
+  memory: string;
 }
 
 /** One dish on the TV's welcome menu. */
@@ -889,6 +905,8 @@ export interface HostView extends PublicView {
   mashNames: string[];
   /** Pairs of guests the draw keeps on different teams. */
   keepApart: [string, string][];
+  /** Pairs the draw always puts on the same team. */
+  keepTogether: [string, string][];
   roster: HostPlayer[];
   audit: AuditEntry[];
   /** How many control rooms are connected (you and Finn, say). */
@@ -996,7 +1014,7 @@ export const PHOTO_SIZE = 360;
 export const PHOTO_MAX_BYTES = 300_000;
 
 export function photoUrl(p: { id: string; photo: number | null }, eventCode: string): string | null {
-  return p.photo ? `/api/photo/${p.id}?v=${p.photo}&c=${eventCode}` : null;
+  return p.photo ? `${apiBase}/api/photo/${p.id}?v=${p.photo}&c=${eventCode}` : null;
 }
 
 export function teamDisplayName(team: { name: string | null; order: number }): string {
@@ -1032,7 +1050,7 @@ export function scoringSummary(a: Pick<ActivityView, "scoring" | "placements" | 
 export const OPTION_LETTERS = ["A", "B", "C", "D", "E", "F"] as const;
 
 export function imageUrl(id: string, eventCode: string): string {
-  return `/api/image/${id}?c=${eventCode}`;
+  return `${apiBase}/api/image/${id}?c=${eventCode}`;
 }
 
 /** The right answer, in words. */

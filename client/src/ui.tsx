@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
 import { AVATARS, imageUrl, photoUrl, teamDisplayName, type PublicPlayer, type PublicTeam } from "../../shared/types";
 import type { ConnStatus } from "./net";
+import { EVENT_NAME } from "./event";
 
 export function ConnectionBanner({ status }: { status: ConnStatus }) {
   if (status === "open") return null;
@@ -116,7 +117,7 @@ export function playerMap(players: PublicPlayer[]): Map<string, PublicPlayer> {
 }
 
 export function Wordmark({ className = "" }: { className?: string }) {
-  return <span className={`wordmark ${className}`}>Friendsmas</span>;
+  return <span className={`wordmark ${className}`}>{EVENT_NAME}</span>;
 }
 
 /** Longer team names get smaller text so they stay inside their card. */

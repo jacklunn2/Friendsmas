@@ -189,8 +189,9 @@ export function mashMark(q: Question, value: string): { guestsRight: number; cel
 // opens (teams are drawn on the night), so nothing gives the answer away.
 
 function hasSurveyItem(p: ServerPlayer, source: MatchSource): boolean {
-  if (source === "baby" || source === "oldest") return !!p.snaps?.[source];
+  if (source === "baby" || source === "oldest" || source === "extra") return !!p.snaps?.[source];
   if (source === "fact") return !!p.answers?.facts?.length;
+  if (source === "memory") return !!p.answers?.memory?.trim();
   return typeof p.answers?.screenMinutes === "number";
 }
 
@@ -312,11 +313,14 @@ const MATCH_WHAT: Record<MatchSource, string> = {
   oldest: "an oldest camera-roll photo",
   fact: "a secret fact",
   screen: "a screen time",
+  extra: "a photo",
+  memory: "an answer",
 };
 
 function matchItemView(s: ServerState, source: MatchSource, item: MatchItem): MatchItemView {
   const p = s.players.find((x) => x.id === item.playerId);
-  if (source === "baby" || source === "oldest") return { imageId: p?.snaps?.[source] ?? null, text: null };
+  if (source === "baby" || source === "oldest" || source === "extra") return { imageId: p?.snaps?.[source] ?? null, text: null };
+  if (source === "memory") return { imageId: null, text: p?.answers?.memory?.trim() || "(answer removed)" };
   if (source === "fact") return { imageId: null, text: p?.answers?.facts.find((f) => f.id === item.factId)?.text ?? "(fact removed)" };
   const m = p?.answers?.screenMinutes;
   return { imageId: null, text: typeof m === "number" ? `${formatMinutes(m)} a day` : "?" };

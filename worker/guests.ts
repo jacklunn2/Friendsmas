@@ -10,6 +10,7 @@ import {
   DISH_MAX,
   EXPECTED_CATEGORIES,
   FACT_MAX,
+  MEMORY_MAX,
   MAX_DISHES,
   MAX_FACTS,
   SCREEN_MAX_MINUTES,
@@ -23,11 +24,15 @@ import {
 } from "../shared/types";
 import { findPlayer, str, UserError, type Handler, type Payload } from "./common";
 import { validSubscription } from "./push";
+import { eventConfig } from "../shared/events";
 import { newId, type Dish, type Questionnaire, type ServerPlayer, type ServerState } from "./state";
 
 /** Every dish in a guest's answers. Answers from before multiple dishes have just the one. */
 export function dishesOf(q: Questionnaire): Dish[] {
-  return q.dishes?.length ? q.dishes : [{ id: "d0", dish: q.dish, category: q.category, dietary: q.dietary }];
+  if (q.dishes?.length) return q.dishes;
+  // Events that don't ask about food: no dish at all.
+  if (q.dishes && !q.dish) return [];
+  return [{ id: "d0", dish: q.dish, category: q.category, dietary: q.dietary }];
 }
 
 /** Reads the dishes from the survey: a list, or the older single dish fields. Keeps dish ids and hidden flags by position. */
@@ -76,13 +81,15 @@ function sharedTarget(s: ServerState, pl: ServerPlayer, id: unknown) {
 
 /** Validates a questionnaire. Fact ids are kept by position, so editing a fact keeps any poll that uses it. */
 export function parseAnswers(s: ServerState, pl: ServerPlayer, p: Payload, now: number): Questionnaire {
-  const owner = sharedTarget(s, pl, p.sharedWith);
+  const survey = eventConfig(s.slug).survey;
+  const owner = survey.dish ? sharedTarget(s, pl, p.sharedWith) : null;
   // Bringing someone else's dishes: keep a copy of them, in case they leave.
-  const dishes = owner ? dishesOf(owner.answers).map((d) => ({ ...d })) : parseDishes(s, pl, p);
-  const { dish, category, dietary } = dishes[0];
+  const dishes = !survey.dish ? [] : owner ? dishesOf(owner.answers).map((d) => ({ ...d })) : parseDishes(s, pl, p);
+  const { dish, category, dietary } = dishes[0] ?? { dish: "", category: "other" as DishCategory, dietary: "" };
   // The hosts (the House) don't need secret facts.
   const house = p.house === undefined ? !!pl.house : p.house === true;
-  if (!Array.isArray(p.facts) && !house) throw new UserError("Add at least one secret fact.");
+  const needFacts = survey.facts && !house;
+  if (!Array.isArray(p.facts) && needFacts) throw new UserError("Add at least one secret fact.");
   const rawFacts: unknown[] = Array.isArray(p.facts) ? p.facts : [];
   const texts = rawFacts.map((f, i) => {
     if (typeof f !== "string") throw new UserError("Facts must be text.");
@@ -90,13 +97,26 @@ export function parseAnswers(s: ServerState, pl: ServerPlayer, p: Payload, now: 
     if (t.length > FACT_MAX) throw new UserError(`Fact ${i + 1} must be ${FACT_MAX} characters or fewer.`);
     return t;
   }).filter(Boolean);
-  if (!texts.length && !house) throw new UserError("Add at least one secret fact.");
+  if (!texts.length && needFacts) throw new UserError("Add at least one secret fact.");
   if (texts.length > MAX_FACTS) throw new UserError(`Add up to ${MAX_FACTS} facts.`);
   const old = pl.answers?.facts ?? [];
   const facts = texts.map((text, i) => ({ id: old[i]?.id ?? newId(s, "f"), text }));
   // Left out (say, by the control room's editor): keep what they said before.
   const screenMinutes = p.screenMinutes === undefined ? (pl.answers?.screenMinutes ?? null) : parseScreenMinutes(p.screenMinutes);
-  return { dish, category, dietary, dishes, facts, completedAt: pl.answers?.completedAt ?? now, updatedAt: now, sharedWith: owner?.id ?? null, screenMinutes };
+  const memory =
+    p.memory === undefined ? (pl.answers?.memory ?? "") : str(p, "memory", { max: MEMORY_MAX, optional: true, label: "your answer" }).replace(/\s+/g, " ");
+  return {
+    dish,
+    category,
+    dietary,
+    dishes,
+    facts,
+    completedAt: pl.answers?.completedAt ?? now,
+    updatedAt: now,
+    sharedWith: owner?.id ?? null,
+    screenMinutes,
+    ...(survey.memory || memory ? { memory } : {}),
+  };
 }
 
 function parseScreenMinutes(v: unknown): number | null {
@@ -107,13 +127,20 @@ function parseScreenMinutes(v: unknown): number | null {
 }
 
 /** Survey questions a player (not the House) still has to answer. Empty once they're done. */
-export function missingAnswers(pl: ServerPlayer): string[] {
+export function missingAnswers(s: ServerState, pl: ServerPlayer, answers: Questionnaire | null | undefined = pl.answers): string[] {
   if (pl.house) return [];
+  const survey = eventConfig(s.slug).survey;
   const missing: string[] = [];
-  if (!pl.snaps?.baby) missing.push("a baby photo");
-  if (!pl.snaps?.oldest) missing.push("the oldest photo in your camera roll");
-  if (pl.answers?.screenMinutes == null) missing.push("your screen time");
+  if (survey.baby && !pl.snaps?.baby) missing.push("a baby photo");
+  if (survey.oldest && !pl.snaps?.oldest) missing.push("the oldest photo in your camera roll");
+  if (survey.extraPhoto && !pl.snaps?.extra) missing.push(lowerFirst(survey.extraPhoto));
+  if (survey.screen && answers?.screenMinutes == null) missing.push("your screen time");
+  if (survey.memory && !answers?.memory?.trim()) missing.push(lowerFirst(survey.memory));
   return missing;
+}
+
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
 export function isSnapKind(v: unknown): v is SnapKind {
@@ -136,6 +163,7 @@ export function questionnaireView(q: Questionnaire | null | undefined, s?: Serve
     completedAt: q.completedAt,
     sharedWith: shared?.id ?? null,
     screenMinutes: q.screenMinutes ?? null,
+    memory: q.memory ?? "",
   };
 }
 
@@ -330,9 +358,8 @@ export const guestsPlayer: Record<string, Handler> = {
     const answers = parseAnswers(s, pl, p, now);
     if (!(p.house === undefined ? pl.house : p.house === true)) {
       // Photos upload on their own as they're picked, so by now they're in.
-      if (!pl.snaps?.baby) throw new UserError("Add a baby photo.");
-      if (!pl.snaps?.oldest) throw new UserError("Add the oldest photo in your camera roll.");
-      if (answers.screenMinutes == null) throw new UserError("Add your screen time.");
+      const missing = missingAnswers(s, { ...pl, house: false }, answers);
+      if (missing.length) throw new UserError(`Add ${missing[0]}.`);
     }
     pl.answers = answers;
     return { audit: ["player.answers", first ? `${pl.name} finished the questionnaire` : `${pl.name} updated their questionnaire`] };

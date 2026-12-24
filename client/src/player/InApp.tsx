@@ -5,6 +5,7 @@
 
 import { useState } from "react";
 import { inAppBrowser, isIos } from "../push";
+import { EVENT_NAME } from "../event";
 
 /** This page's address, with the guest's key so the real browser knows them. */
 function linkFor(token: string | null): string {
@@ -39,8 +40,8 @@ export function InAppNotice({ getToken }: { getToken: () => string | null }) {
 
   return (
     <section className="phone__card inapp">
-      <h1 className="phone__title">Open Friendsmas in {browser}</h1>
-      <p>You're in Messenger's browser, which forgets you when you close it. Friendsmas needs to be open in {browser} to work properly on the night.</p>
+      <h1 className="phone__title">Open {EVENT_NAME} in {browser}</h1>
+      <p>You're in Messenger's browser, which forgets you when you close it. {EVENT_NAME} needs to be open in {browser} to work properly on the night.</p>
       <a
         className="btn btn--primary btn--block"
         href={escapeHref(linkFor(null))}

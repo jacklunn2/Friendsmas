@@ -1,3 +1,4 @@
+import { eventConfig } from "../shared/events";
 import { DEFAULT_MASH_NAMES, DEFAULT_RULES, type MashOriginal, type MatchSource, type OddsTier, type SnapKind } from "../shared/types";
 import type {
   AgendaItem,
@@ -68,6 +69,8 @@ export interface Questionnaire {
   dishes?: Dish[];
   /** Daily average screen time this week, in minutes. Missing on older answers. */
   screenMinutes?: number | null;
+  /** The answer to the event's extra written question, if it has one. */
+  memory?: string;
 }
 
 export interface Dish {
@@ -338,6 +341,10 @@ export interface ServerState {
   tvFit?: number;
   /** Beat the House games: the odds vote played as part of the game itself (by game id). */
   gameOdds?: Record<string, GameOddsVote>;
+  /** The event's address, for events other than the original Friendsmas (which has none). */
+  slug?: string;
+  /** Pairs of guests who must always be drawn into the same team (a young kid and a parent). */
+  keepTogether?: [string, string][];
 }
 
 /** A team's secret mission (keyed by team id in MissionsState.assigned). */
@@ -431,7 +438,12 @@ function seed(text: string): number {
 export function fillTestSurvey(pl: ServerPlayer, now: number): void {
   if (!pl.isTest) return;
   pl.snaps ??= { baby: `test-baby-${pl.id}`, oldest: `test-oldest-${pl.id}` };
-  if (pl.answers) return;
+  // Stand-ins for real guests keep exactly the real guest's answers.
+  if (!pl.standInFor) pl.snaps.extra ??= `test-extra-${pl.id}`;
+  if (pl.answers) {
+    if (!pl.standInFor) pl.answers.memory ??= TEST_MEMORIES[seed(pl.id) % TEST_MEMORIES.length];
+    return;
+  }
   const n = seed(pl.id);
   const a = TEST_FACTS[n % TEST_FACTS.length];
   const b = TEST_FACTS[(n >>> 8) % TEST_FACTS.length] === a ? TEST_FACTS[(n + 1) % TEST_FACTS.length] : TEST_FACTS[(n >>> 8) % TEST_FACTS.length];
@@ -446,8 +458,18 @@ export function fillTestSurvey(pl: ServerPlayer, now: number): void {
     completedAt: now,
     updatedAt: now,
     screenMinutes: 20 + (n % 400),
+    memory: TEST_MEMORIES[n % TEST_MEMORIES.length],
   };
 }
+
+const TEST_MEMORIES = [
+  "The year the pudding caught fire",
+  "Building a fort out of all the wrapping paper",
+  "Cricket on the beach after lunch",
+  "Staying up to hear Santa on the roof",
+  "The power going out right before the roast",
+  "Singing carols in the car all the way to Gran's",
+];
 
 /** In a rehearsal: test guests, plus the real guests picked to play (hosts play as players then). */
 export function playsInRehearsal(s: ServerState, pl: ServerPlayer): boolean {
@@ -573,7 +595,7 @@ export function ensureRunSheet(s: ServerState, now: number): void {
   }
   let round = 0;
   let house = 0;
-  s.runSheet = RUN_SHEET_PLAN.map((slot) => {
+  s.runSheet = eventConfig(s.slug).plan.map((slot) => {
     const isRound = slot === "round";
     const a: Activity = {
       id: newId(s, "a"),
@@ -606,8 +628,9 @@ export function freshDraw(revealMode: RevealMode = "live", oddFallback: OddFallb
   return { phase: "draft", revealMode, oddFallback, events: [], step: 0, lastStepAt: null, lockedAt: null };
 }
 
-export function freshState(now: number): ServerState {
+export function freshState(now: number, slug?: string): ServerState {
   const s: ServerState = {
+    ...(slug ? { slug } : {}),
     schema: 1,
     version: 0,
     eventCode: randomCode(10),
@@ -636,6 +659,15 @@ export function freshState(now: number): ServerState {
     videoSeq: 0,
   };
   s.missions = freshMissions(s);
+  if (slug) {
+    // A new event: its own rules and running order, and no face mash names
+    // (those were the original event's friends).
+    const cfg = eventConfig(slug);
+    if (cfg.rules) s.rules = [...cfg.rules];
+    s.mashNames = [];
+    s.keepTogether = [];
+    ensureRunSheet(s, now);
+  }
   return s;
 }
 

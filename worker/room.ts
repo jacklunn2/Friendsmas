@@ -16,6 +16,7 @@ import { nextAlarmAt, onAlarm, runAction, UserError, type Actor } from "./logic"
 import { randomToken } from "./random";
 import { checkVideoUpload, registerVideo } from "./show";
 import { freshState, migrate, type ServerState } from "./state";
+import { eventConfig, isOtherEvent } from "../shared/events";
 import { isSnapKind } from "./guests";
 import { quizImages } from "./quiz";
 import { sendPush, type PushMessage } from "./push";
@@ -89,6 +90,8 @@ export class EventRoom extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    const slug = request.headers.get("x-event-slug");
+    if (slug && this.state.slug !== slug) await this.adoptEvent(slug);
     if (url.pathname === "/api/host/login" && request.method === "POST") return this.hostLogin(request);
     if (url.pathname === "/api/ws") return this.openSocket(request, url);
     if (url.pathname === "/api/photo" && request.method === "POST") return this.uploadPhoto(request);
@@ -110,6 +113,20 @@ export class EventRoom extends DurableObject<Env> {
     const photo = url.pathname.match(/^\/api\/photo\/([a-z0-9]+)$/);
     if (photo && request.method === "GET") return this.servePhoto(photo[1], url);
     return Response.json({ error: "Not found" }, { status: 404 });
+  }
+
+  /**
+   * The first request to a new event's room says which event it is. A room
+   * nobody has used yet starts again with that event's rules and running
+   * order. (The original Friendsmas room never gets this header.)
+   */
+  private async adoptEvent(slug: string): Promise<void> {
+    if (!isOtherEvent(slug)) return;
+    const s = this.state;
+    if (s.slug) return;
+    const untouched = s.players.length === 0 && s.ledger.length === 0 && s.hostTokens.length === 0;
+    this.state = untouched ? migrate(freshState(Date.now(), slug)) : { ...s, slug };
+    await this.ctx.storage.put("state", this.state);
   }
 
   private async hostLogin(request: Request): Promise<Response> {
@@ -304,9 +321,9 @@ export class EventRoom extends DurableObject<Env> {
   private serveImage(id: string, url: URL): Response {
     if (url.searchParams.get("c") !== this.state.eventCode) return new Response("Not found", { status: 404 });
     // Test guests' survey photos are drawn here, not stored.
-    const test = id.match(/^test-(baby|oldest)-([A-Za-z0-9_-]+)$/);
+    const test = id.match(/^test-(baby|oldest|extra)-([A-Za-z0-9_-]+)$/);
     if (test) {
-      return new Response(testPhoto(test[1] as "baby" | "oldest", test[2]), {
+      return new Response(testPhoto(test[1] as "baby" | "oldest" | "extra", test[2]), {
         headers: { "content-type": "image/svg+xml", "cache-control": "private, max-age=86400", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" },
       });
     }
@@ -761,11 +778,12 @@ export class EventRoom extends DurableObject<Env> {
   private notify(playerIds: string[], kind: "mission" | "test"): void {
     const key = this.env.VAPID_PRIVATE_KEY;
     if (!key) return;
-    const url = `/e/${this.state.eventCode}`;
+    const url = `${this.state.slug ? `/${this.state.slug}` : ""}/e/${this.state.eventCode}`;
+    const name = eventConfig(this.state.slug).name;
     const msg: PushMessage =
       kind === "mission"
-        ? { title: "Friendsmas", body: "🎄 Something's waiting for you. Open Friendsmas somewhere nobody can see your screen.", url, tag: "friendsmas" }
-        : { title: "Friendsmas", body: "🎄 You're all set for Friendsmas. See you on the night!", url, tag: "test" };
+        ? { title: name, body: `🎄 Something's waiting for you. Open ${name} somewhere nobody can see your screen.`, url, tag: this.state.slug ?? "friendsmas" }
+        : { title: name, body: `🎄 You're all set for ${name}. See you there!`, url, tag: "test" };
     const work = (async () => {
       let gone = false;
       for (const id of playerIds) {
@@ -857,13 +875,13 @@ async function safeEqual(a: string, b: string): Promise<boolean> {
  * gets cropped) with a big emoji and a number, never the guest's name, so a
  * Who's who? can't be read off the picture.
  */
-function testPhoto(kind: "baby" | "oldest", playerId: string): string {
+function testPhoto(kind: "baby" | "oldest" | "extra", playerId: string): string {
   let h = 2166136261;
   for (const ch of kind + playerId) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
   const hue = h % 360;
   const emoji = kind === "baby" ? ["👶", "🍼", "🧸", "🐣"][h % 4] : ["📷", "🏖️", "🎂", "🐶", "🚲", "🎄"][h % 6];
-  const label = kind === "baby" ? "Baby photo" : "Oldest photo";
+  const label = kind === "baby" ? "Baby photo" : kind === "extra" ? "Family photo" : "Oldest photo";
   return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">
 <rect width="600" height="800" fill="hsl(${hue},45%,72%)"/>
 <rect x="24" y="24" width="552" height="752" rx="28" fill="none" stroke="hsl(${hue},40%,35%)" stroke-width="10" stroke-dasharray="26 18"/>

@@ -8,6 +8,7 @@ import {
   DISH_CATEGORY_LABEL,
   DISH_MAX,
   FACT_MAX,
+  MEMORY_MAX,
   MAX_DISHES,
   MAX_FACTS,
   SCREEN_MAX_MINUTES,
@@ -18,6 +19,10 @@ import {
 } from "../../../shared/types";
 import { prepareSnap, uploadSnap } from "../photo";
 import { Avatar, playerMap } from "../ui";
+import { EVENT } from "../event";
+
+const SURVEY = EVENT.survey;
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 type Send = <T = unknown>(action: string, payload?: Record<string, unknown>) => Promise<T>;
 
@@ -27,9 +32,11 @@ const CATEGORY_LABEL: Record<DishCategory, string> = { ...DISH_CATEGORY_LABEL, m
 export function missingExtras(view: PlayerView): string[] {
   if (view.me?.house) return [];
   const missing: string[] = [];
-  if (!view.mySnaps.baby) missing.push("a baby photo");
-  if (!view.mySnaps.oldest) missing.push("the oldest photo in your camera roll");
-  if (view.myQuestionnaire?.screenMinutes == null) missing.push("your screen time");
+  if (SURVEY.baby && !view.mySnaps.baby) missing.push("a baby photo");
+  if (SURVEY.oldest && !view.mySnaps.oldest) missing.push("the oldest photo in your camera roll");
+  if (SURVEY.extraPhoto && !view.mySnaps.extra) missing.push(lowerFirst(SURVEY.extraPhoto));
+  if (SURVEY.screen && view.myQuestionnaire?.screenMinutes == null) missing.push("your screen time");
+  if (SURVEY.memory && !view.myQuestionnaire?.memory?.trim()) missing.push(lowerFirst(SURVEY.memory));
   return missing;
 }
 
@@ -67,14 +74,23 @@ export function QuestionnaireForm({
       : [{ dish: "", category: null, dietary: "" }],
   );
   const setDish = (i: number, patch: Partial<DraftDish>) => setDishes(dishes.map((d, j) => (j === i ? { ...d, ...patch } : d)));
-  const dishesReady = dishes.every((d) => d.dish.trim() && d.category);
+  const dishesReady = !SURVEY.dish || dishes.every((d) => d.dish.trim() && d.category);
+  const [memory, setMemory] = useState(existing?.memory ?? "");
   const [facts, setFacts] = useState<string[]>(existing?.facts.length ? existing.facts.map((f) => f.text) : [""]);
   const oldScreen = existing?.screenMinutes;
   const [screenH, setScreenH] = useState(oldScreen != null ? String(Math.floor(oldScreen / 60)) : "");
   const [screenM, setScreenM] = useState(oldScreen != null ? String(oldScreen % 60) : "");
   const screenMinutes = screenH === "" && screenM === "" ? null : Number(screenH || 0) * 60 + Number(screenM || 0);
-  const screenOk = screenMinutes == null ? house : Number.isFinite(screenMinutes) && screenMinutes >= 0 && screenMinutes <= SCREEN_MAX_MINUTES;
-  const snapsOk = house || (!!view.mySnaps.baby && !!view.mySnaps.oldest);
+  const screenOk = !SURVEY.screen || (screenMinutes == null ? house : Number.isFinite(screenMinutes) && screenMinutes >= 0 && screenMinutes <= SCREEN_MAX_MINUTES);
+  const snapsOk = house || ((!SURVEY.baby || !!view.mySnaps.baby) && (!SURVEY.oldest || !!view.mySnaps.oldest) && (!SURVEY.extraPhoto || !!view.mySnaps.extra));
+  const memoryOk = house || !SURVEY.memory || !!memory.trim();
+  const stillToDo = [
+    SURVEY.baby && !view.mySnaps.baby && "a baby photo",
+    SURVEY.oldest && !view.mySnaps.oldest && "the oldest photo in your camera roll",
+    SURVEY.extraPhoto && !view.mySnaps.extra && lowerFirst(SURVEY.extraPhoto),
+    !screenOk && "your screen time",
+    !memoryOk && lowerFirst(SURVEY.memory),
+  ].filter(Boolean) as string[];
   const newQuestions = !!existing && missingExtras(view).length > 0;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,8 +101,13 @@ export function QuestionnaireForm({
     setError(null);
     try {
       const who = drawn ? {} : { house };
-      const body = { facts, screenMinutes, ...who };
-      await send("player.answers", sharedWith ? { sharedWith, ...body } : { dishes, ...body });
+      const body = {
+        facts: SURVEY.facts ? facts : [],
+        ...(SURVEY.screen ? { screenMinutes } : {}),
+        ...(SURVEY.memory ? { memory } : {}),
+        ...who,
+      };
+      await send("player.answers", !SURVEY.dish ? body : sharedWith ? { sharedWith, ...body } : { dishes, ...body });
       onDone?.();
     } catch (err) {
       setError((err as Error).message);
@@ -98,26 +119,42 @@ export function QuestionnaireForm({
   // The photo and screen time questions. Guests who answered before they were added see them first.
   const extras = (
     <>
+      {(SURVEY.baby || SURVEY.oldest || SURVEY.extraPhoto) && (
       <fieldset className="quest__group">
         <legend className="quest__legend">📸 Photos{house ? " (optional for the House)" : ""}</legend>
         <p className="quest__help">These save as soon as you pick them. Only the hosts see them, until one turns up in the quiz.</p>
-        <SnapSlot
-          kind="baby"
-          label="A photo of you as a baby"
-          view={view}
-          send={send}
-          getToken={getToken}
-        />
-        <SnapSlot
-          kind="oldest"
-          label="The oldest photo in your camera roll"
-          help="Scroll right to the top of your camera roll. If that one's too private, use the oldest one you're happy for everyone to see."
-          view={view}
-          send={send}
-          getToken={getToken}
-        />
+        {SURVEY.baby && <SnapSlot kind="baby" label="A photo of you as a baby" view={view} send={send} getToken={getToken} />}
+        {SURVEY.oldest && (
+          <SnapSlot
+            kind="oldest"
+            label="The oldest photo in your camera roll"
+            help="Scroll right to the top of your camera roll. If that one's too private, use the oldest one you're happy for everyone to see."
+            view={view}
+            send={send}
+            getToken={getToken}
+          />
+        )}
+        {SURVEY.extraPhoto && <SnapSlot kind="extra" label={SURVEY.extraPhoto} view={view} send={send} getToken={getToken} />}
       </fieldset>
+      )}
 
+      {SURVEY.memory && (
+        <fieldset className="quest__group">
+          <legend className="quest__legend">💬 {SURVEY.memory}{house ? " (optional for the House)" : ""}</legend>
+          <p className="quest__help">Only the host sees this, until it turns up in the quiz.</p>
+          <textarea
+            className="input input--area"
+            rows={3}
+            maxLength={MEMORY_MAX}
+            value={memory}
+            onChange={(e) => setMemory(e.target.value)}
+            placeholder="e.g. The year it rained and we had lunch in the garage"
+            aria-label={SURVEY.memory}
+          />
+        </fieldset>
+      )}
+
+      {SURVEY.screen && (
       <fieldset className="quest__group">
         <legend className="quest__legend">📱 Screen time{house ? " (optional for the House)" : ""}</legend>
         <p className="quest__help">
@@ -152,7 +189,7 @@ export function QuestionnaireForm({
           </label>
         </div>
       </fieldset>
-
+      )}
     </>
   );
 
@@ -162,8 +199,7 @@ export function QuestionnaireForm({
       {!existing && <p>A few minutes, then you're done. You can change your answers any time before the day.</p>}
       {newQuestions && (
         <p className="quest__new">
-          <strong>New questions!</strong> We've added a baby photo, the oldest photo in your camera roll and your screen time. Fill them in
-          below, then tap Save.
+          <strong>New questions!</strong> Fill in the new questions below, then tap Save.
         </p>
       )}
 
@@ -181,6 +217,7 @@ export function QuestionnaireForm({
 
       {newQuestions && extras}
 
+      {SURVEY.dish && (
       <fieldset className="quest__group">
         <legend className="quest__legend">🍽️ What are you bringing?</legend>
         {shared ? (
@@ -285,9 +322,11 @@ export function QuestionnaireForm({
           </button>
         )}
       </fieldset>
+      )}
 
       {!newQuestions && extras}
 
+      {SURVEY.facts && (
       <fieldset className="quest__group">
         <legend className="quest__legend">🤫 Secret facts{house ? " (optional for the House)" : ""}</legend>
         <p className="quest__help">
@@ -310,7 +349,7 @@ export function QuestionnaireForm({
               value={f}
               onChange={(e) => setFacts(facts.map((x, j) => (j === i ? e.target.value : x)))}
               placeholder={i === 0 ? "e.g. I once got lost in IKEA for three hours" : "Another one"}
-              required={i === 0 && !house}
+              required={i === 0 && !house && SURVEY.facts}
             />
           </label>
         ))}
@@ -320,25 +359,21 @@ export function QuestionnaireForm({
           </button>
         )}
       </fieldset>
+      )}
 
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
-      {(!snapsOk || !screenOk) && (
+      {!house && stillToDo.length > 0 && (
         <p className="quest__help">
-          To finish, add{" "}
-          {[!view.mySnaps.baby && "a baby photo", !view.mySnaps.oldest && "the oldest photo in your camera roll", !screenOk && "your screen time"]
-            .filter(Boolean)
-            .join(", ")
-            .replace(/, ([^,]*)$/, " and $1")}
-          .
+          To finish, add {stillToDo.join(", ").replace(/, ([^,]*)$/, " and $1")}.
         </p>
       )}
       <button
         className="btn btn--primary btn--block"
-        disabled={busy || (!sharedWith && !dishesReady) || (!house && !facts[0]?.trim()) || !snapsOk || !screenOk}
+        disabled={busy || (!sharedWith && !dishesReady) || (!house && SURVEY.facts && !facts[0]?.trim()) || !snapsOk || !screenOk || !memoryOk}
       >
         {busy ? "Saving…" : existing ? "Save my answers" : "Done"}
       </button>

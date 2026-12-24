@@ -8,6 +8,7 @@ import {
   DISH_CATEGORY_LABEL,
   DISH_MAX,
   FACT_MAX,
+  MEMORY_MAX,
   MAX_FACTS,
   SNAP_KINDS,
   SNAP_LABEL,
@@ -19,6 +20,9 @@ import {
 } from "../../../shared/types";
 import { Avatar, EventCodeContext } from "../ui";
 import type { Run } from "./Scoring";
+import { EVENT } from "../event";
+
+const SV = EVENT.survey;
 
 export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) {
   const guests = view.roster.filter((p) => p.status !== "pending");
@@ -27,9 +31,16 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
   const notDone = guests.filter((p) => !answers[p.id] && p.status !== "excluded");
   const noPhoto = guests.filter((p) => !p.photo && p.status !== "excluded");
   // Answered, but not the questions added later (players only: they're optional for the House).
-  const missingExtras = done.filter((p) => !p.house && p.status !== "excluded" && (!p.snaps.baby || !p.snaps.oldest || answers[p.id]?.screenMinutes == null));
-  const whatsMissing = (p: HostPlayer) =>
-    [!p.snaps.baby && "baby photo", !p.snaps.oldest && "oldest photo", answers[p.id]?.screenMinutes == null && "screen time"].filter(Boolean).join(", ");
+  const missingList = (p: HostPlayer) =>
+    [
+      SV.baby && !p.snaps.baby && "baby photo",
+      SV.oldest && !p.snaps.oldest && "oldest photo",
+      SV.extraPhoto && !p.snaps.extra && "extra photo",
+      SV.screen && answers[p.id]?.screenMinutes == null && "screen time",
+      SV.memory && !answers[p.id]?.memory?.trim() && "written answer",
+    ].filter(Boolean) as string[];
+  const missingExtras = done.filter((p) => !p.house && p.status !== "excluded" && missingList(p).length > 0);
+  const whatsMissing = (p: HostPlayer) => missingList(p).join(", ");
   const code = useContext(EventCodeContext);
   const [editing, setEditing] = useState<string | null>(null);
   const [showFacts, setShowFacts] = useState(false);
@@ -83,17 +94,17 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
 
       <div className="row">
         <h3 className="callout__title">Everyone's answers</h3>
-        <button className="btn btn--small btn--ghost" onClick={() => setShowFacts(!showFacts)} aria-pressed={showFacts}>
+        {SV.facts && <button className="btn btn--small btn--ghost" onClick={() => setShowFacts(!showFacts)} aria-pressed={showFacts}>
           {showFacts ? "Hide secret facts" : "Show secret facts"}
-        </button>
+        </button>}
       </div>
       <table className="data-table">
         <thead>
           <tr>
             <th>Guest</th>
-            <th>Bringing</th>
-            <th>Secret facts</th>
-            <th>Photos and screen time</th>
+            <th>{SV.dish ? "Bringing" : SV.memory || "Answers"}</th>
+            {SV.facts && <th>Secret facts</th>}
+            <th>{SV.screen ? "Photos and screen time" : "Photos"}</th>
             <th aria-label="Actions" />
           </tr>
         </thead>
@@ -108,7 +119,9 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
                   </span>
                 </td>
                 <td>
-                  {a ? (
+                  {a && !SV.dish ? (
+                    <span>{a.memory || <span className="host__muted">Answered</span>}</span>
+                  ) : a ? (
                     <>
                       {a.sharedWith ? (
                         <span>{a.dishes.map((d) => d.dish).join(" + ")}</span>
@@ -151,6 +164,7 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
                     <span className="host__muted">Not done</span>
                   )}
                 </td>
+                {SV.facts && (
                 <td>
                   {a ? (
                     showFacts ? (
@@ -166,6 +180,7 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
                     )
                   ) : null}
                 </td>
+                )}
                 <td>
                   <div className="host-snaps">
                     {SNAP_KINDS.map((k) =>
@@ -176,7 +191,7 @@ export function QuestionnairePanel({ view, run }: { view: HostView; run: Run }) 
                       ) : null,
                     )}
                     {a?.screenMinutes != null && <span>📱 {formatMinutes(a.screenMinutes)} a day</span>}
-                    {!p.snaps.baby && !p.snaps.oldest && a?.screenMinutes == null && <span className="host__muted">None yet</span>}
+                    {!SNAP_KINDS.some((k) => p.snaps[k]) && a?.screenMinutes == null && <span className="host__muted">None yet</span>}
                   </div>
                 </td>
                 <td>
@@ -205,6 +220,7 @@ function AnswersEditor({ player, view, run, onClose }: { player: HostPlayer; vie
   const sm = a?.screenMinutes ?? null;
   const [hours, setHours] = useState(sm == null ? "" : String(Math.floor(sm / 60)));
   const [mins, setMins] = useState(sm == null ? "" : String(sm % 60));
+  const [memory, setMemory] = useState(a?.memory ?? "");
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -214,11 +230,16 @@ function AnswersEditor({ player, view, run, onClose }: { player: HostPlayer; vie
       {
         playerId: player.id,
         // Only the first dish is edited here; the others stay as they are.
-        dishes: [{ dish, category, dietary }, ...(a?.dishes.slice(1) ?? []).map((d) => ({ dish: d.dish, category: d.category, dietary: d.dietary }))],
-        facts: facts.split("\n"),
-        sharedWith: sameDish ? a!.sharedWith : null,
+        ...(SV.dish
+          ? {
+              dishes: [{ dish, category, dietary }, ...(a?.dishes.slice(1) ?? []).map((d) => ({ dish: d.dish, category: d.category, dietary: d.dietary }))],
+              sharedWith: sameDish ? a!.sharedWith : null,
+            }
+          : {}),
+        facts: SV.facts ? facts.split("\n") : [],
         // Both boxes empty: no screen time.
-        screenMinutes: hours.trim() === "" && mins.trim() === "" ? null : (Number(hours) || 0) * 60 + (Number(mins) || 0),
+        ...(SV.screen ? { screenMinutes: hours.trim() === "" && mins.trim() === "" ? null : (Number(hours) || 0) * 60 + (Number(mins) || 0) } : {}),
+        ...(SV.memory ? { memory } : {}),
       },
       `Saved ${player.name}'s answers`,
     );
@@ -228,6 +249,7 @@ function AnswersEditor({ player, view, run, onClose }: { player: HostPlayer; vie
   return (
     <form className="inline-form" onSubmit={save}>
       <strong>{player.name}'s answers</strong>
+      {SV.dish && (
       <div className="inline-form__row">
         <label className="field">
           <span className="field__label">Dish</span>
@@ -248,12 +270,22 @@ function AnswersEditor({ player, view, run, onClose }: { player: HostPlayer; vie
           <input className="input" value={dietary} maxLength={DIETARY_MAX} onChange={(e) => setDietary(e.target.value)} />
         </label>
       </div>
+      )}
+      {SV.memory && (
+        <label className="field">
+          <span className="field__label">{SV.memory}</span>
+          <textarea className="input input--area" rows={2} maxLength={MEMORY_MAX} value={memory} onChange={(e) => setMemory(e.target.value)} />
+        </label>
+      )}
+      {SV.facts && (
       <label className="field">
         <span className="field__label">
           Secret facts, one per line (up to {MAX_FACTS}, {FACT_MAX} characters each)
         </span>
-        <textarea className="input input--area" rows={3} value={facts} onChange={(e) => setFacts(e.target.value)} required />
+        <textarea className="input input--area" rows={3} value={facts} onChange={(e) => setFacts(e.target.value)} required={!player.house} />
       </label>
+      )}
+      {SV.screen && (
       <div className="inline-form__row">
         <label className="field">
           <span className="field__label">Screen time a day: hours</span>
@@ -264,6 +296,7 @@ function AnswersEditor({ player, view, run, onClose }: { player: HostPlayer; vie
           <input className="input" type="number" inputMode="numeric" min={0} max={59} value={mins} onChange={(e) => setMins(e.target.value)} />
         </label>
       </div>
+      )}
       <div className="row__actions">
         <button className="btn btn--small btn--primary">Save</button>
         <button type="button" className="btn btn--small btn--ghost" onClick={onClose}>

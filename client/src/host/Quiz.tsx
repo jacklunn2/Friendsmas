@@ -42,6 +42,7 @@ import { uploadQuizImage } from "../image";
 import { useTicker } from "../net";
 import { EventCodeContext, formatClock, teamStyle } from "../ui";
 import type { Run } from "./Scoring";
+import { EVENT } from "../event";
 
 interface Props {
   activity: ActivityView;
@@ -347,10 +348,23 @@ function MatchPanel({ view, run }: { view: HostView; run: Run }) {
 export function matchAvailable(view: HostView, source: MatchSource): number {
   return view.roster.filter((p) => {
     if (p.isTest || p.status === "pending") return false;
-    if (source === "baby" || source === "oldest") return !!p.snaps[source];
+    if (source === "baby" || source === "oldest" || source === "extra") return !!p.snaps[source];
     const qn = view.questionnaires[p.id];
+    if (source === "memory") return !!qn?.memory?.trim();
     return source === "fact" ? !!qn?.facts.length : qn?.screenMinutes != null;
   }).length;
+}
+
+/** The survey items this event asks for, and so the ones a "Who's who?" can use. */
+function surveyAsks(k: MatchSource): boolean {
+  const sv = EVENT.survey;
+  return k === "fact" ? sv.facts : k === "extra" ? !!sv.extraPhoto : k === "memory" ? !!sv.memory : sv[k];
+}
+
+function sourceLabel(k: MatchSource): string {
+  if (k === "extra" && EVENT.survey.extraPhoto) return EVENT.survey.extraPhoto;
+  if (k === "memory" && EVENT.survey.memory) return EVENT.survey.memory;
+  return MATCH_SOURCE_LABEL[k];
 }
 
 function MatchFields(props: {
@@ -367,9 +381,9 @@ function MatchFields(props: {
     <fieldset className="choice">
       <legend className="choice__legend">Match up</legend>
       <div className="segmented" role="radiogroup" aria-label="What to match">
-        {MATCH_SOURCES.map((k) => (
+        {MATCH_SOURCES.filter((k) => k === source || surveyAsks(k)).map((k) => (
           <button type="button" key={k} role="radio" aria-checked={source === k} className={source === k ? "is-selected" : ""} onClick={() => props.setSource(k)}>
-            {MATCH_SOURCE_LABEL[k]} ({matchAvailable(view, k)})
+            {sourceLabel(k)} ({matchAvailable(view, k)})
           </button>
         ))}
       </div>
@@ -382,7 +396,7 @@ function MatchFields(props: {
         <input className="input input--small input--num" type="number" min={0} value={props.bonus} onChange={(e) => props.setBonus(e.target.value)} />
       </label>
       <p className="host__muted">
-        Every team takes a turn on this one question, one after another, each with its own set: {MATCH_SOURCE_LABEL[source].toLowerCase()} from guests
+        Every team takes a turn on this one question, one after another, each with its own set: {sourceLabel(source).toLowerCase()} from guests
         on the other teams only, picked at the start of the turn, so nothing gives the answer away. The team matches each one to a name, scoring the
         question's points for each right match. Nothing is revealed until every team has played (or later teams would know who's who), then the
         answers are shown team by team before the quiz moves on.
@@ -748,7 +762,7 @@ function QuestionForm({
   const [prompt, setPrompt] = useState(
     question?.type === "whowrote" || (question?.type === "match" && Object.values(MATCH_SOURCE_PROMPT).includes(question.prompt)) ? "" : (question?.prompt ?? ""),
   );
-  const [matchSource, setMatchSource] = useState<MatchSource>(question?.matchSource ?? "baby");
+  const [matchSource, setMatchSource] = useState<MatchSource>(question?.matchSource ?? (EVENT.survey.baby ? "baby" : "fact"));
   const [matchCount, setMatchCount] = useState(String(question?.matchCount ?? 4));
   const [options, setOptions] = useState<string[]>(question?.type === "choice" || question?.type === "poll" ? question.options : ["", "", "", ""]);
   const [optionsKind, setOptionsKind] = useState<PollOptionsKind>(question?.optionsKind ?? "custom");

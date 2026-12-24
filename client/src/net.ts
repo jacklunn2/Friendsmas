@@ -1,3 +1,4 @@
+import { BASE, eventKey } from "./event";
 import { BUILD_ID } from "../../shared/build";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AnyView, Role, ServerMessage } from "../../shared/types";
@@ -58,7 +59,7 @@ export function useRoom<V extends AnyView>({ role, code, getToken, enabled = tru
       const token = tokenRef.current?.();
       if (token) params.set("token", token);
       const proto = location.protocol === "https:" ? "wss" : "ws";
-      const ws = new WebSocket(`${proto}://${location.host}/api/ws?${params}`);
+      const ws = new WebSocket(`${proto}://${location.host}${BASE}/api/ws?${params}`);
       wsRef.current = ws;
       let refused = false;
 
@@ -213,15 +214,15 @@ export function storage(key: string) {
   return {
     get(): string | null {
       try {
-        return localStorage.getItem(key);
+        return localStorage.getItem(eventKey(key));
       } catch {
         return null;
       }
     },
     set(value: string | null) {
       try {
-        if (value === null) localStorage.removeItem(key);
-        else localStorage.setItem(key, value);
+        if (value === null) localStorage.removeItem(eventKey(key));
+        else localStorage.setItem(eventKey(key), value);
       } catch {
         // private mode: the session just won't be remembered
       }

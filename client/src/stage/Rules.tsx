@@ -1,6 +1,7 @@
 // "How tonight works": the rules of the evening on the TV, before the draw.
 // The host reveals them one at a time; the newest one is the big one.
 
+import { EVENT_SLUG } from "../event";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { StageView } from "../../../shared/types";
 import { audioOn, sfx } from "../audio";
@@ -28,7 +29,7 @@ export function Rules({ view }: { view: StageView }) {
   }, []);
   return (
     <section ref={box} className={`scene rules${many ? " rules--many" : ""}`} style={{ "--rules-scale": scale } as React.CSSProperties}>
-      <h1 className="rules__title">How tonight works</h1>
+      <h1 className="rules__title">{EVENT_SLUG ? "How it works" : "How tonight works"}</h1>
       <ol className="rules__list">
         {view.rules.slice(0, shown).map((r, i) => (
           <li key={i} className={`rules__rule${i === shown - 1 ? " is-new" : ""}`}>

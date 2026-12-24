@@ -17,6 +17,7 @@ import { useTicker } from "../net";
 import { formatClock } from "../ui";
 import { formatBytes, uploadVideo } from "../video";
 import type { Run } from "./Scoring";
+import { EVENT_NAME } from "../event";
 
 // ---------------------------------------------------------------------------
 // The grand prize and the hall of fame
@@ -397,14 +398,14 @@ export function MemoriesPanel({ view, run }: { view: HostView; run: Run }) {
     <section className="panel" aria-labelledby="memories-h">
       <header className="panel__head">
         <h2 id="memories-h" className="panel__title">
-          Friendsmas memories
+          {EVENT_NAME} memories
         </h2>
         <span className="panel__meta">
           {memories.length} of {MAX_MEMORIES} photos
         </span>
       </header>
       <p className="host__muted">
-        Photos from past Friendsmases. They play as a slideshow in the middle of the welcome screen. Captions are optional.
+        Photos from past {EVENT_NAME} events. They play as a slideshow in the middle of the welcome screen. Captions are optional.
       </p>
       <div className="row__actions">
         <input

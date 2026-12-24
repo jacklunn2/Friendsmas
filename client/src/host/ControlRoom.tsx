@@ -20,6 +20,7 @@ import { ScoringPanel, type Notify, type Run } from "./Scoring";
 import { ReadinessChecklist } from "./Prepare";
 import { Remote } from "./Remote";
 import { UpdateBanner, useUpdateReady } from "../update";
+import { EVENT_NAME, BASE } from "../event";
 
 /** The control room's views: getting ready before the day, running the night, and the night on a phone. */
 type Mode = "prepare" | "run" | "phone";
@@ -199,7 +200,7 @@ function TopBar({
   mode: Mode;
   setMode: (m: Mode) => void;
 }) {
-  const joinUrl = `${location.origin}/e/${view.eventCode}`;
+  const joinUrl = `${location.origin}${BASE}/e/${view.eventCode}`;
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -237,7 +238,7 @@ function TopBar({
         </button>
         <button
           className="btn btn--secondary"
-          onClick={() => window.open(`/stage?c=${view.eventCode}`, "friendsmas-stage", "popup,width=1280,height=720")}
+          onClick={() => window.open(`${BASE}/stage?c=${view.eventCode}`, "friendsmas-stage", "popup,width=1280,height=720")}
         >
           Open TV screen on this laptop
         </button>
@@ -870,6 +871,7 @@ function DrawSetup({ view, run }: { view: HostView; run: Run }) {
       </fieldset>
 
       <KeepApart view={view} run={run} />
+      <KeepApart view={view} run={run} together />
 
       {notJoined.length > 0 && (
         <div className="callout callout--warn">
@@ -882,24 +884,30 @@ function DrawSetup({ view, run }: { view: HostView; run: Run }) {
   );
 }
 
-/** Pairs the draw keeps on different teams: couples, exes. */
-function KeepApart({ view, run }: { view: HostView; run: Run }) {
+/** Pairs the draw keeps on different teams (couples, exes), or always together (a young kid and a parent). */
+function KeepApart({ view, run, together = false }: { view: HostView; run: Run; together?: boolean }) {
+  const list = together ? view.keepTogether : view.keepApart;
+  const action = together ? "draw.together" : "draw.apart";
   const guests = view.roster.filter((p) => !p.house && p.status !== "pending").sort((a, b) => a.name.localeCompare(b.name));
   const names = new Map(view.roster.map((p) => [p.id, p.name]));
   const [a, setA] = useState("");
   const [b, setB] = useState("");
   return (
     <fieldset className="choice keep-apart">
-      <legend className="choice__legend">Keep apart</legend>
-      <p className="host__muted">Couples, exes, anyone who shouldn't be on a team together. The draw makes sure each pair ends up on different teams.</p>
-      {view.keepApart.length > 0 && (
+      <legend className="choice__legend">{together ? "Keep together" : "Keep apart"}</legend>
+      <p className="host__muted">
+        {together
+          ? "A young kid and a parent, or anyone who needs a buddy. The draw always puts each pair on the same team."
+          : "Couples, exes, anyone who shouldn't be on a team together. The draw makes sure each pair ends up on different teams."}
+      </p>
+      {list.length > 0 && (
         <ul className="plain-list keep-apart__list">
-          {view.keepApart.map(([x, y]) => (
+          {list.map(([x, y]) => (
             <li key={`${x}-${y}`} className="keep-apart__pair">
               <span>
                 {names.get(x)} <span className="host__muted">and</span> {names.get(y)}
               </span>
-              <button className="btn btn--small btn--ghost" aria-label={`Let ${names.get(x)} and ${names.get(y)} be on a team`} onClick={() => run("draw.apart.remove", { a: x, b: y })}>
+              <button className="btn btn--small btn--ghost" aria-label={together ? `Stop keeping ${names.get(x)} and ${names.get(y)} together` : `Let ${names.get(x)} and ${names.get(y)} be on a team`} onClick={() => run(`${action}.remove`, { a: x, b: y })}>
                 Remove
               </button>
             </li>
@@ -910,7 +918,7 @@ function KeepApart({ view, run }: { view: HostView; run: Run }) {
         className="inline-form__row keep-apart__add"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (await run("draw.apart.add", { a, b })) {
+          if (await run(`${action}.add`, { a, b })) {
             setA("");
             setB("");
           }
@@ -936,7 +944,7 @@ function KeepApart({ view, run }: { view: HostView; run: Run }) {
             ))}
         </select>
         <button className="btn btn--small btn--secondary" disabled={!a || !b}>
-          Keep apart
+          {together ? "Keep together" : "Keep apart"}
         </button>
       </form>
     </fieldset>
@@ -1272,7 +1280,7 @@ function TvPill({ view }: { view: HostView }) {
   if (!connected) return <span className="pill pill--warn" title="Open the TV link on the TV, or use Open TV screen on this laptop">📺 No TV connected</span>;
   if (outdated) {
     return (
-      <span className="pill pill--warn" title="Reload the TV page so it gets the latest Friendsmas">
+      <span className="pill pill--warn" title={`Reload the TV page so it gets the latest ${EVENT_NAME}`}>
         📺 {outdated === 1 ? "The TV is" : `${outdated} TVs are`} on an old version: reload it
       </span>
     );
