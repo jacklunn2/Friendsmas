@@ -116,3 +116,28 @@ describe("changing the running order", () => {
     expect(() => runAction(s, HOST, "runSheet.remove", { activityId: g }, T0)).toThrow(/on the TV/);
   });
 });
+
+describe("team size", () => {
+  it("makes even teams, at most one person apart", async () => {
+    const { teamSizesFor, teamShape } = await import("../shared/types");
+    expect(teamSizesFor(15, 4, null)).toEqual([4, 4, 4, 3]);
+    expect(teamSizesFor(16, 4, null)).toEqual([4, 4, 4, 4]);
+    expect(teamSizesFor(14, 3, null)).toEqual([3, 3, 3, 3, 2]);
+    expect(teamSizesFor(7, 5, null)).toEqual([4, 3]);
+    expect(teamSizesFor(15, 2, null)).toBeNull();
+    expect(teamSizesFor(15, 2, "trio")).toEqual([...Array(6).fill(2), 3]);
+    expect(teamShape(16, 4, null)).toBe("4 teams of 4");
+    expect(teamShape(15, 4, null)).toBe("4 teams (4, 4, 4 and 3)");
+  });
+
+  it("draws teams of the chosen size, keeping pairs together", () => {
+    const s = withGuests(migrate(freshState(T0, "familymas")), Array.from({ length: 15 }, (_, i) => `Guest ${i + 1}`));
+    runAction(s, HOST, "draw.options", { teamSize: 4 }, T0);
+    runAction(s, HOST, "draw.together.add", { a: s.players[0].id, b: s.players[1].id }, T0);
+    runAction(s, HOST, "draw.lock", {}, T0);
+    expect(s.teams.map((t) => t.memberIds.length).sort()).toEqual([3, 4, 4, 4]);
+    expect(s.players[0].teamId).toBe(s.players[1].teamId);
+    expect(() => runAction(s, HOST, "draw.options", { teamSize: 3 }, T0)).toThrow();
+    expect(() => runAction(migrate(freshState(T0)), HOST, "draw.options", { teamSize: 9 }, T0)).toThrow(/2 to 6/);
+  });
+});

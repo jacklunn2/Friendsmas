@@ -4,6 +4,9 @@ import {
   RULES_MAX,
   ordinal,
   TEAM_NAME_MAX,
+  TEAM_SIZE_MAX,
+  TEAM_SIZE_MIN,
+  teamShape,
   TEAM_COLOURS,
   teamDisplayName,
   type HostPlayer,
@@ -261,12 +264,8 @@ function TopBar({
 // ---------------------------------------------------------------------------
 // The one big next action
 
-function drawShape(n: number, fallback: HostView["draw"]["oddFallback"]): string | null {
-  if (n < 2) return null;
-  if (n % 2 === 0) return `${n / 2} pairs`;
-  if (fallback === "trio") return n >= 3 ? `${(n - 3) / 2} pairs and a team of three` : null;
-  if (fallback === "solo") return `${(n - 1) / 2} pairs and one solo player`;
-  return null;
+function drawShape(n: number, fallback: HostView["draw"]["oddFallback"], size = 2): string | null {
+  return teamShape(n, size, fallback);
 }
 
 function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNow: () => number }) {
@@ -313,7 +312,7 @@ function NowPanel({ view, run, serverNow }: { view: HostView; run: Run; serverNo
       </>
     );
   } else if (draw.phase === "draft") {
-    const shape = drawShape(eligible.length, draw.oddFallback);
+    const shape = drawShape(eligible.length, draw.oddFallback, draw.teamSize);
     label = shape ? `Lock the draw: ${shape}` : "Lock the draw";
     if (eligible.length < 2) hint = "At least two guests need to join first.";
     else if (!shape) hint = `${eligible.length} guests is an odd number. Choose how to handle it under Team draw.`;
@@ -821,8 +820,9 @@ function DrawSetup({ view, run }: { view: HostView; run: Run }) {
   const eligible = view.roster.filter((p) => p.status === "joined" && (view.rehearsal ? p.isTest || view.rehearsalIds.includes(p.id) : !p.house));
   const notJoined = view.rehearsal ? [] : view.roster.filter((p) => p.status === "expected");
   const n = eligible.length;
-  const odd = n % 2 === 1;
-  const shape = drawShape(n, view.draw.oddFallback);
+  const size = view.draw.teamSize;
+  const odd = size === 2 && n % 2 === 1;
+  const shape = drawShape(n, view.draw.oddFallback, size);
 
   return (
     <section className="panel" aria-labelledby="draw-h">
@@ -833,6 +833,31 @@ function DrawSetup({ view, run }: { view: HostView; run: Run }) {
         <span className="panel__meta">{shape ? `${n} guests → ${shape}` : `${n} guests`}</span>
       </header>
 
+      <fieldset className="choice">
+        <legend className="choice__legend">Team size</legend>
+        <div className="segmented" role="radiogroup" aria-label="People per team">
+          {Array.from({ length: TEAM_SIZE_MAX - TEAM_SIZE_MIN + 1 }, (_, i) => i + TEAM_SIZE_MIN).map((k) => (
+            <button
+              type="button"
+              key={k}
+              role="radio"
+              aria-checked={size === k}
+              className={size === k ? "is-selected" : ""}
+              onClick={() => run("draw.options", { teamSize: k })}
+            >
+              {k === 2 ? "Pairs" : `${k} each`}
+            </button>
+          ))}
+        </div>
+        <p className="host__muted">
+          {size === 2
+            ? "Two people a team."
+            : `About ${size} people a team. If the numbers don't divide evenly, some teams get one more or one fewer.`}
+          {shape ? ` With ${n} guests: ${shape}.` : ""}
+        </p>
+      </fieldset>
+
+      {size === 2 && (
       <fieldset className="choice" disabled={!odd}>
         <legend className="choice__legend">If there's an odd number</legend>
         {!odd && <p className="host__muted">Not needed right now: everyone gets a partner.</p>}
@@ -851,6 +876,7 @@ function DrawSetup({ view, run }: { view: HostView; run: Run }) {
           body="One guest plays alone, with team scores scaled to match a pair."
         />
       </fieldset>
+      )}
 
       <fieldset className="choice">
         <legend className="choice__legend">How phones see the draw</legend>

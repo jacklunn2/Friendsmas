@@ -78,6 +78,7 @@ function base(s: ServerState, viewer: Viewer, now: number): PublicView {
     phase,
     revealMode,
     oddFallback,
+    teamSize: s.teamSize ?? 2,
     step: hidden ? 0 : step,
     totalSteps: events.length,
     nextIsFinal: events[step]?.final ?? false,

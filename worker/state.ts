@@ -343,6 +343,8 @@ export interface ServerState {
   gameOdds?: Record<string, GameOddsVote>;
   /** The event's address, for events other than the original Friendsmas (which has none). */
   slug?: string;
+  /** How many people the draw aims to put in a team. Missing: pairs. */
+  teamSize?: number;
   /** Pairs of guests who must always be drawn into the same team (a young kid and a parent). */
   keepTogether?: [string, string][];
 }

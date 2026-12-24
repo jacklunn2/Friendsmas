@@ -8,6 +8,10 @@ import {
   NAME_MAX,
   NAMING_MS,
   TEAM_NAME_MAX,
+  TEAM_SIZE_MAX,
+  TEAM_SIZE_MIN,
+  teamShape,
+  teamSizesFor,
   SPIN_MS,
   TEAM_BADGES,
   TEAM_COLOURS,
@@ -116,12 +120,8 @@ function teamName(s: ServerState, raw: unknown, teamId: string): string {
 // The draw
 
 /** Team sizes for n players. Returns null if n is odd and no fallback is chosen. */
-export function teamSizes(n: number, fallback: ServerState["draw"]["oddFallback"]): number[] | null {
-  if (n < 2) return null;
-  if (n % 2 === 0) return Array(n / 2).fill(2);
-  if (fallback === "trio") return n >= 3 ? [...Array((n - 3) / 2).fill(2), 3] : null;
-  if (fallback === "solo") return [...Array((n - 1) / 2).fill(2), 1];
-  return null;
+export function teamSizes(n: number, fallback: ServerState["draw"]["oddFallback"], size = 2): number[] | null {
+  return teamSizesFor(n, size, fallback);
 }
 
 /** Builds the reveal script: one event per player, except the last team, which completes together. */
@@ -159,7 +159,8 @@ function lockDraw(s: ServerState, now: number): ActionResult {
   // The rules were on the TV: once the draw starts, the TV moves on to the teams.
   if (s.stage.screen === "rules") s.stage = freshStage();
   const eligible = eligibleForDraw(s);
-  const sizes = teamSizes(eligible.length, s.draw.oddFallback);
+  const size = s.teamSize ?? 2;
+  const sizes = teamSizes(eligible.length, s.draw.oddFallback, size);
   if (eligible.length < 2) throw new UserError("At least two guests need to have joined.");
   if (!sizes) throw new UserError(`There are ${eligible.length} guests. Choose how to handle the odd number first.`);
 
@@ -224,7 +225,7 @@ function lockDraw(s: ServerState, now: number): ActionResult {
   s.draw.phase = "locked";
   s.draw.lockedAt = now;
   s.draw.lastStepAt = null;
-  const shape = sizes.length === eligible.length / 2 ? `${teams.length} pairs` : `${teams.length} teams (${s.draw.oddFallback})`;
+  const shape = teamShape(eligible.length, size, s.draw.oddFallback) ?? `${teams.length} teams`;
   return { audit: ["draw.lock", `Locked ${eligible.length} guests into ${shape}`] };
 }
 
@@ -575,11 +576,17 @@ const host: Record<string, Handler> = {
       throw new UserError("Draw options can't change once the reveal has started.");
     }
     if (p.revealMode === "live" || p.revealMode === "finale") s.draw.revealMode = p.revealMode;
+    if (p.teamSize !== undefined) {
+      requireDraft(s, "Changing the team size");
+      const n = Number(p.teamSize);
+      if (!Number.isInteger(n) || n < TEAM_SIZE_MIN || n > TEAM_SIZE_MAX) throw new UserError(`Teams can be ${TEAM_SIZE_MIN} to ${TEAM_SIZE_MAX} people.`);
+      s.teamSize = n;
+    }
     if (p.oddFallback === "trio" || p.oddFallback === "solo" || p.oddFallback === null) {
       requireDraft(s, "Changing the odd-number option");
       s.draw.oddFallback = p.oddFallback;
     }
-    return { audit: ["draw.options", `Reveal ${s.draw.revealMode}, odd: ${s.draw.oddFallback ?? "unset"}`] };
+    return { audit: ["draw.options", `Reveal ${s.draw.revealMode}, teams of ${s.teamSize ?? 2}, odd: ${s.draw.oddFallback ?? "unset"}`] };
   },
 
   "draw.lock": (s, _a, _p, now) => lockDraw(s, now),

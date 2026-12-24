@@ -8,6 +8,41 @@ export type PlayerStatus =
   | "left"; // left early; stays on their team
 
 export type OddFallback = "trio" | "solo";
+
+/** How many people the draw aims to put in a team. */
+export const TEAM_SIZE_MIN = 2;
+export const TEAM_SIZE_MAX = 6;
+
+/**
+ * Team sizes for n players. Pairs (the original) need an odd-number choice
+ * when n is odd, and return null until it's made. Bigger teams spread
+ * everyone out so teams differ by at most one person.
+ */
+export function teamSizesFor(n: number, size: number, fallback: OddFallback | null): number[] | null {
+  if (n < 2) return null;
+  if (size <= 2) {
+    if (n % 2 === 0) return Array(n / 2).fill(2);
+    if (fallback === "trio") return n >= 3 ? [...Array((n - 3) / 2).fill(2), 3] : null;
+    if (fallback === "solo") return [...Array((n - 1) / 2).fill(2), 1];
+    return null;
+  }
+  const teams = Math.max(2, Math.round(n / size));
+  const small = Math.floor(n / teams);
+  const big = n % teams;
+  return [...Array(big).fill(small + 1), ...Array(teams - big).fill(small)];
+}
+
+/** Says what the draw will make, like "4 teams (4, 4, 4 and 3)". */
+export function teamShape(n: number, size: number, fallback: OddFallback | null): string | null {
+  const sizes = teamSizesFor(n, size, fallback);
+  if (!sizes) return null;
+  if (size <= 2) {
+    if (n % 2 === 0) return `${n / 2} pairs`;
+    return fallback === "trio" ? `${(n - 3) / 2} pairs and a team of three` : `${(n - 1) / 2} pairs and one solo player`;
+  }
+  const list = sizes.join(", ").replace(/, (\d+)$/, " and $1");
+  return sizes.every((x) => x === sizes[0]) ? `${sizes.length} teams of ${sizes[0]}` : `${sizes.length} teams (${list})`;
+}
 export type RevealMode = "live" | "finale";
 export type DrawPhase = "draft" | "locked" | "revealing" | "complete";
 export type NamingPhase = "idle" | "open" | "closed";
@@ -125,6 +160,8 @@ export interface DrawView {
   phase: DrawPhase;
   revealMode: RevealMode;
   oddFallback: OddFallback | null;
+  /** How many people the draw aims to put in a team (2: pairs). */
+  teamSize: number;
   /** Number of reveal events already shown. */
   step: number;
   totalSteps: number;
