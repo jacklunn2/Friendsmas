@@ -8928,3 +8928,11 @@ body.is-stage {
   margin-bottom: 0.45em;
 }
 .welcome__here .welcome__dish-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Adding and removing rounds and games in the running order. */
+.run-sheet__add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.6rem 0 0.4rem;
+}

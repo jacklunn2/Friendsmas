@@ -37,7 +37,8 @@ describe("Familymas", () => {
     const s = migrate(freshState(T0, "familymas"));
     expect(s.slug).toBe("familymas");
     expect(names(s)).toEqual(["Round 1", "Beat the House 1", "Round 2", "Beat the House 2", "Round 3"]);
-    expect(s.rules).toEqual(OTHER_EVENTS.familymas.rules);
+    expect(s.rules).toEqual(OTHER_EVENTS.familymas.rules!(3, 2));
+    expect(s.rules![1]).toMatch(/^Three quiz rounds/);
     expect(s.rules!.join(" ")).not.toMatch(/Friendsmas/);
     expect(s.rules!.every((r) => r.length <= 200)).toBe(true);
     expect(s.mashNames).toEqual([]);
@@ -77,5 +78,41 @@ describe("Familymas", () => {
     runAction(s, HOST, "draw.together.add", { a: kid.id, b: mum.id }, T0);
     runAction(s, HOST, "draw.apart.add", { a: kid.id, b: mum.id }, T0);
     expect(() => runAction(s, HOST, "draw.lock", {}, T0)).toThrow(/keep-together and keep-apart/);
+  });
+});
+
+describe("changing the running order", () => {
+  it("adds and removes rounds and games, renumbering them and keeping the rules in step", () => {
+    const s = migrate(freshState(T0, "familymas"));
+    const game2 = s.runSheet![3];
+    runAction(s, HOST, "runSheet.remove", { activityId: game2 }, T0);
+    expect(names(s)).toEqual(["Round 1", "Beat the House 1", "Round 2", "Round 3"]);
+    expect(s.activities.some((a) => a.id === game2)).toBe(false);
+    expect(s.rules![4]).toMatch(/^Between rounds, one Beat the House game\./);
+    runAction(s, HOST, "runSheet.remove", { activityId: s.runSheet![1] }, T0);
+    expect(s.rules![4]).toMatch(/^The House scores the same/);
+    runAction(s, HOST, "runSheet.add", { kind: "round" }, T0);
+    expect(names(s)).toEqual(["Round 1", "Round 2", "Round 3", "Round 4"]);
+    expect(s.rules![1]).toMatch(/^Four quiz rounds/);
+    runAction(s, HOST, "runSheet.add", { kind: "house" }, T0);
+    expect(names(s).at(-1)).toBe("Beat the House 1");
+  });
+
+  it("keeps a removed round's questions, and leaves edited rules alone", () => {
+    const s = migrate(freshState(T0, "familymas"));
+    const r1 = s.runSheet![0];
+    runAction(s, HOST, "quiz.question.save", { activityId: r1, question: { type: "truefalse", prompt: "Is the sky blue?", correctIndex: 0 } }, T0);
+    s.rules = ["Our own rules"];
+    runAction(s, HOST, "runSheet.remove", { activityId: r1 }, T0);
+    expect(s.activities.find((a) => a.id === r1)!.name).toBe("Round 1 (removed)");
+    expect(names(s)[0]).toBe("Beat the House 1");
+    expect(s.rules).toEqual(["Our own rules"]);
+  });
+
+  it("won't remove what's on the TV", () => {
+    const s = migrate(freshState(T0, "familymas"));
+    const g = s.runSheet![1];
+    s.stage = { screen: "activity", activityId: g, timer: null };
+    expect(() => runAction(s, HOST, "runSheet.remove", { activityId: g }, T0)).toThrow(/on the TV/);
   });
 });

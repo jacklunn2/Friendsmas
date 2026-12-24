@@ -237,10 +237,34 @@ function RunSheet({ view, run, selectedId, onSelect }: { view: HostView; run: Ru
               >
                 ↓
               </button>
+              <button
+                type="button"
+                className="btn btn--small btn--ghost run-sheet__remove"
+                disabled={!!mine || slots.length <= 1}
+                title={mine ? `Can't remove: ${mine}` : `Take ${a.name} out of the running order`}
+                aria-label={`Remove ${a.name}`}
+                onClick={() => {
+                  const written = (a.questionCount ?? 0) > 0;
+                  const ask = written
+                    ? `Take ${a.name} out of the running order? Its questions are kept under Other activities.`
+                    : `Take ${a.name} out of the running order?`;
+                  if (window.confirm(ask)) run("runSheet.remove", { activityId: a.id }, `${a.name} removed`);
+                }}
+              >
+                ✕
+              </button>
             </span>
           </div>
         );
       })}
+      <div className="run-sheet__add">
+        <button type="button" className="btn btn--small btn--secondary" onClick={() => run("runSheet.add", { kind: "round" }, "Quiz round added")}>
+          + Quiz round
+        </button>
+        <button type="button" className="btn btn--small btn--secondary" onClick={() => run("runSheet.add", { kind: "house" }, "Game added")}>
+          + Beat the House game
+        </button>
+      </div>
       {clashes.length > 0 && (
         <div className="run-sheet__warn" role="note">
           ⚠️ {clashes.join(" ")} That's allowed, but the night usually alternates.

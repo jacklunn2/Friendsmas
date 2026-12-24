@@ -595,11 +595,16 @@ export function ensureRunSheet(s: ServerState, now: number): void {
   }
   let round = 0;
   let house = 0;
-  s.runSheet = eventConfig(s.slug).plan.map((slot) => {
+  s.runSheet = eventConfig(s.slug).plan.map((slot) => makeSlot(s, slot, slot === "round" ? ++round : ++house, now));
+}
+
+/** A new, empty quiz round or Beat the House game for the running order (added to the activities). */
+export function makeSlot(s: ServerState, slot: "round" | "house", n: number, now: number): string {
+  {
     const isRound = slot === "round";
     const a: Activity = {
       id: newId(s, "a"),
-      name: isRound ? `Round ${++round}` : `Beat the House ${++house}`,
+      name: isRound ? `Round ${n}` : `Beat the House ${n}`,
       format: isRound ? "quiz" : "live",
       kind: "team",
       scoring: isRound ? "perCorrect" : "judged",
@@ -621,7 +626,7 @@ export function ensureRunSheet(s: ServerState, now: number): void {
     };
     s.activities.push(a);
     return a.id;
-  });
+  }
 }
 
 export function freshDraw(revealMode: RevealMode = "live", oddFallback: OddFallback | null = null): DrawState {
@@ -663,10 +668,10 @@ export function freshState(now: number, slug?: string): ServerState {
     // A new event: its own rules and running order, and no face mash names
     // (those were the original event's friends).
     const cfg = eventConfig(slug);
-    if (cfg.rules) s.rules = [...cfg.rules];
     s.mashNames = [];
     s.keepTogether = [];
     ensureRunSheet(s, now);
+    if (cfg.rules) s.rules = cfg.rules(cfg.plan.filter((x) => x === "round").length, cfg.plan.filter((x) => x === "house").length);
   }
   return s;
 }

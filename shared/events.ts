@@ -27,8 +27,8 @@ export interface EventConfig {
   survey: SurveyConfig;
   /** The running order made for a new event: quiz rounds and Beat the House games. */
   plan: ("round" | "house")[];
-  /** Starting rules for a new event (null: the original Friendsmas rules). */
-  rules: string[] | null;
+  /** The rules for a running order of so many rounds and games (null: the original Friendsmas rules, never rewritten). */
+  rules: ((rounds: number, games: number) => string[]) | null;
 }
 
 const FRIENDSMAS: EventConfig = {
@@ -38,6 +38,27 @@ const FRIENDSMAS: EventConfig = {
   plan: ["round", "house", "round", "house", "round", "house", "round"],
   rules: null,
 };
+
+const NUMBER = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const count = (n: number) => NUMBER[n] ?? String(n);
+
+function familyRules(rounds: number, games: number): string[] {
+  const roundWord = rounds === 1 ? "One quiz round" : `${count(rounds)} quiz rounds`;
+  const gameLine =
+    games === 0
+      ? "The House scores the same as the lowest team in each quiz round, and wins any tie."
+      : `Between rounds, ${count(games).toLowerCase()} Beat the House ${games === 1 ? "game" : "games"}. The House scores the same as the lowest team in each quiz round, and wins any tie.`;
+  return [
+    "The TV draws the teams. No swapping, no complaints.",
+    `${roundWord}, answered on your phones. Most questions take one answer per team: talk it over, and the last tap before time's up counts.`,
+    "Some questions are every person for themselves. Polls: everyone in the majority scores. Closest guess: closest scores for their team.",
+    "Who's who? goes team by team, matching photos, facts or memories from the other teams to names. Nothing is revealed until every team has had a go.",
+    gameLine,
+    "The leaderboard is revealed between rounds. If the House finishes top, the House wins Familymas. Don't let that happen.",
+    "Set up Familymas on your phone and turn on notifications. iPhone: in Safari tap Share, Add to Home Screen, and open it from there.",
+    "The host's decision is final.",
+  ];
+}
 
 /** Other events, by address. Adding one here gives it a fresh, empty room. */
 export const OTHER_EVENTS: Record<string, EventConfig> = {
@@ -54,16 +75,7 @@ export const OTHER_EVENTS: Record<string, EventConfig> = {
       memory: "Your favourite Christmas memory",
     },
     plan: ["round", "house", "round", "house", "round"],
-    rules: [
-      "The TV draws the teams. No swapping, no complaints.",
-      "Three quiz rounds, answered on your phones. Most questions take one answer per team: talk it over, and the last tap before time's up counts.",
-      "Some questions are every person for themselves. Polls: everyone in the majority scores. Closest guess: closest scores for their team.",
-      "Who's who? goes team by team, matching photos, facts or memories from the other teams to names. Nothing is revealed until every team has had a go.",
-      "Between rounds, two Beat the House games. The House scores the same as the lowest team in each quiz round, and wins any tie.",
-      "The leaderboard is revealed between rounds. If the House finishes top, the House wins Familymas. Don't let that happen.",
-      "Set up Familymas on your phone and turn on notifications. iPhone: in Safari tap Share, Add to Home Screen, and open it from there.",
-      "The host's decision is final.",
-    ],
+    rules: familyRules,
   },
 };
 
