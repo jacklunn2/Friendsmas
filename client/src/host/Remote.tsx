@@ -50,6 +50,9 @@ export function Remote({ view, run, serverNow, now, banner, onFull }: Props) {
           <button className="btn btn--small btn--ghost" onClick={onFull}>
             Full control room
           </button>
+          <a className="btn btn--small btn--ghost" href="/admin">
+            All events
+          </a>
           <button className="btn btn--small btn--ghost" onClick={() => run("stage.soundTest", {}, "Playing a fanfare on the TV. Can you hear it?")}>
             🔊 Test TV sound
           </button>
