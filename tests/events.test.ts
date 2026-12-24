@@ -236,3 +236,22 @@ describe("the host's own survey questions", () => {
     expect(s.players.at(-1)!.answers!.custom).toEqual({ memory: "Old answer" });
   });
 });
+
+describe("odds on or off", () => {
+  it("are on for the original Friendsmas and off for other events, and the switch works", () => {
+    expect(migrate(freshState(T0)).settings!.odds).toBe(true);
+    const s = withGuests(migrate(freshState(T0, "familymas")), ["Ava", "Ben", "Cam", "Dee"]);
+    expect(s.settings!.odds).toBe(false);
+    runAction(s, HOST, "draw.lock", {}, T0);
+    runAction(s, HOST, "draw.skip", {}, T0);
+    const game = s.runSheet![1];
+    runAction(s, HOST, "stage.show", { screen: "activity", activityId: game }, T0);
+    expect(() => runAction(s, HOST, "odds.vote.open", { gameId: game }, T0)).toThrow(/turned off/);
+    // An odds poll can't be set up either: the question saves as a plain poll.
+    const id = (runAction(s, HOST, "quiz.question.save", { activityId: s.runSheet![0], question: { type: "poll", optionsKind: "teams", prompt: "Who wins?", oddsFor: game } }, T0).data as { questionId: string }).questionId;
+    expect(s.activities.find((a) => a.id === s.runSheet![0])!.questions!.find((q) => q.id === id)!.oddsFor).toBeNull();
+    runAction(s, HOST, "settings.update", { odds: true }, T0);
+    expect(() => runAction(s, HOST, "odds.vote.open", { gameId: game }, T0)).not.toThrow();
+    expect(() => runAction(s, HOST, "settings.update", { odds: false }, T0)).toThrow(/Close it first/);
+  });
+});

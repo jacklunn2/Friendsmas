@@ -705,7 +705,8 @@ export function questionFields(p: Payload, s?: ServerState): Omit<Question, "id"
   }
   const out: Omit<Question, "id" | "imageId"> = { type, prompt, options, correctIndex, numberAnswer, accepted, points, seconds, notes, fact, videoId, optionsKind, factId, pickNames, bonus, answerImageId, originals, solo };
   // Polls for a team can secretly set the odds for a later game (checked against the round when saved).
-  const oddsFor = type === "poll" && optionsKind === "teams" && typeof p.oddsFor === "string" && p.oddsFor ? p.oddsFor : null;
+  const oddsAllowed = !s || settingsOf(s).odds;
+  const oddsFor = oddsAllowed && type === "poll" && optionsKind === "teams" && typeof p.oddsFor === "string" && p.oddsFor ? p.oddsFor : null;
   Object.assign(out, { oddsFor, oddsTiers: oddsFor ? parseOddsTiers(p.oddsTiers) : null, oddsOpen: !!oddsFor && p.oddsOpen === true });
   if (optionClips.length) Object.assign(out, { optionClips, clipPause });
   if (videoPause !== null) out.videoPause = videoPause;

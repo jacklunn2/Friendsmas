@@ -81,6 +81,8 @@ export interface EventSettings {
   survey: SurveyConfig;
   /** Secret missions: on phones, in the control room and in the finale. */
   missions: boolean;
+  /** Odds for Beat the House games: odds votes and odds polls. */
+  odds: boolean;
 }
 
 export const EVENT_NAME_MAX = 30;
@@ -91,6 +93,7 @@ export const FRIENDSMAS_SETTINGS: EventSettings = {
   date: "2026-12-19",
   survey: { dish: true, facts: true, baby: true, oldest: true, screen: true, custom: [] },
   missions: true,
+  odds: true,
 };
 
 /** The original running order: four quiz rounds with a game between each. */
@@ -115,6 +118,7 @@ const SEEDED: Record<string, EventSettings> = {
       ],
     },
     missions: true,
+    odds: false,
   },
 };
 
@@ -136,6 +140,7 @@ export function defaultSettings(slug?: string | null): EventSettings {
     date: "",
     survey: { dish: false, facts: true, baby: true, oldest: false, screen: false, custom: [] },
     missions: true,
+    odds: false,
   };
 }
 

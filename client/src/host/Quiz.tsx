@@ -1038,7 +1038,7 @@ function QuestionForm({
                 : "Write the choices guests pick between."}{" "}
             Everyone votes on their own; each vote with the most popular answer scores.
           </p>
-          {optionsKind === "teams" && (
+          {optionsKind === "teams" && view.settings.odds && (
             <OddsEditor view={view} round={a} questionId={question?.id ?? null} oddsFor={oddsFor} setOddsFor={setOddsFor} tiers={oddsTiers} setTiers={setOddsTiers} oddsOpen={oddsOpen} setOddsOpen={setOddsOpen} />
           )}
         </fieldset>

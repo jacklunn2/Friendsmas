@@ -81,6 +81,14 @@ export const settingsHost: Record<string, Handler> = {
         changed.push(on ? "secret missions on" : "secret missions off");
       }
     }
+    if (p.odds !== undefined) {
+      const on = p.odds === true;
+      if (on !== settings.odds) {
+        if (!on && Object.values(s.gameOdds ?? {}).some((v) => v.phase === "open")) throw new UserError("An odds vote is open. Close it first.");
+        settings.odds = on;
+        changed.push(on ? "odds on" : "odds off");
+      }
+    }
     if (!changed.length) return { noChange: true };
     // Test guests answer new questions straight away, so rehearsals have something to show.
     for (const pl of s.players) fillTestSurvey(pl, Date.now(), settings.survey);

@@ -73,7 +73,7 @@ export function Remote({ view, run, serverNow, now, banner, onFull }: Props) {
         <section className="remote__card">
           <h2 className="remote__h">🏠 {gameLive.name}</h2>
           {gameLive.description && <p className="remote__desc">{gameLive.description}</p>}
-          <GameOddsControls view={view} game={gameLive} run={run} serverNow={() => Date.now()} />
+          {view.settings.odds && <GameOddsControls view={view} game={gameLive} run={run} serverNow={() => Date.now()} />}
           <HouseGamePoints activity={gameLive} view={view} run={run} />
           <button
             className="btn btn--secondary btn--block"

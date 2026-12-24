@@ -554,6 +554,8 @@ export function migrate(s: ServerState): ServerState {
   for (const a of s.activities) for (const q of a.questions ?? []) if (q.type === "match" && q.imageId) q.imageId = null;
   // Test guests from before they filled in the survey.
   if (s.settings) s.settings.survey = normaliseSurvey(s.settings.survey);
+  // Odds came later: the original Friendsmas had them; other events start without.
+  if (s.settings) s.settings.odds ??= defaultSettings(s.slug).odds;
   // A written answer from before there could be several.
   for (const pl of s.players) if (pl.answers?.memory && !pl.answers.custom?.memory) (pl.answers.custom ??= {}).memory = pl.answers.memory;
   for (const pl of s.players) fillTestSurvey(pl, Date.now(), (s.settings ?? defaultSettings(s.slug)).survey);

@@ -615,7 +615,7 @@ function LiveActivityPad({ activity: a, view, run, scored, players, serverNow, o
           </p>
         ))}
       {houseSlot && <ActivityPhoto activity={a} run={run} />}
-      {houseSlot && <OddsSummary view={view} game={a} />}
+      {houseSlot && view.settings.odds && <OddsSummary view={view} game={a} />}
       <ActivityVideoPicker activity={a} view={view} run={run} />
       {!houseSlot && <HousePad activity={a} view={view} run={run} />}
 
@@ -625,7 +625,7 @@ function LiveActivityPad({ activity: a, view, run, scored, players, serverNow, o
         </button>
         {onTv && <TimerControls view={view} run={run} serverNow={serverNow} />}
       </div>
-      {houseSlot && ready && <GameOddsControls view={view} game={a} run={run} serverNow={serverNow} />}
+      {houseSlot && ready && view.settings.odds && <GameOddsControls view={view} game={a} run={run} serverNow={serverNow} />}
       <div className="pad__tv">
         <button
           className="btn btn--small btn--secondary"

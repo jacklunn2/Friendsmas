@@ -8,7 +8,7 @@
 
 import { HOUSE_ID, HOUSE_LABEL, MAX_POINTS, ODDS_NAME_MAX, ODDS_PRESETS, ODDS_TIERS_MAX, type HostGameOddsView, type HostOddsView, type OddsBoardView, type OddsTier, type OddsVoteView } from "../shared/types";
 import { UserError, type Handler, type Payload } from "./common";
-import type { Activity, Question, ServerState } from "./state";
+import { settingsOf, type Activity, type Question, type ServerState } from "./state";
 
 export const oddsTag = (gameId: string) => `odds:${gameId}`;
 
@@ -106,6 +106,7 @@ function votesFor(s: ServerState, round: Activity, q: Question): Record<string, 
 
 /** The board, once the poll's been played. */
 export function oddsBoard(s: ServerState, gameId: string): OddsBoardView | null {
+  if (!settingsOf(s).odds) return null;
   const own = s.gameOdds?.[gameId];
   if (own) {
     if (own.phase !== "closed" || !s.teams.length) return null;
@@ -137,6 +138,7 @@ export function stageOddsView(s: ServerState): OddsBoardView | null {
 
 export function hostOddsView(s: ServerState): Record<string, HostOddsView> {
   const out: Record<string, HostOddsView> = {};
+  if (!settingsOf(s).odds) return out;
   const order = s.runSheet ?? [];
   for (const round of s.activities) {
     if (round.format !== "quiz") continue;
@@ -218,6 +220,7 @@ function findGame(s: ServerState, gameId: unknown): Activity {
 
 export const oddsVoteHost: Record<string, Handler> = {
   "odds.vote.open": (s, _a, p, now) => {
+    if (!settingsOf(s).odds) throw new UserError("Odds are turned off for this event. Turn them on under Event settings.");
     const g = findGame(s, p.gameId);
     if (s.draw.phase !== "complete" || !s.teams.length) throw new UserError("Draw the teams first.");
     if (s.stage.screen !== "activity" || s.stage.activityId !== g.id) throw new UserError(`Show ${g.name} on the TV first.`);

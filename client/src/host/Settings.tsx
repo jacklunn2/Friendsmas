@@ -87,6 +87,23 @@ export function EventSettingsPanel({ view, run }: { view: HostView; run: Run }) 
       </form>
 
       <fieldset className="choice settings__missions">
+        <legend className="choice__legend">Odds for Beat the House games</legend>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.odds}
+            onChange={(e) => run("settings.update", { odds: e.target.checked }, e.target.checked ? "Odds on" : "Odds off")}
+          />
+          <span>Include odds</span>
+        </label>
+        <p className="host__muted">
+          {s.odds
+            ? "Before a game, everyone can vote on who'll win, or a team poll in an earlier round sets it secretly. Longer odds win a bigger bonus."
+            : "Off: no odds votes, no odds polls and no odds board on the TV. Games are scored as normal."}
+        </p>
+      </fieldset>
+
+      <fieldset className="choice settings__missions">
         <legend className="choice__legend">Secret missions</legend>
         <label className="check">
           <input
